@@ -45,6 +45,7 @@ const mountList = (
   dispose = render(
     () => (
       <ArticleListBody
+        listShown={true}
         ids={state.rowIds()}
         scope={scope}
         unreadOnly={false}

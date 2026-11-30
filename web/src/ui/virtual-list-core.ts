@@ -1,13 +1,14 @@
-import type { VirtualItem, VirtualizerOptions } from '@tanstack/virtual-core';
+import type { VirtualizerOptions } from '@tanstack/virtual-core';
 import {
-  elementScroll,
   measureElement,
   observeElementOffset,
   observeElementRect,
   Virtualizer,
 } from '@tanstack/virtual-core';
-import { createSignal, onCleanup, onSettled } from 'solid-js';
+import { createSignal, onCleanup, untrack } from 'solid-js';
 import type { VirtualListProps } from './VirtualList';
+import type { ListRestore } from './virtual-list-scroll';
+import { captureAnchor, ViewportScroll } from './virtual-list-scroll';
 
 const DEFAULT_ESTIMATE_SIZE = 96;
 const DEFAULT_OVERSCAN = 6;
@@ -15,10 +16,11 @@ const DEFAULT_OVERSCAN = 6;
 export type ScrollVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
 export type SyncViewport = (
   instance: ScrollVirtualizer,
-  offset?: number
+  offset: number | undefined,
+  publishRange: boolean
 ) => void;
 
-type ScrollOptions = VirtualizerOptions<HTMLDivElement, HTMLDivElement>;
+export type ScrollOptions = VirtualizerOptions<HTMLDivElement, HTMLDivElement>;
 
 type ListOptions = {
   keys: ReadonlyArray<string>;
@@ -30,7 +32,7 @@ type ListOptions = {
 const makeOptions = (
   getScrollElement: ScrollOptions['getScrollElement'],
   estimateSize: ScrollOptions['estimateSize'],
-  sync: SyncViewport,
+  sync: (instance: ScrollVirtualizer, offset?: number) => void,
   onScrollEnd: () => void,
   scrollToFn: ScrollOptions['scrollToFn']
 ): ScrollOptions => ({
@@ -90,150 +92,6 @@ const trackRowMeasurements = (estimateSize: ScrollOptions['estimateSize']) => {
   return { measure, reset, shouldAdjustScrollPositionOnItemSizeChange };
 };
 
-type ViewportAnchor = {
-  keys: ReadonlyArray<string>;
-  first: number;
-  rows: ReadonlyArray<VirtualItem>;
-  offset: number;
-};
-
-const captureAnchor = (
-  virtualizer: ScrollVirtualizer,
-  keys: ReadonlyArray<string>
-): ViewportAnchor | undefined => {
-  const element = virtualizer.scrollElement;
-  const offset = virtualizer.scrollOffset ?? 0;
-  const height = virtualizer.scrollRect?.height ?? 0;
-  if (element === null || element.scrollTop <= 1 || height <= 0) return;
-
-  const first = virtualizer.getVirtualItemForOffset(offset);
-  if (first === undefined || first.end <= offset) return;
-
-  const rows = [];
-  for (let index = first.index; index < keys.length; index += 1) {
-    const row = virtualizer.measurementsCache[index];
-    if (row === undefined || row.start >= offset + height) break;
-    rows.push(row);
-  }
-
-  return { keys, first: first.index, rows, offset };
-};
-
-const resolveAnchor = (
-  instance: ScrollVirtualizer,
-  anchor: ViewportAnchor,
-  movement: number
-) => {
-  const { count, getItemKey } = instance.options;
-  const indexes = new Map(
-    Array.from({ length: count }, (_, index) => [getItemKey(index), index])
-  );
-  for (const row of anchor.rows) {
-    const index = indexes.get(row.key);
-    if (index !== undefined)
-      return { index, viewportOffset: row.start - anchor.offset - movement };
-  }
-
-  for (let index = anchor.first - 1; index >= 0; index -= 1) {
-    const key = anchor.keys[index];
-    const next = key === undefined ? undefined : indexes.get(key);
-    if (next !== undefined) return { index: next, viewportOffset: 0 };
-  }
-};
-
-const isIOS = (): boolean => {
-  const { userAgent, platform, maxTouchPoints } = navigator;
-  return (
-    /iP(hone|od|ad)/.test(userAgent) ||
-    (platform === 'MacIntel' && maxTouchPoints > 0)
-  );
-};
-
-type ScrollRequest = { index: number } | { anchor: ViewportAnchor };
-
-class ViewportScroll {
-  private pending: ScrollRequest | undefined;
-  private scheduled = false;
-  private smooth = false;
-  private deferred = false;
-
-  constructor(private readonly virtualizer: ScrollVirtualizer) {}
-
-  capture(keys: ReadonlyArray<string>): void {
-    if (this.pending !== undefined) return;
-
-    const anchor = captureAnchor(this.virtualizer, keys);
-    if (anchor !== undefined) this.pending = { anchor };
-  }
-
-  select(index: number): void {
-    this.pending = { index };
-  }
-
-  clear = (): void => {
-    this.pending = undefined;
-    this.deferred = false;
-  };
-
-  write: ScrollOptions['scrollToFn'] = (offset, options, instance) => {
-    this.smooth = options.behavior === 'smooth';
-    elementScroll(offset, options, instance);
-  };
-
-  onScrollEnd = (): void => {
-    this.smooth = false;
-    this.afterCommit();
-  };
-
-  afterCommit = (): void => {
-    if (this.pending === undefined || this.scheduled) return;
-
-    this.scheduled = true;
-    // Solid commits the virtual spacer after the options effect publishes its size.
-    queueMicrotask(this.apply);
-  };
-
-  private readonly apply = (): void => {
-    this.scheduled = false;
-    const request = this.pending;
-    if (request === undefined) return;
-
-    if ('index' in request) {
-      this.clear();
-      this.virtualizer.scrollToIndex(request.index, { align: 'auto' });
-      return;
-    }
-
-    if (this.smooth || (isIOS() && this.virtualizer.isScrolling)) {
-      this.deferred = true;
-      return;
-    }
-
-    const movement = this.deferred
-      ? (this.virtualizer.scrollOffset ?? 0) - request.anchor.offset
-      : 0;
-    this.clear();
-    this.restore(request.anchor, movement);
-  };
-
-  private restore(anchor: ViewportAnchor, movement: number): void {
-    const instance = this.virtualizer;
-    const target = resolveAnchor(instance, anchor, movement);
-    // Refresh positions before reading the target, which may be offscreen.
-    instance.getTotalSize();
-    const row =
-      target === undefined
-        ? undefined
-        : instance.measurementsCache[target.index];
-    const offset =
-      row !== undefined && target !== undefined
-        ? row.start - target.viewportOffset
-        : 0;
-    if (offset !== instance.scrollOffset)
-      instance.scrollToOffset(offset, { behavior: 'instant' });
-  }
-}
-
 const sameKeys = (
   a: ReadonlyArray<string>,
   b: ReadonlyArray<string>
@@ -253,36 +111,90 @@ class ListVirtualizer {
       : (this.estimate?.(key) ?? DEFAULT_ESTIMATE_SIZE);
   };
 
-  private readonly options = makeOptions(
-    () => this.element,
-    this.estimateSize,
-    (instance, offset) => this.sync(instance, offset),
-    () => this.scroll.onScrollEnd(),
-    (offset, options, instance) => this.scroll.write(offset, options, instance)
-  );
-  readonly virtualizer = new Virtualizer(this.options);
-  readonly scroll = new ViewportScroll(this.virtualizer);
+  private readonly options: ScrollOptions;
+  readonly virtualizer: ScrollVirtualizer;
+  private readonly scroll: ViewportScroll;
   private readonly measurements = trackRowMeasurements(this.estimateSize);
 
-  constructor(private readonly sync: SyncViewport) {
+  constructor(
+    private readonly sync: SyncViewport,
+    saved: ReturnType<ListRestore['take']> | undefined
+  ) {
+    this.options = makeOptions(
+      () => this.element,
+      this.estimateSize,
+      this.syncViewport,
+      () => this.scroll.onScrollEnd(),
+      (offset, options, instance) =>
+        this.scroll.write(offset, options, instance)
+    );
+    if (saved?.snapshot !== undefined) {
+      this.options.initialMeasurementsCache = saved.snapshot.sizes;
+    }
+
+    this.virtualizer = new Virtualizer(this.options);
+    this.scroll = new ViewportScroll(
+      this.virtualizer,
+      () => this.keys,
+      this.syncRestoredViewport,
+      saved
+    );
     this.virtualizer.shouldAdjustScrollPositionOnItemSizeChange =
       this.measurements.shouldAdjustScrollPositionOnItemSizeChange;
   }
 
+  private readonly syncViewport = (
+    instance: ScrollVirtualizer,
+    offset?: number
+  ): void => {
+    this.sync(instance, offset, !this.scroll.isRestoring);
+  };
+
+  private readonly syncRestoredViewport = (): void => {
+    const instance = this.virtualizer;
+    // Read back the landed offset so both ranges are correct even without a scroll event.
+    instance.scrollOffset = instance.scrollElement?.scrollTop ?? 0;
+    this.syncViewport(instance);
+  };
+
+  teardown = (
+    restore: ListRestore | undefined,
+    unsubscribe: () => void
+  ): void => {
+    const instance = this.virtualizer;
+    try {
+      restore?.save({
+        anchor: captureAnchor(instance, this.keys, instance.scrollOffset ?? 0),
+        sizes: instance.takeSnapshot(),
+      });
+    } finally {
+      this.scroll.clear();
+      unsubscribe();
+    }
+  };
+
   configure = (state: ListOptions, selection: number | undefined): void => {
     const keysChanged = !sameKeys(this.keys, state.keys);
-    if (selection !== undefined) this.scroll.select(selection);
+    if (selection !== undefined)
+      this.scroll.select(selection, state.keys[selection]);
     else if (keysChanged) this.scroll.capture(this.keys);
 
     const estimateChanged = this.estimate !== state.estimate;
+    const seedingSnapshot =
+      this.element === null &&
+      this.options.initialMeasurementsCache !== undefined;
     this.updateOptions(state, keysChanged || estimateChanged);
-    if (estimateChanged && typeof state.estimate !== 'function') {
+    if (
+      estimateChanged &&
+      !seedingSnapshot &&
+      typeof state.estimate !== 'function'
+    ) {
       this.measurements.reset();
       this.virtualizer.measure();
     }
 
     this.virtualizer._willUpdate();
-    this.sync(this.virtualizer);
+    this.syncViewport(this.virtualizer);
     this.scroll.afterCommit();
   };
 
@@ -303,12 +215,20 @@ class ListVirtualizer {
   }
 }
 
-export const useVirtualList = (sync: SyncViewport) => {
+export const useVirtualList = (
+  sync: SyncViewport,
+  getRestore: () => ListRestore | undefined
+) => {
   const [element, setElement] = createSignal<HTMLDivElement | null>(null, {
     name: 'virtualListElement',
   });
-  const { virtualizer, configure, scroll } = new ListVirtualizer(sync);
-  onSettled(() => virtualizer._didMount());
-  onCleanup(scroll.clear);
+  const restore = untrack(getRestore);
+  const list = new ListVirtualizer(
+    sync,
+    untrack(() => restore?.take())
+  );
+  const { virtualizer, configure } = list;
+  const unsubscribe = virtualizer._didMount();
+  onCleanup(() => list.teardown(restore, unsubscribe));
   return { virtualizer, element, setElement, configure };
 };

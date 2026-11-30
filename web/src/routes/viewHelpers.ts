@@ -25,15 +25,10 @@ const isElementVisible = (element: HTMLElement): boolean => {
   return true;
 };
 
-const panelOf = (element: HTMLElement): HTMLElement | null => {
-  let node: HTMLElement | null = element;
-  while (node !== null) {
-    if (node.dataset.panel !== undefined) return node;
-    node = node.parentElement;
-  }
-
-  return null;
-};
+export const panelOf = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof Element
+    ? target.closest<HTMLElement>('[data-panel]')
+    : null;
 
 const firstVisible = (
   elements: ReadonlyArray<HTMLElement | undefined>
@@ -42,18 +37,21 @@ const firstVisible = (
     (element) => element !== undefined && isElementVisible(element)
   );
 
-/** `LIB-VIEW-1`: never strand keyboard focus inside a panel that CSS just hid. */
+/** `LIB-VIEW-1`: never strand keyboard focus inside a hidden panel or on a control the update removed. */
 export const recoverFocus = (
   state: RouteState | null,
-  panels: PanelElements
+  panels: PanelElements,
+  panelHadFocus: boolean
 ): void => {
   if (typeof document === 'undefined' || state === null) return;
 
   const active = document.activeElement;
-  if (!(active instanceof HTMLElement)) return;
+  if (active?.closest('dialog, [role="dialog"]')) return;
 
+  const focusWasRemoved = active === document.body || !active?.isConnected;
   const current = panelOf(active);
-  if (current === null || isElementVisible(current)) return;
+  const hiddenPanel = current !== null && !isElementVisible(current);
+  if (!hiddenPanel && !(focusWasRemoved && panelHadFocus)) return;
 
   const preferred = state.articleId === null ? panels.list : panels.reader;
   firstVisible([preferred, panels.list, panels.sidebar])?.focus({
