@@ -90,6 +90,11 @@ img {
   margin-bottom: 1.5em;
 }
 
+.article-nav {
+  margin-top: 2em;
+  font-size: 0.85em;
+}
+
 body.cover {
   margin: 0;
   padding: 0;
@@ -148,6 +153,7 @@ var (
 type chapterMeta struct {
 	title              string
 	section            string
+	sectionNumber      int
 	hasRemoteResources bool
 }
 
@@ -324,8 +330,10 @@ func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, opens
 	plainDigits := int64(decimalDigits(chapterIndex + 1))
 	paddedDigits := max(int64(4), plainDigits)
 
-	navLine := int64(27) + hrefLen + escapedTitleLen
-	ncxBlock := int64(102) + paddedDigits + plainDigits + escapedTitleLen + hrefLen
+	entryIDAttrLen := int64(len(` id="toc-"`)) + paddedDigits
+	sequencePrefixLen := int64(decimalDigits(chapter.sectionNumber) + len(". "))
+	navLine := int64(27) + hrefLen + escapedTitleLen + entryIDAttrLen + sequencePrefixLen
+	ncxBlock := int64(102) + paddedDigits + plainDigits + escapedTitleLen + hrefLen + sequencePrefixLen
 	if opensSection {
 		escapedSectionLen := int64(escapedXMLTextLen(chapter.section))
 		navLine += int64(38) + hrefLen + escapedSectionLen
@@ -631,7 +639,7 @@ func writeNav(w io.Writer, meta archiveMeta) error {
 			sw.writeString("</a>\n<ol>\n")
 		}
 
-		sw.printf("<li><a href=\"%s\">", chapterHref(i))
+		sw.printf("<li id=\"%s\"><a href=\"%s\">%d. ", tocEntryID(i), chapterHref(i), ch.sectionNumber)
 		writeEscapedText(sw, ch.title)
 		sw.writeString("</a></li>\n")
 	}
@@ -684,7 +692,7 @@ func writeNCX(w io.Writer, meta archiveMeta) error {
 			sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n", chapterHref(i))
 		}
 
-		sw.printf("<navPoint id=\"navPoint-%04d\" playOrder=\"%d\">\n<navLabel><text>", i+1, i+1)
+		sw.printf("<navPoint id=\"navPoint-%04d\" playOrder=\"%d\">\n<navLabel><text>%d. ", i+1, i+1, ch.sectionNumber)
 		writeEscapedText(sw, ch.title)
 		sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n"+ncxNavPointClose, chapterHref(i))
 	}
@@ -776,4 +784,8 @@ func opensSection(chapters []chapterMeta, i int) bool {
 
 func chapterHref(index int) string {
 	return fmt.Sprintf("%schapter-%04d.xhtml", chapterSourcePrefix, index+1)
+}
+
+func tocEntryID(index int) string {
+	return fmt.Sprintf("toc-%04d", index+1)
 }

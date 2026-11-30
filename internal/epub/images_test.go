@@ -234,6 +234,20 @@ func TestBuildBooksRetriesTextOnlyForOversizedImage(t *testing.T) {
 		}
 	}
 
+	if got := strings.Count(chapter, `href="../nav.xhtml#toc-0001"`); got != 2 {
+		t.Fatalf("text-only chapter has %d TOC backlinks to toc-0001, want 2:\n%s", got, chapter)
+	}
+
+	nav := string(entryBody(t, entryByName(t, reader, "OEBPS/nav.xhtml")))
+	if !strings.Contains(nav, `<li id="toc-0001"><a href="chapters/chapter-0001.xhtml">1. `) {
+		t.Fatalf("text-only nav.xhtml should number the retried chapter 1:\n%s", nav)
+	}
+
+	ncx := string(entryBody(t, entryByName(t, reader, "OEBPS/toc.ncx")))
+	if !strings.Contains(ncx, "<navPoint id=\"navPoint-0001\" playOrder=\"1\">\n<navLabel><text>1. ") {
+		t.Fatalf("text-only toc.ncx should number the retried chapter 1:\n%s", ncx)
+	}
+
 	opf := string(entryBody(t, entryByName(t, reader, "OEBPS/content.opf")))
 	if strings.Contains(opf, `id="img-`) {
 		t.Fatalf("text-only content.opf still lists images:\n%s", opf)

@@ -125,8 +125,9 @@ func nodeAttr(node *html.Node, key string) string {
 	return ""
 }
 
-func renderChapter(ch chapterInput, rewrites map[string]string, locale bookLocale) ([]byte, bool) {
+func renderChapter(ch chapterInput, index int, rewrites map[string]string, locale bookLocale) ([]byte, bool) {
 	title := chapterTitle(ch.article, locale)
+	tocLink := `<a href="../` + navHref + `#` + tocEntryID(index) + `">` + locale.toc + `</a>`
 
 	cw := chapterWriter{
 		nodeURLs: ch.nodeURLs,
@@ -140,10 +141,15 @@ func renderChapter(ch chapterInput, rewrites map[string]string, locale bookLocal
 	cw.out.WriteString("</title>\n<link rel=\"stylesheet\" type=\"text/css\" href=\"../styles.css\"/>\n</head>\n<body>\n<h1>")
 	writeEscapedText(builderXMLWriter{sb: &cw.out}, title)
 	cw.out.WriteString("</h1>\n")
-	writeChapterMeta(&cw.out, ch.article, locale)
+	writeChapterMeta(&cw.out, ch.article, tocLink)
 	cw.out.WriteString("<div class=\"article-content\">")
 	cw.writeChildren(ch.root)
-	cw.out.WriteString("</div>\n</body>\n</html>\n")
+	cw.out.WriteString("</div>\n<p class=\"article-nav\">" + tocLink)
+	if articleURL := strings.TrimSpace(ch.article.URL); articleURL != "" {
+		cw.out.WriteString(" · <a href=\"" + escapeXMLAttr(articleURL) + "\">" + locale.originalLink + "</a>")
+	}
+
+	cw.out.WriteString("</p>\n</body>\n</html>\n")
 
 	return []byte(cw.out.String()), cw.hasRemoteResources
 }
@@ -155,7 +161,7 @@ type chapterWriter struct {
 	hasRemoteResources bool
 }
 
-func writeChapterMeta(out *strings.Builder, article domain.KindleArticle, locale bookLocale) {
+func writeChapterMeta(out *strings.Builder, article domain.KindleArticle, tocLink string) {
 	parts := make([]string, 0, 3)
 
 	if sourceTitle := strings.TrimSpace(article.SourceTitle); sourceTitle != "" {
@@ -166,14 +172,7 @@ func writeChapterMeta(out *strings.Builder, article domain.KindleArticle, locale
 		parts = append(parts, escapeXMLText(article.PublishedAt.Format("2006-01-02 15:04")))
 	}
 
-	if articleURL := strings.TrimSpace(article.URL); articleURL != "" {
-		parts = append(parts, "<a href=\""+escapeXMLAttr(articleURL)+"\">"+locale.originalLink+"</a>")
-	}
-
-	if len(parts) == 0 {
-		return
-	}
-
+	parts = append(parts, tocLink)
 	out.WriteString("<p class=\"article-meta\">" + strings.Join(parts, " · ") + "</p>\n")
 }
 
