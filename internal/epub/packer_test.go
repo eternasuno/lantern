@@ -101,7 +101,7 @@ func TestPackerOverLimitTrialAbortsEarly(t *testing.T) {
 		archiveMeta{
 			title:    "Lantern 2026-03-15 (1/2)",
 			identity: newBookIdentity(),
-			chapters: []chapterMeta{{title: "Oversize"}},
+			chapters: []chapterMeta{{title: "Oversize", sectionNumber: 1}},
 		},
 		nil,
 		[]spooledEntry{{

@@ -110,16 +110,21 @@ func TestChapterNavOpfUncompressedBytesMatchesRenderedDelta(t *testing.T) {
 		meta.chapters = nil
 		meta.images = nil
 		for len(meta.chapters) < tc.index {
-			meta.chapters = append(meta.chapters, chapterMeta{title: "filler", section: fillerSection})
+			meta.chapters = append(meta.chapters, chapterMeta{title: "filler", section: fillerSection, sectionNumber: len(meta.chapters) + 1})
+		}
+
+		startsSection := tc.index == 0 || tc.section != fillerSection
+		sectionNumber := 1
+		if !startsSection {
+			sectionNumber = tc.index + 1
 		}
 
 		before := renderNavOpfSize(meta)
-		ch := chapterMeta{title: tc.title, section: tc.section, hasRemoteResources: tc.remote}
+		ch := chapterMeta{title: tc.title, section: tc.section, sectionNumber: sectionNumber, hasRemoteResources: tc.remote}
 		meta.chapters = append(meta.chapters, ch)
 		meta.images = append(meta.images, tc.images...)
 		after := renderNavOpfSize(meta)
 
-		startsSection := tc.index == 0 || tc.section != fillerSection
 		got := chapterNavOpfUncompressedBytes(tc.index, ch, startsSection, tc.images)
 		want := int64(after - before)
 		if got != want {

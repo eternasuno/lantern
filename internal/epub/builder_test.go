@@ -95,11 +95,11 @@ func TestBuildBooksProducesSingleValidBook(t *testing.T) {
 	}
 
 	nav := string(entryBody(t, entryByName(t, reader, "OEBPS/nav.xhtml")))
-	if !strings.Contains(nav, `<a href="chapters/chapter-0001.xhtml">第一篇 &amp; &lt;文章&gt;</a>`) {
+	if !strings.Contains(nav, `<a href="chapters/chapter-0001.xhtml">1. 第一篇 &amp; &lt;文章&gt;</a>`) {
 		t.Fatalf("nav.xhtml missing first chapter link:\n%s", nav)
 	}
 
-	if !strings.Contains(nav, `<a href="chapters/chapter-0002.xhtml">无标题</a>`) {
+	if !strings.Contains(nav, `<a href="chapters/chapter-0002.xhtml">2. 无标题</a>`) {
 		t.Fatalf("nav.xhtml missing untitled chapter link:\n%s", nav)
 	}
 
@@ -137,8 +137,12 @@ func TestBuildBooksProducesSingleValidBook(t *testing.T) {
 		t.Fatalf("chapter-0001 missing serialized body:\n%s", firstChapter)
 	}
 
-	if !strings.Contains(firstChapter, `<p class="article-meta">稍后阅读 · 2026-03-14 09:30 · <a href="https://example.com/posts/1">原文链接</a></p>`) {
+	if !strings.Contains(firstChapter, `<p class="article-meta">稍后阅读 · 2026-03-14 09:30 · <a href="../nav.xhtml#toc-0001">目录</a></p>`) {
 		t.Fatalf("chapter-0001 missing article meta:\n%s", firstChapter)
+	}
+
+	if !strings.Contains(firstChapter, `</div>`+"\n"+`<p class="article-nav"><a href="../nav.xhtml#toc-0001">目录</a> · <a href="https://example.com/posts/1">原文链接</a></p>`) {
+		t.Fatalf("chapter-0001 missing article footer:\n%s", firstChapter)
 	}
 
 	secondChapter := string(entryBody(t, entryByName(t, reader, "OEBPS/chapters/chapter-0002.xhtml")))

@@ -357,11 +357,20 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 	hadImages := len(newImgs) > 0
 	maxBytes := int64(p.builder.maxEPUBBytes)
 
-	chapterName := oebpsPrefix + chapterHref(len(book.chapters))
-	chapterDoc, hasRemoteResources := renderChapter(cand.chapter, rewrites, p.locale)
+	chapterIndex := len(book.chapters)
+	section := cand.chapter.article.Section
+	startsSection := chapterIndex == 0 || book.chapters[chapterIndex-1].section != section
+	sectionNumber := 1
+	if !startsSection {
+		sectionNumber = book.chapters[chapterIndex-1].sectionNumber + 1
+	}
+
+	chapterName := oebpsPrefix + chapterHref(chapterIndex)
+	chapterDoc, hasRemoteResources := renderChapter(cand.chapter, chapterIndex, rewrites, p.locale)
 	chapterMetaItem := chapterMeta{
 		title:              chapterTitle(cand.chapter.article, p.locale),
-		section:            cand.chapter.article.Section,
+		section:            section,
+		sectionNumber:      sectionNumber,
 		hasRemoteResources: hasRemoteResources,
 	}
 
@@ -373,11 +382,22 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 	entries := make([]compressedEntry, 0, 1+len(newImgs))
 	entries = append(entries, chapterEntry)
 
-	manifest := make([]imageManifestItem, 0, len(newImgs))
-	for _, img := range newImgs {
+	entries, manifest, err := p.appendCandidateImages(entries, newImgs, maxBytes)
+	if err != nil {
+		return nil, hadImages, err
+	}
+
+	navMetaBytes := chapterNavOpfUncompressedBytes(chapterIndex, chapterMetaItem, startsSection, manifest)
+
+	return assembleCandidatePlan(chapterMetaItem, navMetaBytes, rewrites, manifest, addedImgBytes, entries), hadImages, nil
+}
+
+func (p *packer) appendCandidateImages(entries []compressedEntry, images []plannedImage, maxBytes int64) ([]compressedEntry, []imageManifestItem, error) {
+	manifest := make([]imageManifestItem, 0, len(images))
+	for _, img := range images {
 		imgEntry, err := p.compressEntry(imagesPrefix+img.fileName, img.asset.data, maxBytes)
 		if err != nil {
-			return nil, hadImages, err
+			return nil, nil, err
 		}
 
 		entries = append(entries, imgEntry)
@@ -388,11 +408,7 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 		})
 	}
 
-	chapterIndex := len(book.chapters)
-	startsSection := chapterIndex == 0 || book.chapters[chapterIndex-1].section != chapterMetaItem.section
-	navMetaBytes := chapterNavOpfUncompressedBytes(chapterIndex, chapterMetaItem, startsSection, manifest)
-
-	return assembleCandidatePlan(chapterMetaItem, navMetaBytes, rewrites, manifest, addedImgBytes, entries), hadImages, nil
+	return entries, manifest, nil
 }
 
 func assembleCandidatePlan(
