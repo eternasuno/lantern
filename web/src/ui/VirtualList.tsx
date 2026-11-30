@@ -1,8 +1,16 @@
 import type { JSX } from '@solidjs/web';
 import type { VirtualItem } from '@tanstack/virtual-core';
-import { createEffect, createSignal, For, Show, untrack } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+  untrack,
+} from 'solid-js';
 import type { ScrollVirtualizer } from './virtual-list-core';
 import { useVirtualList } from './virtual-list-core';
+import type { ListRestore } from './virtual-list-scroll';
 
 export interface VirtualListProps {
   /** Stable row keys in list order; each key's row is rendered once and kept while it stays visible. */
@@ -27,6 +35,8 @@ export interface VirtualListProps {
   activeKey?: string | null;
   /** Per-row `view-transition-name`, applied only while a list transition runs (`index.css`). */
   rowTransitionName?: (key: string) => string;
+  /** Saved position to restore on mount and to save on unmount (hidden panels unmount the list). */
+  restore?: ListRestore;
 }
 
 const isVisible = (el: HTMLElement): boolean => {
@@ -94,11 +104,14 @@ const useMeasurements = (props: VirtualListProps) => {
   const [range, setRange] = createSignal<ListRange | undefined>(undefined);
   const sync = (
     instance: ScrollVirtualizer,
-    offset = instance.scrollOffset ?? 0
+    offset = instance.scrollOffset ?? 0,
+    publishRange: boolean
   ): void => {
     const items = instance.getVirtualItems();
     setRows(items);
     setTotalSize(instance.getTotalSize());
+    if (!publishRange) return;
+
     const next = rangeOf(instance, items, offset);
     setRange((previous) => (sameRange(previous, next) ? previous : next));
   };
@@ -207,8 +220,11 @@ const configureVirtualizer = (
 
 export function VirtualList(props: VirtualListProps): JSX.Element {
   const { sync, rows, totalSize } = useMeasurements(props);
-  const list = useVirtualList(sync);
+  const list = useVirtualList(sync, () => props.restore);
   configureVirtualizer(props, list);
+  if (untrack(() => props.restore) !== undefined) {
+    onCleanup(() => props.onRangeChange?.({ start: 0, end: -1 }, null));
+  }
 
   return (
     <div

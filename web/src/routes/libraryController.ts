@@ -8,11 +8,13 @@ import {
   buildLibraryUrl,
   insertSavedPageLocal,
   invalidateSidebar,
+  isWide,
   loadScopeFirstPage,
   moveFeedToFolder,
   openArticle,
   openArticleByRoute,
   parseLibraryLocation,
+  readerFullscreen,
   refreshSidebar,
   setRouteArticleId,
   feeds as sidebarFeeds,
@@ -36,6 +38,7 @@ export interface LibraryController {
   title: Accessor<string>;
   scope: Accessor<LibraryScope>;
   articleId: Accessor<string | null>;
+  listShown: Accessor<boolean>;
   unreadOnly: Accessor<boolean>;
   drawerOpen: Accessor<boolean>;
   addLinkOpen: Accessor<boolean>;
@@ -112,7 +115,11 @@ const useRouteScope = () => {
     () => routeState()?.unreadOnly ?? false
   );
 
-  return { routeState, scope, articleId, unreadOnly };
+  const listShown = createMemo(
+    () => articleId() === null || (!readerFullscreen() && isWide())
+  );
+
+  return { routeState, scope, articleId, unreadOnly, listShown };
 };
 
 /** `LIB-VIEW-1`: the narrow-screen drawer closes on navigation and restores focus on dismiss. */

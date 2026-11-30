@@ -13,3 +13,4 @@ export * from './settings';
 export * from './settings-kindle';
 export * from './settings-services';
 export * from './sidebar';
+export * from './viewport';

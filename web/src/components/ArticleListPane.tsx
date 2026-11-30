@@ -25,6 +25,7 @@ import { emptyCopy, isGroupedScope, scopeTitle } from './articleListScope';
 export interface ArticleListPaneProps {
   scope: LibraryScope;
   openArticleId: string | null;
+  listShown: boolean;
   unreadOnly: boolean;
   drawerOpen: boolean;
   onToggleNav: () => void;
@@ -80,6 +81,7 @@ function ArticleListContent(props: ArticleListPaneProps): JSX.Element {
           scope={props.scope}
           unreadOnly={props.unreadOnly}
           openArticleId={props.openArticleId}
+          listShown={props.listShown}
           onNavigate={props.onNavigate}
         />
       </Show>

@@ -23,3 +23,4 @@ export {
   ToastViewport,
 } from './Toast';
 export { VirtualList } from './VirtualList';
+export type { ListRestore, ListSnapshot } from './virtual-list-scroll';

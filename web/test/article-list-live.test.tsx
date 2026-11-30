@@ -33,6 +33,7 @@ const mountScrolledList = (): HTMLDivElement => {
   );
   const host = mount(() => (
     <ArticleListBody
+      listShown={true}
       ids={state.rowIds()}
       scope={scope}
       unreadOnly={false}

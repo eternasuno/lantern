@@ -69,6 +69,7 @@ const boundary = uuid(2000);
 const mountPane = (): HTMLElement =>
   mount(() => (
     <ArticleListPane
+      listShown={true}
       scope={scope}
       openArticleId={null}
       unreadOnly={false}

@@ -140,19 +140,14 @@ function SidebarColumn(props: LibraryViewProps): JSX.Element {
 }
 
 function ListPanel(props: LibraryViewProps): JSX.Element {
-  const visible = (): string => {
-    if (isFullscreen(props)) return 'hidden';
-
-    return props.ctl.articleId() === null ? 'flex' : 'hidden lg:flex';
-  };
-
   return (
     <PanelFrame
       name="list"
       panelRef={(element) => props.panelRef('list', element)}
-      visible={visible()}
+      visible={props.ctl.listShown() ? 'flex' : 'hidden'}
     >
       <ArticleListPane
+        listShown={props.ctl.listShown()}
         scope={props.ctl.scope()}
         openArticleId={props.ctl.articleId()}
         unreadOnly={props.ctl.unreadOnly()}

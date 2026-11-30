@@ -16,6 +16,7 @@ import {
   requestWindow,
   setVisibleRange,
 } from '../state';
+import type { ListRestore, ListSnapshot } from '../ui';
 import { VirtualList } from '../ui';
 import { ArticleRow } from './ArticleRow';
 import { isGroupedScope } from './articleListScope';
@@ -27,6 +28,7 @@ export interface ArticleListBodyProps {
   scope: LibraryScope;
   unreadOnly: boolean;
   openArticleId: string | null;
+  listShown: boolean;
   onNavigate: (url: string) => void;
 }
 
@@ -170,11 +172,38 @@ const useGroupFeeds = (props: ArticleListBodyProps) =>
     },
     { name: 'articleListGroupFeeds' }
   );
+
+const useListRestore = (props: ArticleListBodyProps): ListRestore => {
+  let snapshot: ListSnapshot | undefined;
+  let revealKey: string | undefined;
+
+  createEffect(
+    () => ({ shown: props.listShown, id: props.openArticleId }),
+    ({ shown, id }) => {
+      if (!shown && id !== null) revealKey = id;
+    }
+  );
+
+  return {
+    take() {
+      const saved = { snapshot, revealKey };
+      snapshot = undefined;
+      revealKey = undefined;
+
+      return saved;
+    },
+    save(saved) {
+      snapshot = saved;
+    },
+  };
+};
+
 /** `LIB-VIEW-1`: virtualized snapshot rows read cached records by ID. */
 export function ArticleListBody(props: ArticleListBodyProps): JSX.Element {
   const activeIndex = (): number =>
     props.openArticleId === null ? -1 : props.ids.indexOf(props.openArticleId);
   const reportRange = useArticleWindow(() => props.ids);
+  const restore = useListRestore(props);
   const groupFeeds = useGroupFeeds(props);
   const estimateSize = createMemo(
     () => {
@@ -193,24 +222,27 @@ export function ArticleListBody(props: ArticleListBodyProps): JSX.Element {
   }, {});
 
   return (
-    <VirtualList
-      keys={props.ids}
-      estimateSize={estimateSize()}
-      activeKey={props.openArticleId}
-      activeIndex={activeIndex()}
-      onRangeChange={reportRange}
-      rowTransitionName={(id) => `row-${id}`}
-      class="min-h-0 flex-1"
-      renderItem={(id) => (
-        <CachedArticleRow
-          id={id}
-          scope={props.scope}
-          unreadOnly={props.unreadOnly}
-          selected={active[id] === true}
-          groupFeed={groupFeeds().get(id)}
-          onNavigate={props.onNavigate}
-        />
-      )}
-    />
+    <Show when={props.listShown}>
+      <VirtualList
+        keys={props.ids}
+        estimateSize={estimateSize()}
+        activeKey={props.openArticleId}
+        activeIndex={activeIndex()}
+        onRangeChange={reportRange}
+        restore={restore}
+        rowTransitionName={(id) => `row-${id}`}
+        class="min-h-0 flex-1"
+        renderItem={(id) => (
+          <CachedArticleRow
+            id={id}
+            scope={props.scope}
+            unreadOnly={props.unreadOnly}
+            selected={active[id] === true}
+            groupFeed={groupFeeds().get(id)}
+            onNavigate={props.onNavigate}
+          />
+        )}
+      />
+    </Show>
   );
 }
