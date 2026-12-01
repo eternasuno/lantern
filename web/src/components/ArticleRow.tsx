@@ -151,7 +151,7 @@ function RowSourceMeta(props: {
 
 function RowTitle(props: { row: LibraryArticle }): JSX.Element {
   return (
-    <span class="line-clamp-3 text-[0.9375rem] leading-snug font-semibold group-data-[read]/row:font-normal group-data-[read]/row:opacity-60">
+    <span class="line-clamp-3 text-[0.9375rem] leading-snug font-semibold group-data-[read]/row:opacity-60">
       {props.row.title}
     </span>
   );
