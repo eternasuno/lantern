@@ -1,3 +1,11 @@
+/**
+ * Refetch immediately when a replacement keeps the same row keys. After keys change, wait for
+ * the virtualizer's post-layout range before fetching. A stale layout callback cannot resume a
+ * newer generation. A response from before a refresh can fill the cache but leaves records stale.
+ * Omitted IDs can remove rows only for the current boundary and if no newer record exists.
+ * Publish a failure only if its range and refresh version are still current.
+ */
+
 import { flush } from 'solid-js';
 import type { FeedItem, SavedPage } from '../api';
 import { errorCodeOf, feedItemsApi, savedPagesApi } from '../api';

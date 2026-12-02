@@ -2,23 +2,20 @@ package main
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"reader/internal/domain"
-	"reader/internal/sqlite"
+	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/reader/internal/sqlite"
 )
 
-func TestRecoverStartupStateCleansSpoolAndRecoversRunningWork(t *testing.T) {
+func TestRecoverStartupStateRecoversRunningWork(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	dataDir := t.TempDir()
-	store, err := sqlite.Open(ctx, filepath.Join(dataDir, databaseFileName))
+	store, err := sqlite.OpenMemory(ctx, t.Name())
 	if err != nil {
-		t.Fatalf("sqlite.Open() error = %v", err)
+		t.Fatalf("sqlite.OpenMemory() error = %v", err)
 	}
 	defer func() { _ = store.Close() }()
 
@@ -59,16 +56,8 @@ func TestRecoverStartupStateCleansSpoolAndRecoversRunningWork(t *testing.T) {
 		t.Fatalf("ClaimDueRefresh() = %+v, %v; want the new feed claimed as running", claimed, err)
 	}
 
-	spoolDir := filepath.Join(dataDir, epubSpoolDirName)
-	if err := os.MkdirAll(spoolDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-
-	if err := os.WriteFile(filepath.Join(spoolDir, "lantern-epub-crashed.spool"), []byte("leftover"), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	if err := recoverStartupState(ctx, store, spoolDir, startedAt.Add(time.Minute)); err != nil {
+	recoveredAt := startedAt.Add(time.Minute)
+	if err := recoverStartupState(ctx, store, func() time.Time { return recoveredAt }); err != nil {
 		t.Fatalf("recoverStartupState() error = %v", err)
 	}
 
@@ -80,24 +69,12 @@ func TestRecoverStartupStateCleansSpoolAndRecoversRunningWork(t *testing.T) {
 		t.Fatalf("recent sends after recovery = %+v, want 1 failed row", recent)
 	}
 
+	if recent[0].FinishedAt == nil || !recent[0].FinishedAt.Equal(recoveredAt) {
+		t.Fatalf("recovered send finishedAt = %v, want %v", recent[0].FinishedAt, recoveredAt)
+	}
+
 	// The interrupted attempt no longer blocks the feed, which is still due.
-	if claimed, err := store.Feeds().ClaimDueRefresh(ctx, domain.NewID(), startedAt.Add(time.Minute)); err != nil || claimed == nil || claimed.ID != feed.ID {
+	if claimed, err := store.Feeds().ClaimDueRefresh(ctx, domain.NewID(), recoveredAt); err != nil || claimed == nil || claimed.ID != feed.ID {
 		t.Fatalf("ClaimDueRefresh() after recovery = %+v, %v; want the interrupted feed claimable again", claimed, err)
-	}
-
-	info, err := os.Stat(spoolDir)
-	if err != nil {
-		t.Fatalf("Stat(spoolDir) error = %v", err)
-	}
-	if perm := info.Mode().Perm(); perm != 0o700 {
-		t.Fatalf("spoolDir mode = %o, want 0700", perm)
-	}
-
-	entries, err := os.ReadDir(spoolDir)
-	if err != nil {
-		t.Fatalf("ReadDir(spoolDir) error = %v", err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("leftover spool files after startup recovery: %v", entries)
 	}
 }

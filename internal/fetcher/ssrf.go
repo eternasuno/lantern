@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -87,18 +87,30 @@ func checkDialAddress(address string) error {
 	return nil
 }
 
-func newHTTPClient(allowPrivateNetwork bool) *http.Client {
-	return newHTTPClientWithDialCheck(func(address string) error {
-		if allowPrivateNetwork {
-			return nil
-		}
+func newHTTPClient(allowPrivateNetwork bool, newDialer dialerFactory) *http.Client {
+	check := checkDialAddress
+	if allowPrivateNetwork {
+		check = func(string) error { return nil }
+	}
 
-		return checkDialAddress(address)
-	})
+	transport := &http.Transport{
+		DialContext:           newCheckedDialer(check, newDialer).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          maxIdleConns,
+		MaxIdleConnsPerHost:   maxIdleConnsPerHost,
+		IdleConnTimeout:       idleConnTimeout,
+		TLSHandshakeTimeout:   tlsHandshakeTimeout,
+		ExpectContinueTimeout: time.Second,
+	}
+
+	return &http.Client{
+		Transport:     transport,
+		CheckRedirect: redirectPolicy,
+	}
 }
 
-func newBrowserlessClient() *http.Client {
-	client := newHTTPClient(true)
+func newBrowserlessClient(newDialer dialerFactory) *http.Client {
+	client := newHTTPClient(true, newDialer)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
@@ -108,18 +120,30 @@ func newBrowserlessClient() *http.Client {
 
 type blockedDialKey struct{}
 
+type dialContextFunc func(context.Context, string, string) (net.Conn, error)
+
+type dialControlFunc func(context.Context, string, string, syscall.RawConn) error
+
+type dialerFactory func(dialControlFunc) dialContextFunc
+
 type checkedDialer struct {
-	check  func(address string) error
-	dialer *net.Dialer
+	check func(address string) error
+	dial  dialContextFunc
 }
 
-func newCheckedDialer(check func(address string) error) *checkedDialer {
-	checked := &checkedDialer{check: check}
-	checked.dialer = &net.Dialer{
+func newNetworkDialer(control dialControlFunc) dialContextFunc {
+	dialer := &net.Dialer{
 		Timeout:        dialTimeout,
 		KeepAlive:      idleConnTimeout,
-		ControlContext: checked.control,
+		ControlContext: control,
 	}
+
+	return dialer.DialContext
+}
+
+func newCheckedDialer(check func(address string) error, newDialer dialerFactory) *checkedDialer {
+	checked := &checkedDialer{check: check}
+	checked.dial = newDialer(checked.control)
 
 	return checked
 }
@@ -142,29 +166,12 @@ func (d *checkedDialer) control(ctx context.Context, _ string, address string, _
 func (d *checkedDialer) DialContext(ctx context.Context, network string, address string) (net.Conn, error) {
 	blocked := &atomic.Bool{}
 
-	conn, err := d.dialer.DialContext(context.WithValue(ctx, blockedDialKey{}, blocked), network, address)
+	conn, err := d.dial(context.WithValue(ctx, blockedDialKey{}, blocked), network, address)
 	if err != nil && blocked.Load() && !errors.Is(err, domain.ErrBlockedAddress) {
 		return nil, fmt.Errorf("%w: %w", domain.ErrBlockedAddress, err)
 	}
 
 	return conn, err
-}
-
-func newHTTPClientWithDialCheck(check func(address string) error) *http.Client {
-	transport := &http.Transport{
-		DialContext:           newCheckedDialer(check).DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          maxIdleConns,
-		MaxIdleConnsPerHost:   maxIdleConnsPerHost,
-		IdleConnTimeout:       idleConnTimeout,
-		TLSHandshakeTimeout:   tlsHandshakeTimeout,
-		ExpectContinueTimeout: time.Second,
-	}
-
-	return &http.Client{
-		Transport:     transport,
-		CheckRedirect: redirectPolicy,
-	}
 }
 
 func redirectPolicy(req *http.Request, via []*http.Request) error {

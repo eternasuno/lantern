@@ -1,29 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import { describe, expect, it, vi } from 'vitest';
+import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 3 });
-const { respond, settle, mountApp: mount } = harness;
+const { settle, mountApp } = harness;
 harness.installHarnessLifecycle();
-const mountApp = mount;
 
 describe('SessionGuard cross-tab revalidation', () => {
   it('validates session on protected route entry before revealing contents', async () => {
-    let authenticated = true;
-    respond((url) =>
-      url.includes('/api/auth/session') ? json({ authenticated }) : undefined
-    );
+    const { authApi, settingsApi } = harness.api;
+    vi.mocked(authApi.getSession)
+      .mockResolvedValueOnce({ authenticated: true })
+      .mockResolvedValue({ authenticated: false });
 
     const { history } = mountApp('/later');
     await settle(4);
     expect(history.get()).toBe('/later');
 
-    authenticated = false;
     history.set({ value: '/settings?tab=services' });
     harness.modules.solid.flush();
     await settle(4);
 
-    const urls = harness.fetchMock.mock.calls.map((call) => String(call[0]));
-    expect(urls).not.toContain('/api/settings');
+    expect(settingsApi.get).not.toHaveBeenCalled();
     expect(history.get()).toBe(
       `/login?next=${encodeURIComponent('/settings?tab=services')}`
     );
@@ -32,24 +29,11 @@ describe('SessionGuard cross-tab revalidation', () => {
 
 describe('SessionGuard offline navigation', () => {
   it('shows a retryable error instead of redirecting on transport failure', async () => {
-    let offline = true;
-    harness.fetchMock.mockImplementation((input: unknown) => {
-      const url = String(input);
-      if (url.includes('/api/auth/session')) {
-        return offline
-          ? Promise.reject(new TypeError('offline'))
-          : Promise.resolve(json({ authenticated: true }));
-      }
-      return Promise.resolve(
-        json({
-          items: [],
-          count: 0,
-          ids: [],
-          boundary: '019363b8-0000-7000-8000-000000000000',
-          item: null,
-        })
-      );
-    });
+    const { ApiError, authApi, feedsApi, foldersApi, savedPagesApi } =
+      harness.api;
+    vi.mocked(authApi.getSession).mockRejectedValue(
+      new ApiError('NetworkError', 0)
+    );
 
     const { container, history } = mountApp('/later');
     await settle(4);
@@ -58,10 +42,13 @@ describe('SessionGuard offline navigation', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       '网络连接失败'
     );
-    const urls = harness.fetchMock.mock.calls.map((call) => String(call[0]));
-    expect(urls.every((u) => u.includes('/api/auth/session'))).toBe(true);
+    expect(savedPagesApi.order).not.toHaveBeenCalled();
+    expect(savedPagesApi.unreadCount).not.toHaveBeenCalled();
+    expect(feedsApi.list).not.toHaveBeenCalled();
+    expect(feedsApi.unreadCounts).not.toHaveBeenCalled();
+    expect(foldersApi.list).not.toHaveBeenCalled();
 
-    offline = false;
+    vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: true });
     const retryBtn = Array.from(container.querySelectorAll('button')).find(
       (b) => b.textContent?.includes('重试')
     );
@@ -70,10 +57,8 @@ describe('SessionGuard offline navigation', () => {
 
     expect(history.get()).toBe('/later');
     expect(container.querySelector('[role="alert"]')).toBeNull();
-    const afterRetry = harness.fetchMock.mock.calls.map((call) =>
-      String(call[0])
-    );
-    expect(afterRetry.some((u) => u.startsWith('/api/saved-pages'))).toBe(true);
+    expect(authApi.getSession).toHaveBeenCalledTimes(2);
+    expect(savedPagesApi.order).toHaveBeenCalledWith({ unread: true });
   });
 });
 

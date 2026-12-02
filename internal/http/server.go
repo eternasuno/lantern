@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -56,7 +56,7 @@ type Config struct {
 	AppPassword            string
 	AppURL                 string
 	SessionSecret          []byte
-	Now                    func() time.Time
+	Now                    domain.Clock
 	ForegroundFetchTimeout time.Duration
 	HealthCheck            func(ctx context.Context) error
 	StaticFS               fs.FS

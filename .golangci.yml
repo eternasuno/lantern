@@ -73,20 +73,26 @@ linters:
 
     depguard:
       rules:
+        app:
+          files:
+            - "**/internal/app/*.go"
+          allow:
+            - $gostd
+            - github.com/eternasuno/reader/internal/app
         domain:
           files:
             - "**/internal/domain/*.go"
           allow:
             - $gostd
             - github.com/google/uuid
-            - reader/internal/domain
+            - github.com/eternasuno/reader/internal/domain
         sqlite:
           files:
             - "**/internal/sqlite/*.go"
           allow:
             - $gostd
-            - reader/internal/domain
-            - reader/internal/sqlite
+            - github.com/eternasuno/reader/internal/domain
+            - github.com/eternasuno/reader/internal/sqlite
             - modernc.org/sqlite
             - github.com/pressly/goose/v3
         content:
@@ -94,8 +100,8 @@ linters:
             - "**/internal/content/*.go"
           allow:
             - $gostd
-            - reader/internal/domain
-            - reader/internal/content
+            - github.com/eternasuno/reader/internal/domain
+            - github.com/eternasuno/reader/internal/content
             - github.com/mmcdole/gofeed
             - codeberg.org/readeck/go-readability/v2
             - github.com/microcosm-cc/bluemonday
@@ -105,15 +111,15 @@ linters:
             - "**/internal/fetcher/*.go"
           allow:
             - $gostd
-            - reader/internal/domain
-            - reader/internal/fetcher
+            - github.com/eternasuno/reader/internal/domain
+            - github.com/eternasuno/reader/internal/fetcher
         epub:
           files:
             - "**/internal/epub/*.go"
           allow:
             - $gostd
-            - reader/internal/domain
-            - reader/internal/epub
+            - github.com/eternasuno/reader/internal/domain
+            - github.com/eternasuno/reader/internal/epub
             - github.com/google/uuid
             - golang.org/x/net/html
         mail:
@@ -121,32 +127,32 @@ linters:
             - "**/internal/mail/*.go"
           allow:
             - $gostd
-            - reader/internal/domain
-            - reader/internal/mail
+            - github.com/eternasuno/reader/internal/domain
+            - github.com/eternasuno/reader/internal/mail
             - github.com/wneessen/go-mail
         worker:
           files:
             - "**/internal/worker/*.go"
           allow:
             - $gostd
-            - reader/internal/domain
-            - reader/internal/worker
+            - github.com/eternasuno/reader/internal/domain
+            - github.com/eternasuno/reader/internal/worker
         http:
           files:
             - "**/internal/http/*.go"
             - "!**/internal/http/*_test.go"
           allow:
             - $gostd
-            - reader/internal/domain
-            - reader/internal/http
+            - github.com/eternasuno/reader/internal/domain
+            - github.com/eternasuno/reader/internal/http
         http-test:
           files:
             - "**/internal/http/*_test.go"
           allow:
             - $gostd
-            - reader/internal/domain
-            - reader/internal/http
-            - reader/internal/sqlite
+            - github.com/eternasuno/reader/internal/domain
+            - github.com/eternasuno/reader/internal/http
+            - github.com/eternasuno/reader/internal/sqlite
 
   exclusions:
     generated: lax

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestFeedItemUnreadCountsAndMarking(t *testing.T) {

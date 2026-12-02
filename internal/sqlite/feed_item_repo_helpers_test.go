@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func snapshotTestIDs(seqs ...uint64) []string {

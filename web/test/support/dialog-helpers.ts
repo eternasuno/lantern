@@ -14,11 +14,7 @@ import { dismissToast } from '../../src/ui';
 export const POST_URL = 'https://example.com/post';
 export const FEED_URL = 'https://example.com/feed.xml';
 
-export let fetchMock: ReturnType<typeof vi.fn>;
 const disposers: Array<() => void> = [];
-
-export const jsonResponse = (body: unknown, status = 200): Response =>
-  Response.json(body, { status });
 
 export const mount = (component: () => JSX.Element): void => {
   const container = document.createElement('div');
@@ -30,11 +26,12 @@ export const mount = (component: () => JSX.Element): void => {
 export const reset = (): void => {
   for (const dispose of disposers.splice(0)) dispose();
   document.body.innerHTML = '';
-  fetchMock.mockClear();
 };
 
-export const settle = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 0)).then(() => flush());
+const settle = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  flush();
+};
 
 export const text = (): string => document.body.textContent ?? '';
 
@@ -63,10 +60,6 @@ export const selectOption = (value: string): void => {
   flush();
 };
 
-export const urlOf = (call: number): string =>
-  String(fetchMock.mock.calls[call]?.[0] ?? '');
-export const bodyOf = (call: number): unknown =>
-  JSON.parse(String(fetchMock.mock.calls[call]?.[1]?.body ?? 'null'));
 export const textsOf = (selector: string): Array<string | null> =>
   Array.from(document.querySelectorAll(selector)).map(
     (item) => item.textContent
@@ -111,8 +104,6 @@ const mockHandlers = () => ({
 type Handlers = ReturnType<typeof mockHandlers>;
 
 beforeEach(() => {
-  fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
   dismissToast();
   setLocale('zh-CN');
 });
@@ -120,53 +111,34 @@ beforeEach(() => {
 afterEach(() => {
   reset();
   dismissToast();
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 const runDialog = async <P extends object>(
   Dialog: (props: P) => JSX.Element,
   props: Omit<P, keyof Handlers>,
-  input: string | undefined,
-  responses: ReadonlyArray<Response>
+  input: string
 ) => {
-  for (const response of responses) fetchMock.mockResolvedValueOnce(response);
   const handlers = mockHandlers();
   mount(() => Dialog({ ...props, ...handlers } as P));
-  if (input !== undefined) {
-    typeInto(input);
-    await submitAndSettle();
-  }
+  typeInto(input);
+  await submitAndSettle();
 
-  const out = {
-    ...handlers,
-    firstUrl: urlOf(0),
-    firstBody: bodyOf(0),
-    lastUrl: () => urlOf(fetchMock.mock.calls.length - 1),
-  };
-
-  return out;
+  return handlers;
 };
 
-export const addLink = (url: string, responses: ReadonlyArray<Response>) =>
-  runDialog(AddLinkDialog, { open: true }, url, responses);
+export const addLink = (url: string) =>
+  runDialog(AddLinkDialog, { open: true }, url);
 
-export const subscribe = (
-  url: string,
-  feeds: ReadonlyArray<Feed>,
-  responses: ReadonlyArray<Response>
-) =>
+export const subscribe = (url: string, feeds: ReadonlyArray<Feed>) =>
   runDialog(
     SubscribeFeedDialog,
     { open: true, folders: FOLDERS, existingFeeds: feeds },
-    url,
-    responses
+    url
   );
 
 export const folderName = (
   mode: FolderNameDialogProps['mode'],
   name: string,
-  extra: Partial<FolderNameDialogProps>,
-  responses: ReadonlyArray<Response>
-) =>
-  runDialog(FolderNameDialog, { open: true, mode, ...extra }, name, responses);
+  extra: Partial<FolderNameDialogProps> = {}
+) => runDialog(FolderNameDialog, { open: true, mode, ...extra }, name);

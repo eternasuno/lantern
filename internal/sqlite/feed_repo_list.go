@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func (r *FeedRepo) List(ctx context.Context) ([]domain.Feed, error) {

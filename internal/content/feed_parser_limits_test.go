@@ -2,7 +2,7 @@ package content
 
 import (
 	"fmt"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"strings"
 	"testing"
 )

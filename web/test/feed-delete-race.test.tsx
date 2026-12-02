@@ -1,18 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import { createAppHarness } from './support/app-harness';
+import { makeFeed } from './support/state-fixture';
 
 const harness = createAppHarness();
 harness.installHarnessLifecycle();
 
-const feeds = ['A', 'B'].map((name) => ({
-  id: name,
-  title: `Feed ${name}`,
-  url: `https://example.com/${name}`,
-  folderId: null,
-  failureCount: 0,
-  readerMode: 'default',
-  order: 'newest',
-}));
+const feeds = ['A', 'B'].map((id) => makeFeed({ id }));
 
 beforeEach(() => {
   if (!HTMLElement.prototype.showPopover)
@@ -34,17 +27,13 @@ const button = (
 };
 
 const setup = async (path: string) => {
-  let resolveDelete!: (response: Response) => void;
-  const pending = new Promise<Response>((resolve) => {
-    resolveDelete = resolve;
-  });
-  harness.respond((url, init) => {
-    if (url === '/api/feeds/A' && init.method === 'DELETE') return pending;
-    if (url === '/api/feeds') return json({ items: feeds });
-  });
+  const { feedsApi } = harness.api;
+  const deletion = Promise.withResolvers<void>();
+  vi.mocked(feedsApi.remove).mockReturnValue(deletion.promise);
+  vi.mocked(feedsApi.list).mockResolvedValue(feeds);
   const app = harness.mountApp(path);
   await harness.settle();
-  return { ...app, resolveDelete };
+  return { ...app, resolveDelete: deletion.resolve };
 };
 
 const deleteFromRowMenu = async (name: string): Promise<void> => {
@@ -61,7 +50,8 @@ it('preserves a changed unread filter when a pending delete navigates', async ()
   await deleteFromRowMenu('A');
   button('只显示未读').click();
   await harness.settle();
-  resolveDelete(new Response(null, { status: 204 }));
+  expect(harness.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith('A');
+  resolveDelete();
   await harness.settle();
   expect(history.get()).toBe('/all?all');
 });

@@ -1,3 +1,9 @@
+/**
+ * Share `listShown` with the panel so a hidden virtualizer cannot cache zero-height measurements
+ * or lose its scroll position. Keep the saved anchor, sizes, and last hidden selection in this
+ * parent so they survive the virtualizer's unmount.
+ */
+
 import type { JSX } from '@solidjs/web';
 import {
   createEffect,

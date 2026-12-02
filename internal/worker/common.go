@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -15,16 +15,18 @@ const (
 	maxLogErrorBytes   = 512
 )
 
-// tickLoop calls fn on every interval tick until ctx is canceled.
-func tickLoop(ctx context.Context, interval time.Duration, fn func(context.Context)) {
+func startTicker(interval time.Duration) (<-chan time.Time, func()) {
 	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
 
+	return ticker.C, ticker.Stop
+}
+
+func tickLoop(ctx context.Context, ticks <-chan time.Time, fn func(context.Context)) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-ticks:
 			fn(ctx)
 		}
 	}

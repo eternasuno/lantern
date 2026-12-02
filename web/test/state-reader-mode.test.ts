@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferSidebar } from './support/d-state-mocks';
 import {
   createStateTestContext,
   makeFeed,
@@ -23,17 +24,17 @@ describe('feed starting mode', () => {
       feeds: [makeFeed({ id: uuid(1001), readerMode: 'extracted' })],
     });
 
-    ctx.queue({
-      item: makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
-    });
-    ctx.queue({
-      item: makeItem({
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+    );
+    vi.mocked(ctx.api.feedItemsApi.extract).mockResolvedValueOnce(
+      makeItem({
         id: uuid(1007),
         feedId: uuid(1001),
         read: true,
         extractedContent: '<p>x</p>',
-      }),
-    });
+      })
+    );
 
     await state.openArticleByRoute(
       { kind: 'feed', feedId: uuid(1001) },
@@ -52,8 +53,8 @@ describe('feed starting mode', () => {
     expect(
       firstRow.kind === 'feed' ? firstRow.extractedContent : undefined
     ).toBe('<p>x</p>');
-    expect(ctx.requestUrl(ctx.fetchCount() - 1)).toBe(
-      `/api/feed-items/${uuid(1007)}/extract`
+    expect(ctx.api.feedItemsApi.extract).toHaveBeenCalledExactlyOnceWith(
+      uuid(1007)
     );
     expect(state.extracting()).toBe(false);
   });
@@ -62,38 +63,39 @@ describe('feed starting mode', () => {
 describe('cold deep link: resolves feed mode', () => {
   it('renders article text immediately and commits feed readerMode once sidebar resolves', async () => {
     const { state, solid } = ctx;
-    const sidebarPending = ctx.queueDeferredSidebar({
+    const sidebarPending = deferSidebar(ctx.api, {
       feeds: [makeFeed({ id: uuid(1001), readerMode: 'extracted' })],
     });
 
     const sidebarPromise = state.refreshSidebar();
-    ctx.queue({
-      item: makeItem({
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({
         id: uuid(1007),
         feedId: uuid(1001),
         read: true,
         title: 'Item i1',
-      }),
-    });
+      })
+    );
 
     const opening = state.openArticleByRoute(
       { kind: 'feed', feedId: uuid(1001) },
       uuid(1007)
     );
 
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    solid.flush();
-    expect(state.openArticle()?.title).toBe('Item i1');
+    await vi.waitFor(() => {
+      solid.flush();
+      expect(state.openArticle()?.title).toBe('Item i1');
+    });
     expect(state.loadingArticle()).toBe(false);
 
-    ctx.queue({
-      item: makeItem({
+    vi.mocked(ctx.api.feedItemsApi.extract).mockResolvedValueOnce(
+      makeItem({
         id: uuid(1007),
         feedId: uuid(1001),
         read: true,
         extractedContent: '<p>extracted</p>',
-      }),
-    });
+      })
+    );
     sidebarPending.resolve();
     await Promise.all([sidebarPromise, opening]);
     solid.flush();
@@ -111,41 +113,43 @@ describe('cold deep link: resolves feed mode', () => {
 describe('cold deep link: preserves manual mode', () => {
   it('preserves manual mode changes made while cold deep-link feed preference is resolving', async () => {
     const { state, solid } = ctx;
-    const sidebarPending = ctx.queueDeferredSidebar({
+    const sidebarPending = deferSidebar(ctx.api, {
       feeds: [makeFeed({ id: uuid(1001), readerMode: 'extracted' })],
     });
 
     const sidebarPromise = state.refreshSidebar();
-    ctx.queue({
-      item: makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
-    });
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+    );
     const opening = state.openArticleByRoute(
       { kind: 'feed', feedId: uuid(1001) },
       uuid(1007)
     );
 
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    solid.flush();
-    expect(state.openArticle()?.id).toBe(uuid(1007));
+    await vi.waitFor(() => {
+      solid.flush();
+      expect(state.openArticle()?.id).toBe(uuid(1007));
+    });
 
     state.toggleEmbeddedMode();
     solid.flush();
     expect(state.displayMode()).toBe('embedded');
 
-    const beforeExtractCheck = ctx.fetchCount();
     sidebarPending.resolve();
     await Promise.all([sidebarPromise, opening]);
     solid.flush();
 
     expect(state.displayMode()).toBe('embedded');
-    expect(ctx.fetchCount()).toBe(beforeExtractCheck);
+    expect(ctx.api.feedItemsApi.extract).not.toHaveBeenCalled();
   });
 });
 
 describe('saved and embedded modes', () => {
   it('starts saved pages in default and honours the extracted feed mode', async () => {
     const { state, solid } = ctx;
-    ctx.queue({ item: makePage({ id: uuid(1018), read: true }) });
+    vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
+      makePage({ id: uuid(1018), read: true })
+    );
     await state.openArticleByRoute({ kind: 'later' }, uuid(1018));
     solid.flush();
     expect(state.displayMode()).toBe('default');
@@ -161,7 +165,7 @@ describe('saved and embedded modes', () => {
       items: [cached],
       feeds: [makeFeed({ id: uuid(1001), readerMode: 'extracted' })],
     });
-    ctx.queue({ item: cached });
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(cached);
     await state.openArticleByRoute(
       { kind: 'feed', feedId: uuid(1001) },
       uuid(1007)
@@ -186,25 +190,24 @@ describe('extracted toggle', () => {
       ],
       feeds: [makeFeed({ id: uuid(1001) })],
     });
-    ctx.queue({
-      item: makeItem({
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({
         id: uuid(1007),
         feedId: uuid(1001),
         read: true,
         extractedContent: '<p>cached</p>',
-      }),
-    });
+      })
+    );
     await state.openArticleByRoute(
       { kind: 'feed', feedId: uuid(1001) },
       uuid(1007)
     );
     solid.flush();
 
-    const before = ctx.fetchCount();
     await state.toggleExtractedMode();
     solid.flush();
     expect(state.displayMode()).toBe('extracted');
-    expect(ctx.fetchCount()).toBe(before);
+    expect(ctx.api.feedItemsApi.extract).not.toHaveBeenCalled();
 
     await state.toggleExtractedMode();
     solid.flush();

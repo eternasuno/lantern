@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func (h *harness) seedFolder(name string) domain.Folder {

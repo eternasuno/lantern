@@ -3,8 +3,10 @@ package epub
 import (
 	"context"
 	"encoding/xml"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
+	"strings"
 	"testing"
+	"time"
 )
 
 type opfPackageDoc struct {
@@ -16,6 +18,25 @@ type opfPackageDoc struct {
 			Properties string `xml:"properties,attr"`
 		} `xml:"item"`
 	} `xml:"manifest"`
+}
+
+func TestOPFModifiedAtUsesInjectedClock(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 3, 15, 8, 9, 10, 123, time.FixedZone("UTC+8", 8*60*60))
+	books, err := newTestBuilder(Config{Now: func() time.Time { return now }}).BuildBooks(context.Background(), "", []domain.KindleArticle{{
+		ID: "a-1", Title: "Example", HTMLBody: "<p>Text</p>",
+	}})
+	if err != nil || len(books) != 1 {
+		t.Fatalf("BuildBooks() returned %d books, error %v; want 1 book", len(books), err)
+	}
+
+	reader := openArchive(t, books[0].Data)
+	opf := string(entryBody(t, entryByName(t, reader, "OEBPS/content.opf")))
+	const want = `<meta property="dcterms:modified">2026-03-15T00:09:10Z</meta>`
+	if !strings.Contains(opf, want) {
+		t.Fatalf("content.opf missing %q:\n%s", want, opf)
+	}
 }
 
 func TestOPFRemoteResourcesProperty(t *testing.T) {

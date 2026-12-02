@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
-  jsonResponse,
   makeItem,
   makePage,
   savedOrder,
@@ -57,18 +57,20 @@ describe('local changes during a saved-page batch', () => {
     const fresh = makePage({ id: uuid(3), title: 'Fresh' });
     const deleted = makePage({ id: uuid(2) });
     const older = makePage({ id: uuid(1) });
-    ctx.queue(savedOrder([fresh, deleted, older]));
-    const batch = ctx.pending();
+    const { savedPagesApi } = ctx.api;
+    vi.mocked(savedPagesApi.order).mockResolvedValueOnce(
+      savedOrder([fresh, deleted, older])
+    );
+    const batch = deferResult(savedPagesApi.byIds);
     await state.loadScopeFirstPage({ kind: 'later' }, false);
     state.requestWindow({ start: 0, end: 0 });
-    expect(ctx.fetchCount()).toBe(2);
+    expect(savedPagesApi.order).toHaveBeenCalledTimes(1);
+    expect(savedPagesApi.byIds).toHaveBeenCalledTimes(1);
 
     state.insertSavedPageLocal(fresh);
     state.insertSavedPageLocal(fresh);
     state.removeSavedPageLocal(deleted.id);
-    batch.resolve(
-      jsonResponse({ items: [{ ...fresh, title: 'Stale' }, deleted, older] })
-    );
+    batch.resolve({ items: [{ ...fresh, title: 'Stale' }, deleted, older] });
     await vi.waitFor(() => expect(state.articleById(older.id)).not.toBeNull());
     expect(state.rowIds()).toEqual([fresh.id, older.id]);
     expect(state.articleById(fresh.id)?.title).toBe('Fresh');

@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -294,13 +294,13 @@ type loginEntry struct {
 
 type loginLimiter struct {
 	mu       sync.Mutex
-	now      func() time.Time
+	now      domain.Clock
 	attempts map[string]*list.Element
 	order    *list.List
 	overflow loginWindow
 }
 
-func newLoginLimiter(now func() time.Time) *loginLimiter {
+func newLoginLimiter(now domain.Clock) *loginLimiter {
 	return &loginLimiter{
 		now:      now,
 		attempts: make(map[string]*list.Element),

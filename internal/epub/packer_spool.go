@@ -3,10 +3,11 @@ package epub
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 // PrepareSpoolDir ensures the instance spool directory exists with 0700
@@ -79,6 +80,68 @@ func readRootDir(root *os.Root) ([]os.DirEntry, error) {
 	return entries, nil
 }
 
+type spoolStore interface {
+	create() (spoolFile, error)
+	open(name string) (spoolReader, error)
+	remove(name string) error
+}
+
+type spoolFile interface {
+	io.Writer
+	io.Closer
+	Name() string
+}
+
+type spoolReader interface {
+	io.ReaderAt
+	io.Closer
+}
+
+type dirSpool struct {
+	dir string
+}
+
+func (s dirSpool) create() (spoolFile, error) {
+	return os.CreateTemp(s.dir, "lantern-epub-*.spool")
+}
+
+func (s dirSpool) open(name string) (spoolReader, error) {
+	root, err := os.OpenRoot(filepath.Dir(name))
+	if err != nil {
+		return nil, fmt.Errorf("open epub spool dir: %s", domain.SanitizeErrorText(err.Error()))
+	}
+
+	file, err := root.Open(filepath.Base(name))
+	if err != nil {
+		_ = root.Close()
+
+		return nil, fmt.Errorf("open epub spool: %s", domain.SanitizeErrorText(err.Error()))
+	}
+
+	return &dirSpoolReader{File: file, root: root}, nil
+}
+
+func (s dirSpool) remove(name string) error {
+	err := os.Remove(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	return err
+}
+
+type dirSpoolReader struct {
+	*os.File
+	root *os.Root
+}
+
+func (r *dirSpoolReader) Close() error {
+	err := r.File.Close()
+	_ = r.root.Close()
+
+	return err
+}
+
 func (p *packer) appendSpooledEntries(book *draftBook, entries []compressedEntry) error {
 	var addedBytes int64
 	for _, entry := range entries {
@@ -113,7 +176,7 @@ func (p *packer) ensureSpoolFile(book *draftBook) error {
 		return nil
 	}
 
-	file, err := os.CreateTemp(p.builder.spoolDir, "lantern-epub-*.spool")
+	file, err := p.builder.spool.create()
 	if err != nil {
 		return fmt.Errorf("create epub spool: %s", domain.SanitizeErrorText(err.Error()))
 	}
@@ -185,14 +248,5 @@ func (p *packer) removeSpoolPath(path string) error {
 		return nil
 	}
 
-	removeFn := p.removeFile
-	if removeFn == nil {
-		removeFn = os.Remove
-	}
-
-	if err := removeFn(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-
-	return nil
+	return p.builder.spool.remove(path)
 }

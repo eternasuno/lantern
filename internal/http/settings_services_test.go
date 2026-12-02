@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestBrowserlessSettingsUpdate(t *testing.T) {

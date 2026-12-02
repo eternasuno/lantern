@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 // readLaterSections names the saved-page TOC section in each book language.

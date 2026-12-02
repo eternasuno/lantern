@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"reflect"
 	"slices"
 	"sync"
@@ -33,7 +33,7 @@ func TestRefreshSyncsDueFeed(t *testing.T) {
 
 	_, stop := fx.start(t)
 
-	waitFor(t, func() bool { return fx.recordedCount() == 1 }, "feed refreshed")
+	<-fx.feeds.recorded
 	stop()
 
 	claims := fx.feeds.claimList()
@@ -108,7 +108,7 @@ func TestRefreshFallsBackToFeedTitleAndHost(t *testing.T) {
 			fx.parser.parsed = domain.ParsedFeed{Title: tc.parsedTitle}
 			_, stop := fx.start(t)
 
-			waitFor(t, func() bool { return fx.recordedCount() == 1 }, "feed refreshed")
+			<-fx.feeds.recorded
 			stop()
 
 			succeeded := fx.feeds.succeededList()
@@ -162,7 +162,7 @@ func TestRefreshRecordsExternalFailures(t *testing.T) {
 
 			_, stop := fx.start(t)
 
-			waitFor(t, func() bool { return fx.recordedCount() == 1 }, "failure recorded")
+			<-fx.feeds.recorded
 			stop()
 
 			claims := fx.feeds.claimList()
@@ -203,7 +203,10 @@ func TestRefreshExternalFailuresNeverFatal(t *testing.T) {
 		fx.feeds.makeDue(feed)
 		queue.Wake()
 
-		waitFor(t, func() bool { return len(fx.feeds.failedList()) == i+1 }, "failure recorded")
+		<-fx.feeds.recorded
+		if got := len(fx.feeds.failedList()); got != i+1 {
+			t.Fatalf("recorded failures = %d, want %d", got, i+1)
+		}
 	}
 
 	stop()
@@ -259,15 +262,14 @@ func TestRefreshDrainsMoreDueFeedsThanWorkers(t *testing.T) {
 	// Start wakes the pool once; the second worker only claims because the
 	// first claim signals it.
 	for range 2 {
-		select {
-		case <-entered:
-		case <-time.After(testWaitTimeout):
-			t.Fatal("timed out waiting for two concurrent refreshes")
-		}
+		<-entered
 	}
 
 	close(release)
-	waitFor(t, func() bool { return len(fx.feeds.succeededList()) == len(feeds) }, "all due feeds refreshed")
+	for range feeds {
+		<-fx.feeds.recorded
+	}
+
 	stop()
 
 	var got []string
@@ -291,15 +293,15 @@ func TestWakeClaimsNewlyDueFeed(t *testing.T) {
 
 	feed := testRefreshFeed(t, "feed-1")
 	fx := newRefreshFixture()
+	fx.feeds.claimFinished = make(chan struct{}, 1)
 	queue, stop := fx.start(t)
 
-	// The startup pass finds nothing and the tick is an hour away, so only Wake
-	// can surface the feed.
-	waitFor(t, func() bool { return fx.feeds.claimCallCount() >= 1 }, "startup claim pass")
+	// The startup pass finds nothing and only Wake can surface the feed.
+	<-fx.feeds.claimFinished
 	fx.feeds.makeDue(feed)
 	queue.Wake()
 
-	waitFor(t, func() bool { return len(fx.feeds.succeededList()) == 1 }, "woken refresh")
+	<-fx.feeds.recorded
 	stop()
 
 	if claims := fx.feeds.claimList(); len(claims) != 1 || claims[0].feedID != feed.ID {
@@ -312,12 +314,17 @@ func TestSchedulerTickClaimsNewlyDueFeed(t *testing.T) {
 
 	feed := testRefreshFeed(t, "feed-1")
 	fx := newRefreshFixture()
-	fx.cfg.PollInterval = 5 * time.Millisecond
+	fx.feeds.claimFinished = make(chan struct{}, 1)
 	_, stop := fx.start(t)
 
-	waitFor(t, func() bool { return fx.feeds.claimCallCount() >= 1 }, "startup claim pass")
+	<-fx.feeds.claimFinished
 	fx.feeds.makeDue(feed)
+	fx.ticks <- refreshTestNow
 
-	waitFor(t, func() bool { return len(fx.feeds.succeededList()) == 1 }, "refresh on tick")
+	<-fx.feeds.recorded
 	stop()
+
+	if got := len(fx.feeds.succeededList()); got != 1 {
+		t.Fatalf("successful refreshes = %d, want 1 after tick", got)
+	}
 }

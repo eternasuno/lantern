@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { deferApiResult } from './support/library-api-mocks';
 import {
   B2,
   ctx,
@@ -12,7 +13,7 @@ import {
   stays,
   staysItem,
 } from './support/motion-fixture';
-import { jsonResponse, uuid } from './support/state-fixture';
+import { uuid } from './support/state-fixture';
 
 describe('changesRows', () => {
   it('compares visible rows after the folder overrides a replacement keeps', async () => {
@@ -71,12 +72,14 @@ describe('animated local changes', () => {
     const { state, solid } = ctx;
     await loadFolder();
     const transition = deferTransitions();
-    const move = ctx.pending();
-    const before = ctx.fetchCount();
+    const move = deferApiResult(ctx.api.feedsApi.moveToFolder);
     const moving = state.moveFeedToFolder(moved, null);
 
-    expect(ctx.requestUrl(before)).toBe(`/api/feeds/${moved.id}`);
-    move.resolve(jsonResponse({ error: 'RequestFailed' }, 500));
+    expect(ctx.api.feedsApi.moveToFolder).toHaveBeenCalledExactlyOnceWith(
+      moved.id,
+      null
+    );
+    move.reject(new ctx.api.ApiError('RequestFailed', 500));
     await nextTask();
     solid.flush();
     expect(state.rowIds()).toEqual([movedItem.id, staysItem.id]);
@@ -99,16 +102,16 @@ describe('overlapping animated changes', () => {
     await loadFolder();
     const transition = deferTransitions();
     const other = uuid(97);
-    const firstMove = ctx.pending();
+    const firstMove = deferApiResult(ctx.api.feedsApi.moveToFolder);
     const movingOut = state.moveFeedToFolder(moved, null);
     await transition.runUpdate();
-    firstMove.resolve(jsonResponse({ error: 'RequestFailed' }, 500));
+    firstMove.reject(new ctx.api.ApiError('RequestFailed', 500));
     await vi.waitFor(() => expect(transition.started).toBe(2));
     expect(state.feeds().find(({ id }) => id === moved.id)?.folderId).toBe(
       folderId
     );
 
-    const secondMove = ctx.pending();
+    const secondMove = deferApiResult(ctx.api.feedsApi.moveToFolder);
     const movingAgain = state.moveFeedToFolder(moved, other);
     // The rows are already hidden, so only the first rollback's update is pending; it must follow
     // the newer move instead of restoring the old folder.
@@ -116,7 +119,7 @@ describe('overlapping animated changes', () => {
     solid.flush();
     expect(state.rowIds()).toEqual([staysItem.id]);
 
-    secondMove.resolve(jsonResponse({ error: 'RequestFailed' }, 500));
+    secondMove.reject(new ctx.api.ApiError('RequestFailed', 500));
     await vi.waitFor(() => expect(transition.started).toBe(3));
     await transition.runUpdate();
     await Promise.all([movingOut, movingAgain]);
@@ -133,13 +136,13 @@ describe('stale folder rollback', () => {
     const { state, solid } = ctx;
     await loadFolder();
     const transition = deferTransitions();
-    const firstMove = ctx.pending();
+    const firstMove = deferApiResult(ctx.api.feedsApi.moveToFolder);
     const movingOut = state.moveFeedToFolder(moved, null);
     await transition.runUpdate();
-    firstMove.resolve(jsonResponse({ error: 'RequestFailed' }, 500));
+    firstMove.reject(new ctx.api.ApiError('RequestFailed', 500));
     await vi.waitFor(() => expect(transition.started).toBe(2));
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.feedsApi.moveToFolder).mockResolvedValueOnce(undefined);
     await expect(state.moveFeedToFolder(moved, null)).resolves.toBe(true);
     await transition.runUpdate();
     await movingOut;

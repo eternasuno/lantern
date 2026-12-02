@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"strings"
 	"testing"
 	"time"
@@ -16,14 +16,13 @@ func TestStartSchedulerChecksImmediately(t *testing.T) {
 	afterDue := time.Date(2026, 3, 14, 10, 30, 0, 0, time.UTC)
 
 	for _, tc := range []struct {
-		name     string
-		interval time.Duration
-		clock    []time.Time
+		name  string
+		clock []time.Time
 	}{
-		{"startup", time.Hour, []time.Time{afterDue}},
+		{"startup", []time.Time{afterDue}},
 		// The startup check finds nothing due; the clock then passes the stored
 		// next send time and a later tick must pick it up.
-		{"periodic", 10 * time.Millisecond, []time.Time{beforeDue, afterDue}},
+		{"periodic", []time.Time{beforeDue, afterDue}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -31,29 +30,26 @@ func TestStartSchedulerChecksImmediately(t *testing.T) {
 			settings := &fakeSettingRepository{settings: scheduledDeliverySettings(dueShanghaiOccurrence())}
 			completed := make(chan struct{}, 100)
 			sends := &fakeKindleSendRepository{settingsRepo: settings, afterComplete: func() { completed <- struct{}{} }}
-			sender := newTestKindleSender(t, KindleConfig{KindleSends: sends, EPUBBuilder: &fakeEPUBBuilder{}, MailSender: &fakeMailSender{}, TickInterval: tc.interval, Now: sequenceClock(tc.clock...)})
+			sender := newTestKindleSender(t, KindleConfig{KindleSends: sends, EPUBBuilder: &fakeEPUBBuilder{}, MailSender: &fakeMailSender{}, Now: sequenceClock(tc.clock...)})
 
-			ctx, cancel := context.WithCancel(context.Background())
+			ticks := make(chan time.Time)
+			sender.startTicker = func(time.Duration) (<-chan time.Time, func()) { return ticks, func() {} }
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
 			done := make(chan struct{})
 
 			go func() { sender.StartScheduler(ctx); close(done) }()
 
-			select {
-			case <-completed:
-			case <-time.After(testWaitTimeout):
-				cancel()
-				<-done
-				sender.Wait()
-				t.Fatal("scheduled send did not complete")
+			if tc.name == "periodic" {
+				ticks <- afterDue
 			}
+
+			<-completed
 
 			cancel()
 
-			select {
-			case <-done:
-			case <-time.After(testWaitTimeout):
-				t.Fatal("StartScheduler did not return after context cancellation")
-			}
+			<-done
 
 			sender.Wait()
 

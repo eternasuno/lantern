@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (

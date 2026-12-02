@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -100,7 +100,6 @@ func TestRunJobRetriesRecordBookAcceptedWithoutResendingMail(t *testing.T) {
 		MailSender: mailer,
 		Now:        func() time.Time { return now },
 	})
-	sender.recordBaseBackoff = time.Millisecond
 
 	if _, err := sender.EnqueueManual(context.Background()); err != nil {
 		t.Fatalf("EnqueueManual() error = %v", err)
@@ -154,7 +153,6 @@ func TestRecordBookAcceptedReportsFatalAfterRetriesExhausted(t *testing.T) {
 		Now:        func() time.Time { return now },
 		OnFatal:    fatals.Record,
 	})
-	sender.recordBaseBackoff = time.Millisecond
 
 	record, err := sender.EnqueueManual(context.Background())
 	if err != nil {
@@ -233,7 +231,6 @@ func TestRecordBookAcceptedDoesNotReportFatalOnShutdown(t *testing.T) {
 		MailSender: &fakeMailSender{},
 		Now:        func() time.Time { return now },
 	})
-	sender.recordBaseBackoff = time.Millisecond
 
 	if _, err := sender.EnqueueManual(context.Background()); err != nil {
 		t.Fatalf("EnqueueManual() error = %v", err)
@@ -274,7 +271,6 @@ func TestRecordBookAcceptedDoesNotReportFatalOnMissingSend(t *testing.T) {
 		MailSender: &fakeMailSender{},
 		Now:        func() time.Time { return now },
 	})
-	sender.recordBaseBackoff = time.Millisecond
 
 	if _, err := sender.EnqueueManual(context.Background()); err != nil {
 		t.Fatalf("EnqueueManual() error = %v", err)

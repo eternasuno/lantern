@@ -2,8 +2,9 @@ package mail
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -16,12 +17,11 @@ import (
 	"mime/quotedprintable"
 	"net"
 	netmail "net/mail"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 type capturedMail struct {
@@ -169,42 +169,12 @@ func decodePart(part *multipart.Part) ([]byte, error) {
 	}
 }
 
-func receiveMail(t *testing.T, messages <-chan capturedMail) capturedMail {
-	t.Helper()
-
-	select {
-	case message := <-messages:
-		return message
-	case <-time.After(10 * time.Second):
-		t.Fatal("timed out waiting for the smtp message")
-		return capturedMail{}
-	}
-}
-
-func kindleDelivery(
-	t *testing.T,
-	address string,
-	security domain.SMTPSecurity,
-	user string,
-	password string,
-) domain.KindleDelivery {
-	t.Helper()
-
-	host, portText, err := net.SplitHostPort(address)
-	if err != nil {
-		t.Fatalf("split smtp address: %v", err)
-	}
-
-	port, err := strconv.Atoi(portText)
-	if err != nil {
-		t.Fatalf("parse smtp port: %v", err)
-	}
-
+func kindleDelivery(security domain.SMTPSecurity, user, password string) domain.KindleDelivery {
 	delivery := domain.KindleDelivery{
 		SMTP: domain.SMTPSettings{
 			SenderEmail: "sender@example.com",
-			Host:        host,
-			Port:        port,
+			Host:        "127.0.0.1",
+			Port:        2525,
 			Security:    security,
 		},
 		KindleEmail: "reader@kindle.com",
@@ -221,17 +191,18 @@ func kindleDelivery(
 func newTestTLSConfigs(t *testing.T) (*tls.Config, *tls.Config) {
 	t.Helper()
 
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		t.Fatalf("generate rsa key: %v", err)
+		t.Fatalf("generate ecdsa key: %v", err)
 	}
 
+	certificateTime := time.Date(2026, time.November, 19, 0, 0, 0, 0, time.UTC)
 	template := x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: "127.0.0.1"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		NotBefore:    certificateTime.Add(-time.Hour),
+		NotAfter:     certificateTime.Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
 	}
@@ -255,6 +226,7 @@ func newTestTLSConfigs(t *testing.T) (*tls.Config, *tls.Config) {
 	}
 	clientTLS := &tls.Config{
 		RootCAs:    roots,
+		Time:       func() time.Time { return certificateTime },
 		ServerName: "127.0.0.1",
 		MinVersion: tls.VersionTLS12,
 	}

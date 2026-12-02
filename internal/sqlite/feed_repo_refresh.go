@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 // RequestRefresh makes the feed due at now unless it is already due, and ignores a

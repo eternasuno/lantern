@@ -1,6 +1,14 @@
 import { flush } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Feed } from '../src/api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  type Feed,
+  feedsApi,
+  foldersApi,
+  type SavedPage,
+  type SavedPageOrder,
+  savedPagesApi,
+} from '../src/api';
 import { ArticleListHeader } from '../src/components/ArticleListHeader';
 import { ArticleListPane } from '../src/components/ArticleListPane';
 import { ArticleRow } from '../src/components/ArticleRow';
@@ -11,11 +19,10 @@ import {
   mount,
   setupInteractions,
 } from './support/list-helpers';
-import { jsonResponse, makePage, uuid } from './support/state-fixture';
+import { makePage, uuid } from './support/state-fixture';
 import { installResizeObserver, sizeScroller } from './support/virtual-helpers';
 
 setupInteractions();
-let fetchMock: ReturnType<typeof vi.fn>;
 
 const makeFeed = (overrides: Partial<Feed> = {}): Feed => ({
   id: 'f1',
@@ -52,11 +59,6 @@ const mountHeader = (
     />
   ));
 
-beforeEach(() => {
-  fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
-});
-
 afterEach(() => {
   state.clearSidebarState();
   state.clearLibraryState();
@@ -85,14 +87,15 @@ const mountPane = (): HTMLElement =>
   ));
 
 it('shows initial loading and offers a snapshot retry after failure', async () => {
-  const snapshot = Promise.withResolvers<Response>();
-  fetchMock.mockReturnValueOnce(snapshot.promise);
+  const snapshot = Promise.withResolvers<SavedPageOrder>();
+  const order = vi.mocked(savedPagesApi.order);
+  order.mockReturnValueOnce(snapshot.promise);
   const load = state.loadScopeFirstPage(scope, false);
   const container = mountPane();
   expect(container.querySelector('[role="status"]')).not.toBeNull();
   expect(container.querySelector('[role="alert"]')).toBeNull();
 
-  snapshot.resolve(jsonResponse({ error: 'RequestFailed' }, 500));
+  snapshot.reject(new ApiError('RequestFailed', 500));
   await load;
   const alert = container.querySelector('[role="alert"]');
   if (alert === null) throw new Error('missing snapshot error');
@@ -100,10 +103,10 @@ it('shows initial loading and offers a snapshot retry after failure', async () =
   expect(alert.textContent).toContain('暂时无法加载文章');
   expect(alert.textContent).toContain('请点击上方重试。');
   expect(container.querySelector('[role="status"]')).toBeNull();
-  fetchMock.mockResolvedValueOnce(jsonResponse({ ids: [], boundary }));
+  order.mockResolvedValueOnce({ ids: [], boundary });
   clickButton(alert, '重试');
   await vi.waitFor(() => expect(state.listBoundary()).toBe(boundary));
-  expect(fetchMock.mock.calls[1]?.[0]).toBe(fetchMock.mock.calls[0]?.[0]);
+  expect(order.mock.calls).toEqual([[{ unread: false }], [{ unread: false }]]);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 
@@ -125,20 +128,22 @@ it('shows a compact window retry above the list and keeps its rows mounted', asy
   const notifyResize = installResizeObserver();
   const cached = makePage({ id: uuid(1007), title: 'Cached page' });
   const pending = makePage({ id: uuid(1008), title: 'Pending page' });
-  fetchMock.mockResolvedValueOnce(
-    jsonResponse({ ids: [pending.id], boundary })
-  );
+  vi.mocked(savedPagesApi.order).mockResolvedValueOnce({
+    ids: [pending.id],
+    boundary,
+  });
   await state.loadScopeFirstPage(scope, false);
   state.insertSavedPageLocal(cached);
   flush();
-  const batch = Promise.withResolvers<Response>();
-  fetchMock.mockReturnValueOnce(batch.promise);
+  const batch = Promise.withResolvers<{ items: Array<SavedPage> }>();
+  const byIds = vi.mocked(savedPagesApi.byIds);
+  byIds.mockReturnValueOnce(batch.promise);
   const { container, scroller } = mountSizedPane(notifyResize);
   const cachedLink = scroller.querySelector(`a[href*="${cached.id}"]`);
   expect(cachedLink?.textContent).toContain(cached.title);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 
-  batch.resolve(jsonResponse({ error: 'RequestFailed' }, 500));
+  batch.reject(new ApiError('RequestFailed', 500));
   await vi.waitFor(() =>
     expect(container.querySelector('[role="alert"]')).not.toBeNull()
   );
@@ -151,12 +156,12 @@ it('shows a compact window retry above the list and keeps its rows mounted', asy
   expect(scroller.querySelector(`a[href*="${cached.id}"]`)).toBe(cachedLink);
   expect(scroller.querySelector('[data-index="1"] .skeleton')).not.toBeNull();
 
-  fetchMock.mockResolvedValueOnce(jsonResponse({ items: [pending] }));
+  byIds.mockResolvedValueOnce({ items: [pending] });
   clickButton(alert, '重试');
   await vi.waitFor(() => expect(scroller.textContent).toContain(pending.title));
-  expect(fetchMock.mock.calls.slice(1).map(([url]) => url)).toEqual([
-    `/api/saved-pages?ids=${pending.id}`,
-    `/api/saved-pages?ids=${pending.id}`,
+  expect(byIds.mock.calls.map(([ids]) => ids)).toEqual([
+    [pending.id],
+    [pending.id],
   ]);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
@@ -184,11 +189,16 @@ describe('ArticleListHeader unread toggle', () => {
 describe('ArticleListHeader failure menu', () => {
   it('renders failure menu outside heading with delete item calling onDeleteFeed', async () => {
     const feed = makeFeed();
-    fetchMock
-      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [feed] })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [] })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [] })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ count: 0 })));
+    vi.mocked(feedsApi.list).mockResolvedValueOnce([feed]);
+    vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
+    vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
+      items: [],
+      boundary,
+    });
+    vi.mocked(savedPagesApi.unreadCount).mockResolvedValueOnce({
+      count: 0,
+      boundary,
+    });
     await state.refreshSidebar();
 
     const onDeleteFeed = vi.fn();
