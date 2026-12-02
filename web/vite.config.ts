@@ -86,10 +86,10 @@ const swPrecachePlugin = (): Plugin => {
 export default defineConfig({
   plugins: [tailwindcss(), solid(), swPrecachePlugin()],
   server: {
-    port: 5173,
+    strictPort: true,
     proxy: {
       '/api': {
-        target: process.env.API_TARGET ?? 'http://localhost:8080',
+        target: 'http://localhost:8080',
         changeOrigin: false,
       },
     },
@@ -97,5 +97,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./test/setup.ts'],
+    include: ['test/**/*.test.{ts,tsx}'],
+    restoreMocks: true,
+    unstubGlobals: true,
   },
 });

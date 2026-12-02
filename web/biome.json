@@ -8,6 +8,8 @@
       "vite.config.ts",
       "package.json",
       "tsconfig.json",
+      "tsconfig.node.json",
+      "tsconfig.test-node.json",
       "biome.json"
     ]
   },
