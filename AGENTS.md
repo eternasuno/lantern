@@ -15,6 +15,7 @@ Lantern is a single-user self-hosted RSS reader, read-later app, and Kindle EPUB
 - `internal/http/` — HTTP handlers (`net/http.ServeMux`), password auth + HMAC session cookie, CSRF Origin/Referer check, OPML import/export, `/healthz`.
 - `internal/worker/` — feed refresh queue/scheduler and Kindle async sender/scheduler.
 - `web/` — SolidJS 2 (`solid-js`, `@solidjs/web`, `@solidjs/router`, `@solid-primitives/i18n`, `@tanstack/virtual-core`) with Tailwind CSS 4 and daisyUI 5. Vite (`@solidjs/vite-plugin`) builds the SPA to `web/dist/` for `go:embed`.
+- `web/e2e/` — Playwright end-to-end tests and the local fixture site they fetch from.
 
 ## Project Skills
 
@@ -33,7 +34,8 @@ Read the relevant skill before making changes:
 - **Spec & code in sync**: update the matching `reader-spec` file in the same change when product behavior changes.
 - **Security**: never log or return secrets (`APP_PASSWORD`, `SESSION_SECRET`, Browserless token, SMTP password, or URL `user:pass@` credentials). Keep Go SSRF IP filtering enabled unless `ALLOW_PRIVATE_NETWORK=true`. Enforce parsed `Origin` (or fallback `Referer` origin when `Origin` is absent) matching `APP_URL` on every state-changing `/api/*` endpoint. The SPA page CSP forbids inline scripts (`script-src 'self'`) and article HTML renders in the page itself, so keep sanitization strict; never set page-wide `Referrer-Policy: no-referrer` (browsers then send `Origin: null` on same-origin POSTs and the CSRF check rejects them).
 - **UI decisions**: no thumbnails, no per-list summary-line setting (summary is fixed at 3 lines), no keyboard shortcuts at all (no global hotkeys, shortcuts dialog, or user-menu item), no end-of-article next card, no manual refresh menu item, no "open in new page" list option; `+` beside `订阅源` opens the add-feed dialog directly and folders are created only from `移动到`. Details live in `reader-spec`.
-- **Test isolation**: Go tests never touch disk, network, sockets, or real time; inject clocks, dialers, spools, and in-memory SQLite instead, and the suite must pass under `-race -timeout=30s`. Frontend UI/state tests `vi.mock` the `src/api/` modules; only `test/api-*` tests stub `fetch`. Details in `reader-engineering` Testing.
+- **Test layers**: fast isolated tests run during development and on every pull request push; Playwright end-to-end tests in `web/e2e/` run against the built binary and gate merging. Put each behavior in the cheapest layer that proves it. Details in `reader-engineering` Testing.
+- **Test isolation**: Go tests never touch disk, network, sockets, or real time; inject clocks, dialers, spools, and in-memory SQLite instead, and the suite must pass under `-race -timeout=30s`. Frontend UI/state tests `vi.mock` the `src/api/` modules; only `test/api-*` tests stub `fetch`. End-to-end tests are the only exception.
 - **Resource bounds**: every outbound HTTP request, feed parse, image download, list `limit`, and refresh worker pool must have explicit bounds/timeouts.
 
 ## Verification
@@ -42,6 +44,10 @@ Read the relevant skill before making changes:
 | --- | --- |
 | `devenv shell -- check` | golangci-lint (including `govet`) and web typecheck and lint |
 | `devenv shell -- tests` | Go race tests and web tests |
+| `devenv shell -- e2e` | SPA and binary build, then Playwright end-to-end tests (extra arguments go to `playwright test`) |
 | `pnpm --dir web build` | Production SPA build (required before `go build` because of `go:embed`) |
+| `devenv shell -- release-build` | SPA plus static linux/amd64 and linux/arm64 binaries in `out/`, the only input the `Dockerfile` packages |
+
+CI runs in the same devenv shell (`.github/actions/devenv`). The `ci` workflow runs `check` and `tests` on every pull request push. The `e2e` workflow runs once a pull request is ready for review (drafts skip it), on `main`, and on demand. A release tag runs `release-build`, then `e2e` against the shipped amd64 binary, before pushing the image. Keep a pull request in draft while iterating.
 
 Verify UI changes in a browser when touching layout or article rendering.
