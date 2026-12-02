@@ -62,7 +62,7 @@ const useQuickSaveDraft = () => {
   return { url, setUrl };
 };
 
-/** `later.md:18`: `GET /save#url=…` (or legacy `?url=…`) never mutates; the form performs the single POST. */
+/** `later.md:18`: `GET /save#url=…` never mutates; the form performs the single POST. */
 const useQuickSave = () => {
   const navigate = useNavigate();
   const draft = useQuickSaveDraft();
@@ -146,7 +146,7 @@ function QuickSaveForm(props: QuickSaveFormProps): JSX.Element {
 }
 
 /**
- * `later.md:18`: consumes the `#url=` (or legacy `?url=`) draft into memory, strips it from
+ * `later.md:18`: consumes the `#url=` draft into memory, strips it from
  * the address bar, and renders an editable form whose focused submit performs `POST /api/saved-pages`.
  */
 export function QuickSavePage(): JSX.Element {

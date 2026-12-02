@@ -82,9 +82,9 @@ CREATE INDEX feed_refresh_feed_id_id ON feed_refresh (feed_id, id);
 CREATE TABLE setting (
   id INTEGER PRIMARY KEY,
   retention INTEGER NOT NULL DEFAULT 100,
-  provider TEXT NOT NULL DEFAULT 'direct',
-  jina_key TEXT,
-  browser_endpoint TEXT,
+  browserless_url TEXT,
+  browserless_token TEXT,
+  browserless_residential_proxy INTEGER NOT NULL DEFAULT 0,
   sender_email TEXT,
   smtp_host TEXT,
   smtp_port INTEGER,
@@ -92,6 +92,7 @@ CREATE TABLE setting (
   smtp_user TEXT,
   smtp_password TEXT,
   kindle_email TEXT,
+  kindle_language TEXT NOT NULL DEFAULT 'zh',
   timezone TEXT,
   send_hour INTEGER,
   send_minute INTEGER
@@ -122,10 +123,6 @@ CREATE TABLE kindle_send (
 func All() []*goose.Migration {
 	return []*goose.Migration{
 		goose.NewGoMigration(1, &goose.GoFunc{RunTx: initUp}, nil),
-		goose.NewGoMigration(2, &goose.GoFunc{RunTx: kindleLanguageUp}, nil),
-		goose.NewGoMigration(3, &goose.GoFunc{RunTx: browserlessUp}, nil),
-		goose.NewGoMigration(4, &goose.GoFunc{RunTx: snapshotLimitsUp}, nil),
-		goose.NewGoMigration(5, &goose.GoFunc{RunTx: feedItemBudgetUp}, nil),
 	}
 }
 

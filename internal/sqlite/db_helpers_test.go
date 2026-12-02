@@ -58,11 +58,6 @@ func tableCount(t *testing.T, db *sql.DB, name string) int {
 func requireBrowserlessColumns(t *testing.T, db *sql.DB) {
 	t.Helper()
 
-	removed := queryStrings(t, db, `SELECT name FROM pragma_table_info('setting') WHERE name IN ('provider', 'jina_key', 'browser_endpoint')`)
-	if len(removed) != 0 {
-		t.Fatalf("setting columns %v still exist, want them dropped", removed)
-	}
-
 	want := []string{"browserless_residential_proxy:1:0", "browserless_token:0:", "browserless_url:0:"}
 	query := `SELECT name || ':' || "notnull" || ':' || COALESCE(dflt_value, '') FROM pragma_table_info('setting') WHERE name LIKE 'browserless_%' ORDER BY name`
 	if got := queryStrings(t, db, query); !slices.Equal(got, want) {

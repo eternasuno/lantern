@@ -42,44 +42,6 @@ describe('settings bookmarklet', () => {
   });
 });
 
-describe('legacy ?url= quick-save links', () => {
-  it('consumes ?url= into memory, strips it from the address bar, and posts on confirm', async () => {
-    const { create } = harness.api.savedPagesApi;
-    vi.mocked(create).mockResolvedValue(savedPage());
-
-    const { container, history } = mountApp(
-      '/save?url=https%3A%2F%2Fexample.com%2Fpost'
-    );
-    await settle();
-
-    expect(history.get()).toBe('/save');
-    expect(
-      container.querySelector<HTMLInputElement>('input[type="url"]')?.value
-    ).toBe('https://example.com/post');
-    expect(create).not.toHaveBeenCalled();
-
-    submitForm(container);
-    await settle();
-    expect(create).toHaveBeenCalledExactlyOnceWith('https://example.com/post');
-    expect(history.get()).toBe('/later/page-1');
-  });
-});
-
-describe('legacy ?url= login redirect', () => {
-  it('strips legacy ?url= before redirecting unauthenticated visitors to /login', async () => {
-    vi.mocked(harness.api.authApi.getSession).mockResolvedValue({
-      authenticated: false,
-    });
-
-    const { history } = mountApp(
-      '/save?url=https%3A%2F%2Fexample.com%2Flegacy%3Ftoken%3D1'
-    );
-    await settle();
-
-    expect(history.get()).toBe('/login?next=%2Fsave');
-  });
-});
-
 describe('QuickSavePage 401 expiry recovery', () => {
   it('keeps edited draft in memory across 401 -> /login -> /save without leaking URL in ?next', async () => {
     const { ApiError, authApi, savedPagesApi } = harness.api;

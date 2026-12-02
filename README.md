@@ -49,7 +49,7 @@ Only bootstrap options are environment variables. The Browserless fallback (opti
 ## Operations
 
 - **Data**: mount `/data` as a directory or named volume (never a single file) and keep one instance per database. The container runs as UID `65532`; bind mounts must be writable by it.
-- **Upgrading from 0.4.x**: the database file was renamed from `reader.db` to `lantern.db`. Stop the container and rename `reader.db` (plus `reader.db-wal` and `reader.db-shm` if present) in the data volume before starting the new version; otherwise it starts with an empty database. You will also need to sign in again.
+- **Upgrading from 0.4.x**: the schema was reset and old databases are not migrated. Export OPML from the old version first (**Settings → 文章与订阅 → 导出 OPML**), deploy the new version, sign in, and import it. Saved pages, read state, and settings are not carried over. The new version stores its data in `lantern.db` and ignores the old `reader.db`, which you can delete afterwards.
 - **Health check**: `GET /healthz` returns `200` when the server and database are healthy.
 - **Shutdown and restarts**: shutdown is capped at 3 seconds and unfinished work is abandoned. If the database keeps failing, the process exits non-zero and `restart: unless-stopped` brings it back; `docker stop` never restarts it.
 - **Browserless (optional)**: pages are fetched directly first; when that fails (for example on a bot check) and Browserless is configured, Lantern retries once through its `/unblock` API. Inside Docker, `localhost` is the Lantern container itself, so point the URL at the Browserless container or service name. Firewall Browserless's egress if you fetch untrusted pages, because the SSRF filter only covers Lantern's own HTTP fetches.
