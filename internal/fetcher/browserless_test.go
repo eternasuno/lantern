@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -30,13 +29,13 @@ type recordedBrowserlessRequest struct {
 	body        map[string]any
 }
 
-func browserlessServer(t *testing.T, status int, response string) (*httptest.Server, *recordedBrowserlessRequest, *atomic.Int32) {
+func browserlessServer(t *testing.T, status int, response string) (*pipeServer, *recordedBrowserlessRequest, *atomic.Int32) {
 	t.Helper()
 
 	recorded := &recordedBrowserlessRequest{}
 	hits := &atomic.Int32{}
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 
 		raw, _ := io.ReadAll(r.Body)
@@ -50,14 +49,13 @@ func browserlessServer(t *testing.T, status int, response string) (*httptest.Ser
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(response))
 	}))
-	t.Cleanup(server.Close)
 
 	return server, recorded, hits
 }
 
 func TestFetchBrowserlessRequestShape(t *testing.T) {
 	server, got, _ := browserlessServer(t, http.StatusOK, `{"content":"<html><body>rendered</body></html>"}`)
-	client := New(Config{BrowserlessTimeout: 20 * time.Second})
+	client := newTestClient(t, Config{BrowserlessTimeout: 20 * time.Second}, server)
 	service := domain.BrowserlessSettings{URL: server.URL, Token: ptr(testBrowserlessToken), ResidentialProxy: true}
 
 	body, finalURL, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)
@@ -95,7 +93,7 @@ func TestFetchBrowserlessRequestShape(t *testing.T) {
 
 func TestFetchBrowserlessOptionalQueryOmitted(t *testing.T) {
 	server, got, _ := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 
 	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: server.URL})
 	if err != nil {
@@ -113,7 +111,7 @@ func TestFetchBrowserlessOptionalQueryOmitted(t *testing.T) {
 
 func TestFetchBrowserlessBudgetFromContextDeadline(t *testing.T) {
 	server, got, _ := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -131,7 +129,7 @@ func TestFetchBrowserlessBudgetFromContextDeadline(t *testing.T) {
 
 func TestFetchBrowserlessBasePathPrefix(t *testing.T) {
 	server, got, _ := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 
 	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: server.URL + "/chrome/v2"})
 	if err != nil {
@@ -163,7 +161,7 @@ func TestFetchBrowserlessErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			server, _, _ := browserlessServer(t, tc.status, tc.response)
-			client := New(Config{MaxBodyBytes: tc.max})
+			client := newTestClient(t, Config{MaxBodyBytes: tc.max}, server)
 			service := domain.BrowserlessSettings{URL: server.URL, Token: ptr(testBrowserlessToken)}
 
 			body, finalURL, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)
@@ -189,18 +187,16 @@ func TestFetchBrowserlessErrors(t *testing.T) {
 func TestFetchBrowserlessRedirectNotFollowed(t *testing.T) {
 	var targetHits atomic.Int32
 
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		targetHits.Add(1)
 		_, _ = w.Write([]byte(`{"content":"<p>leaked</p>"}`))
 	}))
-	defer target.Close()
 
-	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	redirector := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target.URL+"/unblock?"+r.URL.RawQuery, http.StatusTemporaryRedirect)
 	}))
-	defer redirector.Close()
 
-	client := New(Config{})
+	client := newTestClient(t, Config{}, redirector, target)
 	service := domain.BrowserlessSettings{URL: redirector.URL, Token: ptr(testBrowserlessToken)}
 
 	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)
@@ -218,13 +214,12 @@ func TestFetchBrowserlessRedirectNotFollowed(t *testing.T) {
 }
 
 func TestFetchBrowserlessMalformedRedirectHidesToken(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", "http://[::1%zz/?"+r.URL.RawQuery)
 		w.WriteHeader(http.StatusFound)
 	}))
-	defer server.Close()
 
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 	service := domain.BrowserlessSettings{URL: server.URL, Token: ptr(testBrowserlessToken)}
 
 	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)
@@ -237,15 +232,14 @@ func TestFetchBrowserlessMalformedRedirectHidesToken(t *testing.T) {
 }
 
 func TestFetchBrowserlessTruncatedBodyIsTransportError(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", "100")
 		_, _ = w.Write([]byte(`{"content":`))
 		w.(http.Flusher).Flush()
 		panic(http.ErrAbortHandler)
 	}))
-	defer server.Close()
 
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 	service := domain.BrowserlessSettings{URL: server.URL, Token: ptr(testBrowserlessToken)}
 
 	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)
@@ -260,7 +254,7 @@ func TestFetchBrowserlessTruncatedBodyIsTransportError(t *testing.T) {
 
 func TestFetchBrowserlessBudgetTooSmall(t *testing.T) {
 	server, _, hits := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -275,7 +269,7 @@ func TestFetchBrowserlessBudgetTooSmall(t *testing.T) {
 
 func TestFetchBrowserlessBudgetBoundary(t *testing.T) {
 	server, _, hits := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := New(Config{BrowserlessTimeout: 7 * time.Second})
+	client := newTestClient(t, Config{BrowserlessTimeout: 7 * time.Second}, server)
 
 	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: server.URL})
 	if !errors.Is(err, errBrowserlessBudget) || hits.Load() != 0 {
@@ -284,11 +278,8 @@ func TestFetchBrowserlessBudgetBoundary(t *testing.T) {
 }
 
 func TestFetchBrowserlessConnectionErrorHidesToken(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	serverURL := server.URL
-	server.Close()
-
-	client := New(Config{})
+	serverURL := "http://" + privateTestAddress
+	client := newTestClient(t, Config{})
 	service := domain.BrowserlessSettings{URL: serverURL, Token: ptr(testBrowserlessToken), ResidentialProxy: true}
 
 	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)
@@ -297,16 +288,27 @@ func TestFetchBrowserlessConnectionErrorHidesToken(t *testing.T) {
 }
 
 func TestFetchBrowserlessCancelHidesToken(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	started := make(chan struct{})
+	server := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
+		close(started)
 		<-r.Context().Done()
 	}))
-	defer server.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(50*time.Millisecond, cancel)
+	ctx, cancel := context.WithCancel(t.Context())
+	canceled := make(chan struct{})
+	go func() {
+		defer close(canceled)
+		select {
+		case <-started:
+		case <-t.Context().Done():
+		}
 
-	client := New(Config{})
+		cancel()
+	}()
+	t.Cleanup(func() { <-canceled })
+
+	client := newTestClient(t, Config{}, server)
 	service := domain.BrowserlessSettings{URL: server.URL, Token: ptr(testBrowserlessToken)}
 
 	_, _, err := client.FetchBrowserless(ctx, mustNormalizedURL(t, testBrowserlessPage), service)
@@ -320,7 +322,7 @@ func TestFetchBrowserlessCancelHidesToken(t *testing.T) {
 }
 
 func TestFetchBrowserlessInvalidEndpoint(t *testing.T) {
-	client := New(Config{})
+	client := newTestClient(t, Config{})
 
 	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: "://bad"})
 	requireDomainCode(t, err, domain.ErrWebpageFetcherError)
@@ -332,7 +334,7 @@ func TestFetchBrowserlessInvalidEndpoint(t *testing.T) {
 
 func TestFetchBrowserlessRefusesCredentialedTarget(t *testing.T) {
 	server, _, hits := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 
 	target := mustNormalizedURL(t, "https://pageuser:pagesecret@example.com/private")
 	_, _, err := client.FetchBrowserless(context.Background(), target, domain.BrowserlessSettings{URL: server.URL})
@@ -349,7 +351,7 @@ func TestFetchBrowserlessRefusesCredentialedTarget(t *testing.T) {
 
 func TestFetchBrowserlessAllowsPrivateEndpoint(t *testing.T) {
 	server, _, hits := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := New(Config{AllowPrivateNetwork: false})
+	client := newTestClient(t, Config{AllowPrivateNetwork: false}, server)
 
 	if _, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: server.URL}); err != nil {
 		t.Fatalf("expected loopback browserless endpoint to be reachable: %v", err)

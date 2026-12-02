@@ -125,7 +125,6 @@ func TestCompleteSendKeepsStableFinishTimestamp(t *testing.T) {
 					return currentTime
 				},
 			})
-			sender.completeBaseBackoff = time.Millisecond
 
 			if _, err := sender.EnqueueManual(context.Background()); err != nil {
 				t.Fatalf("EnqueueManual() error = %v", err)
@@ -189,7 +188,6 @@ func TestCompleteSendKeepsStableFinishTimestamp(t *testing.T) {
 				return currentTime
 			},
 		})
-		sender.completeBaseBackoff = time.Hour
 
 		if _, err := sender.EnqueueManual(context.Background()); err != nil {
 			t.Fatalf("EnqueueManual() error = %v", err)
@@ -431,11 +429,7 @@ func TestEnqueueManualRejectsConcurrentSend(t *testing.T) {
 		t.Fatalf("first EnqueueManual() error = %v", err)
 	}
 
-	select {
-	case <-started:
-	case <-time.After(testWaitTimeout):
-		t.Fatal("timed out waiting for job to start")
-	}
+	<-started
 
 	if !sender.IsRunning() {
 		t.Fatal("IsRunning() = false while job is running")

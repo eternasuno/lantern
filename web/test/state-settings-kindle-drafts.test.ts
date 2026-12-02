@@ -35,8 +35,11 @@ afterEach(() => {
 });
 
 const load = async (loaded: Settings = makeKindleSettings()): Promise<void> => {
-  ctx.queue(loaded);
-  ctx.queue({ running: false, items: [] });
+  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
+  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+    running: false,
+    items: [],
+  });
   await ctx.state.loadSettings((next) => {
     setDrafts(() => ctx.state.draftsFromSettings(next));
   });

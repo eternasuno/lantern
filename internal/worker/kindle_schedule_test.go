@@ -275,11 +275,7 @@ func TestCheckScheduleDefersWhileRunningThenFiresOnLaterTick(t *testing.T) {
 		t.Fatalf("EnqueueManual() error = %v", err)
 	}
 
-	select {
-	case <-started:
-	case <-time.After(testWaitTimeout):
-		t.Fatal("timed out waiting for manual job to start")
-	}
+	<-started
 
 	if err := sender.CheckSchedule(context.Background()); err != nil {
 		t.Fatalf("CheckSchedule() while busy error = %v", err)
@@ -346,11 +342,7 @@ func TestCheckScheduleDoesNotOrphanRunningRowWhileJobReleasesSlot(t *testing.T) 
 		t.Fatalf("EnqueueManual() error = %v", err)
 	}
 
-	select {
-	case <-committed:
-	case <-time.After(testWaitTimeout):
-		t.Fatal("timed out waiting for the first job to commit its terminal status")
-	}
+	<-committed
 
 	if sends.hasRunningRow() || !sender.IsRunning() {
 		t.Fatalf("precondition: running row = %v, slot busy = %v, want no row and a busy slot", sends.hasRunningRow(), sender.IsRunning())

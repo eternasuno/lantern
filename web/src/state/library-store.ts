@@ -1,3 +1,9 @@
+/**
+ * Window and detail responses share a per-ID dispatch sequence so an older response cannot
+ * overwrite a newer record. Content batches may omit extracted content, so preserve it on merge.
+ * Evict the record and its sequence/freshness together, while honoring reader and mutation pins.
+ */
+
 import { createStore, flush, reconcile } from 'solid-js';
 import type { FeedItem, SavedPage } from '../api';
 import { feedMoveTracker } from './library-mutations';

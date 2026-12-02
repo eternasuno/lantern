@@ -1,11 +1,12 @@
-import { expect, it } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import { expect, it, vi } from 'vitest';
+import type { Feed } from '../src/api';
+import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 1 });
 const { settle } = harness;
 harness.installHarnessLifecycle();
 
-const feed = {
+const feed: Feed = {
   id: 'feed-1',
   title: 'Example feed',
   url: 'https://example.com/feed',
@@ -14,6 +15,7 @@ const feed = {
   readerMode: 'default',
   order: 'newest',
 };
+
 const button = (name: string): HTMLButtonElement => {
   const found = Array.from(document.querySelectorAll('button')).find(
     (item) =>
@@ -25,13 +27,13 @@ const button = (name: string): HTMLButtonElement => {
 };
 
 it('moves a feed to a newly created folder', async () => {
-  harness.respond((url, init) => {
-    if (url === '/api/feeds') return json({ items: [feed] });
-    if (url === '/api/folders' && init.method === 'POST')
-      return json({ item: { id: 'new-folder', name: 'New folder' } }, 201);
-    if (url === '/api/feeds/feed-1' && init.method === 'PATCH')
-      return new Response(null, { status: 204 });
+  const { feedsApi, foldersApi } = harness.api;
+  vi.mocked(feedsApi.list).mockResolvedValue([feed]);
+  vi.mocked(foldersApi.create).mockResolvedValue({
+    id: 'new-folder',
+    name: 'New folder',
   });
+  vi.mocked(feedsApi.moveToFolder).mockResolvedValue(undefined);
   harness.mountApp('/later');
   await settle();
   await settle();
@@ -59,12 +61,6 @@ it('moves a feed to a newly created folder', async () => {
   );
   await settle();
   await settle();
-  const move = harness.fetchMock.mock.calls.find(
-    ([url, init]) =>
-      String(url) === '/api/feeds/feed-1' && init?.method === 'PATCH'
-  );
-  expect(move).toBeDefined();
-  expect(JSON.parse(String(move?.[1]?.body))).toEqual({
-    folderId: 'new-folder',
-  });
+  expect(foldersApi.create).toHaveBeenCalledWith('New folder');
+  expect(feedsApi.moveToFolder).toHaveBeenCalledWith(feed.id, 'new-folder');
 });

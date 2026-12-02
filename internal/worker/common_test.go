@@ -56,13 +56,21 @@ func TestBoundedLogError(t *testing.T) {
 }
 
 type lockedWriter struct {
-	mu  *sync.Mutex
-	buf *bytes.Buffer
+	mu      *sync.Mutex
+	buf     *bytes.Buffer
+	needle  string
+	matched chan struct{}
 }
 
 func (w *lockedWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	return w.buf.Write(p)
+	n, err := w.buf.Write(p)
+	if w.matched != nil && bytes.Contains(p, []byte(w.needle)) {
+		close(w.matched)
+		w.matched = nil
+	}
+
+	return n, err
 }

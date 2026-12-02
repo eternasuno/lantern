@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import type { FeedItemOrder } from '../src/api';
+import { createAppHarness } from './support/app-harness';
 import { uuid } from './support/state-fixture';
 
 const B1 = '019363b8-0000-7000-8000-000000000001';
@@ -10,43 +11,31 @@ const B_SAVED = '019363b8-0000-7000-8000-000000000020';
 const harness = createAppHarness({ settleTimes: 1 });
 harness.installHarnessLifecycle();
 
-const callsMatching = (prefix: string) =>
-  harness.fetchMock.mock.calls.filter(([url]) =>
-    String(url).startsWith(prefix)
-  );
-
-const requestBodyOf = (prefix: string, index = 0): unknown => {
-  const init = callsMatching(prefix)[index]?.[1] as RequestInit | undefined;
-  return JSON.parse(String(init?.body ?? 'null'));
-};
-
-const deferNextFetch = (): ((res: Response) => void) => {
-  let resolveFn: (res: Response) => void = () => {};
-  const promise = new Promise<Response>((resolve) => {
-    resolveFn = resolve;
-  });
-  harness.fetchMock.mockImplementationOnce(() => promise);
-  return resolveFn;
-};
-
 describe('boundary reset on scope and filter change', () => {
   it('resets listBoundary during scope and unread filter reloads', async () => {
     const { state } = harness.modules;
-    harness.respond(() => json({ ids: [], boundary: B1 }));
+    const { savedPagesApi, feedItemsApi } = harness.api;
+    vi.mocked(savedPagesApi.order).mockResolvedValueOnce({
+      ids: [],
+      boundary: B1,
+    });
     await state.loadScopeFirstPage({ kind: 'later' }, false);
     expect(state.listBoundary()).toBe(B1);
 
-    const resolveScope = deferNextFetch();
+    const scopeOrder = Promise.withResolvers<FeedItemOrder>();
+    const order = vi.mocked(feedItemsApi.order);
+    order.mockReturnValueOnce(scopeOrder.promise);
     const scopeReload = state.loadScopeFirstPage({ kind: 'all' }, false);
     expect(state.listBoundary()).toBeNull();
-    resolveScope(json({ groups: [], boundary: B2 }));
+    scopeOrder.resolve({ groups: [], boundary: B2 });
     await scopeReload;
     expect(state.listBoundary()).toBe(B2);
 
-    const resolveFilter = deferNextFetch();
+    const filterOrder = Promise.withResolvers<FeedItemOrder>();
+    order.mockReturnValueOnce(filterOrder.promise);
     const filterReload = state.loadScopeFirstPage({ kind: 'all' }, true);
     expect(state.listBoundary()).toBeNull();
-    resolveFilter(json({ groups: [], boundary: B1 }));
+    filterOrder.resolve({ groups: [], boundary: B1 });
     await filterReload;
     expect(state.listBoundary()).toBe(B1);
   });
@@ -56,10 +45,10 @@ describe('boundary reset on order change', () => {
   it('resets listBoundary on feed order changes', async () => {
     const { state } = harness.modules;
     await state.loadScopeFirstPage({ kind: 'feed', feedId: uuid(1001) }, false);
-    harness.fetchMock.mockResolvedValueOnce(
-      new Response(null, { status: 204 })
-    );
-    const resolveFeed = deferNextFetch();
+    const { setOrder, itemsOrder } = harness.api.feedsApi;
+    vi.mocked(setOrder).mockResolvedValueOnce(undefined);
+    const feedOrder = Promise.withResolvers<FeedItemOrder>();
+    vi.mocked(itemsOrder).mockReturnValueOnce(feedOrder.promise);
     const feedReload = state.changeFeedOrder(
       {
         id: uuid(1001),
@@ -73,7 +62,7 @@ describe('boundary reset on order change', () => {
       'oldest'
     );
     await vi.waitFor(() => expect(state.listBoundary()).toBeNull());
-    resolveFeed(json({ groups: [], boundary: B1 }));
+    feedOrder.resolve({ groups: [], boundary: B1 });
     await feedReload;
     expect(state.listBoundary()).toBe(B1);
   });
@@ -82,18 +71,14 @@ describe('boundary reset on order change', () => {
 describe('sidebar boundary storage and failure preservation', () => {
   it('stores count boundaries, keeps previous pairs when count GETs fail, and clears on reset', async () => {
     const { state, solid } = harness.modules;
-    harness.respond((url) => {
-      if (url === '/api/feeds/unread-counts') {
-        return json({
-          items: [{ feedId: uuid(1001), count: 3 }],
-          boundary: B_FEEDS,
-        });
-      }
-      if (url === '/api/saved-pages/unread-count') {
-        return json({ count: 5, boundary: B_SAVED });
-      }
-      return undefined;
+    const { ApiError, feedsApi, savedPagesApi } = harness.api;
+    const feedCounts = vi.mocked(feedsApi.unreadCounts);
+    const savedCount = vi.mocked(savedPagesApi.unreadCount);
+    feedCounts.mockResolvedValueOnce({
+      items: [{ feedId: uuid(1001), count: 3 }],
+      boundary: B_FEEDS,
     });
+    savedCount.mockResolvedValueOnce({ count: 5, boundary: B_SAVED });
 
     await state.refreshSidebar();
     solid.flush();
@@ -108,12 +93,9 @@ describe('sidebar boundary storage and failure preservation', () => {
       B_FEEDS
     );
 
-    harness.respond((url) =>
-      url === '/api/feeds/unread-counts' ||
-      url === '/api/saved-pages/unread-count'
-        ? json({ error: 'FeedRepositoryError' }, 500)
-        : undefined
-    );
+    const failure = new ApiError('FeedRepositoryError', 500);
+    feedCounts.mockRejectedValueOnce(failure);
+    savedCount.mockRejectedValueOnce(failure);
     await state.refreshSidebar();
     solid.flush();
     expect(state.feedUnreadCount(uuid(1001))).toBe(3);
@@ -130,38 +112,29 @@ describe('sidebar boundary storage and failure preservation', () => {
 describe('markScopeAllRead before boundary', () => {
   it('fetches fallback boundary when unknown, uses listBoundary for active scope, and uses scopeCountBoundary for others', async () => {
     const { state } = harness.modules;
-    harness.respond((url) => {
-      if (url === '/api/feeds/unread-counts') {
-        return json({
-          items: [{ feedId: uuid(1001), count: 2 }],
-          boundary: B_FEEDS,
-        });
-      }
-      if (url === '/api/saved-pages/unread-count') {
-        return json({ count: 4, boundary: B_SAVED });
-      }
-      if (url.startsWith('/api/saved-pages/order?')) {
-        return json({ ids: [], boundary: B1 });
-      }
-      return undefined;
+    const { feedsApi, savedPagesApi } = harness.api;
+    vi.mocked(feedsApi.unreadCounts).mockResolvedValue({
+      items: [{ feedId: uuid(1001), count: 2 }],
+      boundary: B_FEEDS,
     });
+    vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
+      count: 4,
+      boundary: B_SAVED,
+    });
+    vi.mocked(savedPagesApi.order).mockResolvedValue({ ids: [], boundary: B1 });
+    vi.mocked(savedPagesApi.markAllRead).mockResolvedValue(undefined);
+    vi.mocked(feedsApi.markAllRead).mockResolvedValue(undefined);
 
     await state.markScopeAllRead({ kind: 'later' });
-    expect(requestBodyOf('/api/saved-pages/read-all', 0)).toEqual({
-      before: B_SAVED,
-    });
+    expect(savedPagesApi.markAllRead).toHaveBeenNthCalledWith(1, B_SAVED);
 
     await state.loadScopeFirstPage({ kind: 'later' }, false);
     await state.refreshSidebar();
 
     await state.markScopeAllRead({ kind: 'later' });
-    expect(requestBodyOf('/api/saved-pages/read-all', 1)).toEqual({
-      before: B1,
-    });
+    expect(savedPagesApi.markAllRead).toHaveBeenNthCalledWith(2, B1);
 
     await state.markScopeAllRead({ kind: 'feed', feedId: uuid(1001) });
-    expect(requestBodyOf(`/api/feeds/${uuid(1001)}/read-all`)).toEqual({
-      before: B_FEEDS,
-    });
+    expect(feedsApi.markAllRead).toHaveBeenCalledWith(uuid(1001), B_FEEDS);
   });
 });

@@ -2,6 +2,7 @@ package mail
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
@@ -9,14 +10,11 @@ import (
 	"io"
 	"net"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 type smtpServer struct {
-	address           string
 	tlsConfig         *tls.Config
 	implicitTLS       bool
 	authUser          string
@@ -29,49 +27,38 @@ type smtpServer struct {
 	rejectDataCode    int
 	rejectDataMessage string
 	closeAfterData    bool
-	greetingWait      time.Duration
+	releaseGreeting   <-chan struct{}
 	oversizedGreet    bool
 	enteredData       chan struct{}
 	stallData         <-chan struct{}
 	messages          chan capturedMail
 	startTLS          atomic.Bool
-	wg                sync.WaitGroup
+	client            net.Conn
 }
 
 func startSMTPServer(t *testing.T, server *smtpServer) {
 	t.Helper()
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-
-	server.address = listener.Addr().String()
-	server.wg.Add(1)
+	client, peer := net.Pipe()
+	server.client = client
+	done := make(chan struct{})
 	go func() {
-		defer server.wg.Done()
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
+		defer close(done)
+		defer peer.Close()
 
-			server.wg.Add(1)
-			go func() {
-				defer server.wg.Done()
-				defer conn.Close()
-
-				if err := server.serveConnection(conn); err != nil {
-					t.Logf("smtp connection: %v", err)
-				}
-			}()
+		if err := server.serveConnection(peer); err != nil && !errors.Is(err, io.EOF) {
+			t.Logf("smtp connection: %v", err)
 		}
 	}()
 
 	t.Cleanup(func() {
-		_ = listener.Close()
-		server.wg.Wait()
+		_ = client.Close()
+		<-done
 	})
+}
+
+func (s *smtpServer) dialContext(context.Context, string, string) (net.Conn, error) {
+	return s.client, nil
 }
 
 func (s *smtpServer) serveConnection(conn net.Conn) error {
@@ -91,8 +78,8 @@ func (s *smtpServer) serveConnection(conn net.Conn) error {
 		writer: bufio.NewWriter(conn),
 	}
 
-	if s.greetingWait > 0 {
-		time.Sleep(s.greetingWait)
+	if s.releaseGreeting != nil {
+		<-s.releaseGreeting
 	}
 
 	if s.oversizedGreet {
@@ -290,7 +277,7 @@ func (s *smtpSession) receiveData() error {
 	}
 
 	if s.server.closeAfterData {
-		return s.conn.Close()
+		return io.EOF
 	}
 
 	return nil

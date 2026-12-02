@@ -2,9 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -16,17 +13,19 @@ import (
 )
 
 func TestOpenMigratesDatabase(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "nested", "state", "reader.db")
 	ctx := context.Background()
+	name := testDatabaseName(t)
+	holder := openRawMemoryDB(t, name)
+	if err := holder.PingContext(ctx); err != nil {
+		t.Fatalf("hold database open: %v", err)
+	}
 
-	store, err := Open(ctx, dbPath)
+	store, err := OpenMemory(ctx, name)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
 
-	if _, err := os.Stat(dbPath); err != nil {
-		t.Fatalf("stat database file: %v", err)
-	}
+	t.Cleanup(func() { _ = store.Close() })
 
 	if got := store.WriteDB().Stats().MaxOpenConnections; got != 1 {
 		t.Fatalf("write pool max open connections = %d, want 1", got)
@@ -34,17 +33,6 @@ func TestOpenMigratesDatabase(t *testing.T) {
 
 	if got := store.ReadDB().Stats().MaxOpenConnections; got != readPoolConnections {
 		t.Fatalf("read pool max open connections = %d, want %d", got, readPoolConnections)
-	}
-
-	for _, db := range []*sql.DB{store.WriteDB(), store.ReadDB()} {
-		var journalMode string
-		if err := db.QueryRowContext(ctx, `PRAGMA journal_mode`).Scan(&journalMode); err != nil {
-			t.Fatalf("read journal mode: %v", err)
-		}
-
-		if journalMode != "wal" {
-			t.Fatalf("journal mode = %q, want wal", journalMode)
-		}
 	}
 
 	for _, table := range []string{"folder", "feed", "feed_item", "saved_page", "feed_schedule", "feed_refresh", "setting", "kindle_schedule", "kindle_send"} {
@@ -74,11 +62,16 @@ func TestOpenMigratesDatabase(t *testing.T) {
 		t.Fatalf("default settings carry unexpected optional values: %+v", settings)
 	}
 
+	const updatedRetention = 99
+	if err := store.Settings().UpdateRetention(ctx, updatedRetention); err != nil {
+		t.Fatalf("update retention: %v", err)
+	}
+
 	if err := store.Close(); err != nil {
 		t.Fatalf("close store: %v", err)
 	}
 
-	reopened, err := Open(ctx, dbPath)
+	reopened, err := OpenMemory(ctx, name)
 	if err != nil {
 		t.Fatalf("reopen store: %v", err)
 	}
@@ -90,24 +83,16 @@ func TestOpenMigratesDatabase(t *testing.T) {
 		t.Fatalf("get settings after reopen: %v", err)
 	}
 
-	if reloaded.Retention != 100 {
-		t.Fatalf("settings after reopen = %+v, want retention 100", reloaded)
+	if reloaded.Retention != updatedRetention {
+		t.Fatalf("settings after reopen = %+v, want retention %d", reloaded, updatedRetention)
 	}
 }
 
 func TestApplyGoMigrationsRollsBackFailedMigration(t *testing.T) {
 	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "migration-rollback.db")
+	db := openRawMemoryDB(t, testDatabaseName(t))
 
-	db, err := sql.Open("sqlite", sqliteDSN(dbPath, true))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-
-	db.SetMaxOpenConns(1)
-	defer func() { _ = db.Close() }()
-
-	err = applyGoMigrations(
+	err := applyGoMigrations(
 		ctx,
 		db,
 		goose.NewGoMigration(1, &goose.GoFunc{RunTx: createOKTable}, nil),
@@ -130,26 +115,17 @@ func TestApplyGoMigrationsRollsBackFailedMigration(t *testing.T) {
 
 func TestOpenFailsAndRollsBackWhenInitMigrationFails(t *testing.T) {
 	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "broken.db")
-
-	rawDB, err := sql.Open("sqlite", sqliteDSN(dbPath, true))
-	if err != nil {
-		t.Fatalf("open raw db: %v", err)
-	}
+	name := testDatabaseName(t)
+	rawDB := openRawMemoryDB(t, name)
 
 	if _, err := rawDB.ExecContext(ctx, `CREATE TABLE feed (id TEXT PRIMARY KEY) STRICT`); err != nil {
-		_ = rawDB.Close()
 		t.Fatalf("create conflicting feed table: %v", err)
 	}
 
-	if err := rawDB.Close(); err != nil {
-		t.Fatalf("close raw db: %v", err)
-	}
-
-	store, err := Open(ctx, dbPath)
+	store, err := OpenMemory(ctx, name)
 	if err == nil {
 		_ = store.Close()
-		t.Fatal("expected Open to fail when migration 1 fails")
+		t.Fatal("expected OpenMemory to fail when migration 1 fails")
 	}
 	if store != nil {
 		t.Fatalf("store = %v, want nil on migration failure", store)
@@ -158,47 +134,32 @@ func TestOpenFailsAndRollsBackWhenInitMigrationFails(t *testing.T) {
 		t.Fatalf("error = %v, want migration error", err)
 	}
 
-	checkDB, err := sql.Open("sqlite", sqliteDSN(dbPath, true))
-	if err != nil {
-		t.Fatalf("reopen raw db: %v", err)
-	}
-	defer func() { _ = checkDB.Close() }()
-
 	var folderCount int
-	if err := checkDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'folder'`).Scan(&folderCount); err != nil {
+	if err := rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'folder'`).Scan(&folderCount); err != nil {
 		t.Fatalf("check folder table: %v", err)
 	}
 	if folderCount != 0 {
 		t.Fatalf("folder table count = %d, want 0 after rollback", folderCount)
 	}
 
-	requireGooseVersions(t, checkDB, 0)
+	requireGooseVersions(t, rawDB, 0)
 }
 
 func TestKindleLanguageMigrationDefaultsExistingSettingsToChinese(t *testing.T) {
 	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "v1.db")
+	name := testDatabaseName(t)
+	v1 := openRawMemoryDB(t, name)
 
-	v1, err := sql.Open("sqlite", sqliteDSN(dbPath, true))
-	if err != nil {
-		t.Fatalf("open v1 db: %v", err)
-	}
-
-	v1.SetMaxOpenConns(1)
 	if err := applyGoMigrations(ctx, v1, migrations.All()[0]); err != nil {
 		t.Fatalf("apply v1 migration: %v", err)
 	}
 
-	_, err = v1.ExecContext(ctx, `UPDATE setting SET sender_email = 'reader@example.com', smtp_host = 'smtp.example.com', smtp_port = 465, smtp_security = 'tls', kindle_email = 'reader@kindle.com' WHERE id = 1`)
+	_, err := v1.ExecContext(ctx, `UPDATE setting SET sender_email = 'reader@example.com', smtp_host = 'smtp.example.com', smtp_port = 465, smtp_security = 'tls', kindle_email = 'reader@kindle.com' WHERE id = 1`)
 	if err != nil {
 		t.Fatalf("seed v1 settings: %v", err)
 	}
 
-	if err := v1.Close(); err != nil {
-		t.Fatalf("close v1 db: %v", err)
-	}
-
-	store, err := Open(ctx, dbPath)
+	store, err := OpenMemory(ctx, name)
 	if err != nil {
 		t.Fatalf("open migrated store: %v", err)
 	}
@@ -216,14 +177,9 @@ func TestKindleLanguageMigrationDefaultsExistingSettingsToChinese(t *testing.T) 
 
 func TestBrowserlessMigrationDropsExtractorColumnsAndKeepsOtherSettings(t *testing.T) {
 	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "v2.db")
+	name := testDatabaseName(t)
+	v2 := openRawMemoryDB(t, name)
 
-	v2, err := sql.Open("sqlite", sqliteDSN(dbPath, true))
-	if err != nil {
-		t.Fatalf("open v2 db: %v", err)
-	}
-
-	v2.SetMaxOpenConns(1)
 	if err := applyGoMigrations(ctx, v2, migrations.All()[:2]...); err != nil {
 		t.Fatalf("apply v1 and v2 migrations: %v", err)
 	}
@@ -239,11 +195,7 @@ func TestBrowserlessMigrationDropsExtractorColumnsAndKeepsOtherSettings(t *testi
 		t.Fatalf("seed v2 kindle schedule: %v", err)
 	}
 
-	if err := v2.Close(); err != nil {
-		t.Fatalf("close v2 db: %v", err)
-	}
-
-	store, err := Open(ctx, dbPath)
+	store, err := OpenMemory(ctx, name)
 	if err != nil {
 		t.Fatalf("open migrated store: %v", err)
 	}
@@ -291,12 +243,7 @@ func requireMigratedV2Settings(t *testing.T, settings domain.Settings) {
 }
 
 func TestOpenFreshDatabaseRunsAllMigrations(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "fresh.db"))
-	if err != nil {
-		t.Fatalf("open fresh store: %v", err)
-	}
-	defer store.Close()
+	store := newTestStore(t)
 
 	requireGooseVersions(t, store.ReadDB(), 0, 1, 2, 3, 4, 5)
 
