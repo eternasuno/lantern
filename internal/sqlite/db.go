@@ -14,7 +14,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (

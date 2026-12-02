@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/eternasuno/reader/internal/domain"
 	"os"
 	"path/filepath"
-	"reader/internal/domain"
 	"strings"
 	"testing"
 )

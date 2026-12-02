@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func requireFileMode(t *testing.T, path string, want os.FileMode) {

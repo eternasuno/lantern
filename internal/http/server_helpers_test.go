@@ -14,7 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"reader/internal/sqlite"
+	"github.com/eternasuno/reader/internal/sqlite"
 )
 
 const (

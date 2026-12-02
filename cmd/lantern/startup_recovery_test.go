@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"reader/internal/domain"
-	"reader/internal/sqlite"
+	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/reader/internal/sqlite"
 )
 
 func TestRecoverStartupStateCleansSpoolAndRecoversRunningWork(t *testing.T) {

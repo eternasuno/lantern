@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (

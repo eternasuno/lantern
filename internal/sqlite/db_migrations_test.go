@@ -11,8 +11,8 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"reader/internal/domain"
-	"reader/internal/sqlite/migrations"
+	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/reader/internal/sqlite/migrations"
 )
 
 func TestOpenMigratesDatabase(t *testing.T) {

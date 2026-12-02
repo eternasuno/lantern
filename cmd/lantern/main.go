@@ -20,16 +20,16 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"reader/internal/app"
-	"reader/internal/content"
-	"reader/internal/domain"
-	"reader/internal/epub"
-	"reader/internal/fetcher"
-	httpserver "reader/internal/http"
-	"reader/internal/mail"
-	"reader/internal/sqlite"
-	"reader/internal/worker"
-	"reader/web"
+	"github.com/eternasuno/reader/internal/app"
+	"github.com/eternasuno/reader/internal/content"
+	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/reader/internal/epub"
+	"github.com/eternasuno/reader/internal/fetcher"
+	httpserver "github.com/eternasuno/reader/internal/http"
+	"github.com/eternasuno/reader/internal/mail"
+	"github.com/eternasuno/reader/internal/sqlite"
+	"github.com/eternasuno/reader/internal/worker"
+	"github.com/eternasuno/reader/web"
 )
 
 const (
@@ -65,7 +65,7 @@ type appDependencies struct {
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("reader exited", "error", err)
+		slog.Error("lantern exited", "error", err)
 
 		os.Exit(1)
 	}

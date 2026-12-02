@@ -3,8 +3,8 @@ package worker
 import (
 	"bytes"
 	"context"
+	"github.com/eternasuno/reader/internal/domain"
 	"log/slog"
-	"reader/internal/domain"
 	"sync"
 	"testing"
 	"time"

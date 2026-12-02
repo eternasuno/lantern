@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eternasuno/reader/internal/domain"
 	gomail "github.com/wneessen/go-mail"
-	"reader/internal/domain"
 )
 
 func TestSendEPUBImplicitTLS(t *testing.T) {

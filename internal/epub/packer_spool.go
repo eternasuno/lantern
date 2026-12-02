@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 // PrepareSpoolDir ensures the instance spool directory exists with 0700

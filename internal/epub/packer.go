@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const measureUpperBoundIndex = 987654

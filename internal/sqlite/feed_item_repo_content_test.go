@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"sync"
 	"time"
 )

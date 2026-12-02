@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 // settingsQuery reads the singleton setting row with its kindle_schedule row

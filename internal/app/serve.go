@@ -40,14 +40,14 @@ func Serve(ctx context.Context, listener net.Listener, handler ShutdownHandler, 
 	serveErrs := make(chan error, 1)
 
 	go func() {
-		slog.Info("reader listening", "addr", server.Addr)
+		slog.Info("lantern listening", "addr", server.Addr)
 		serveErrs <- server.Serve(listener)
 	}()
 
 	var serveErr error
 	select {
 	case <-ctx.Done():
-		slog.Info("reader shutting down")
+		slog.Info("lantern shutting down")
 	case serveErr = <-serveErrs:
 		if errors.Is(serveErr, http.ErrServerClosed) {
 			serveErr = nil

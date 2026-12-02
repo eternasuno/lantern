@@ -3,10 +3,10 @@ package fetcher
 import (
 	"context"
 	"errors"
+	"github.com/eternasuno/reader/internal/domain"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"reader/internal/domain"
 	"strings"
 	"sync/atomic"
 	"testing"

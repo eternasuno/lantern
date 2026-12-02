@@ -3,11 +3,11 @@ package fetcher
 import (
 	"context"
 	"errors"
+	"github.com/eternasuno/reader/internal/domain"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"reader/internal/domain"
 	"strings"
 	"testing"
 )

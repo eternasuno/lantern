@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"sync"
 	"testing"
 	"time"

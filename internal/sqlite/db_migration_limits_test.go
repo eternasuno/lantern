@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"reader/internal/domain"
-	"reader/internal/sqlite/migrations"
+	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/reader/internal/sqlite/migrations"
 )
 
 func TestSnapshotLimitMigration(t *testing.T) {

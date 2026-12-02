@@ -16,7 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (

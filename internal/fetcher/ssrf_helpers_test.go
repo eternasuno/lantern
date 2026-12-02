@@ -3,9 +3,9 @@ package fetcher
 import (
 	"context"
 	"encoding/binary"
+	"github.com/eternasuno/reader/internal/domain"
 	"net"
 	"net/netip"
-	"reader/internal/domain"
 	"slices"
 	"testing"
 )

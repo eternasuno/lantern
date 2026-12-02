@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestGroupedFeedItemSnapshots(t *testing.T) {

@@ -61,7 +61,7 @@ pnpm --dir web build   # go:embed needs web/dist
 devenv up              # Go API on :8080 + Vite on :5173 (log in with dev-password)
 ```
 
-Without devenv, run `pnpm --dir web dev` and `APP_PASSWORD=dev-password APP_URL=http://localhost:5173 DATA_DIR=.data go run ./cmd/reader`.
+Without devenv, run `pnpm --dir web dev` and `APP_PASSWORD=dev-password APP_URL=http://localhost:5173 DATA_DIR=.data go run ./cmd/lantern`.
 
 Development variables live in `secretspec.toml` (values in the gitignored `.env`). Inside the devenv shell, `check` runs golangci-lint and the web typecheck/lint; `tests` runs the Go (race) and web tests.
 
