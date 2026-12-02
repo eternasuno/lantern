@@ -4,7 +4,8 @@ Lantern is a single-user self-hosted RSS reader, read-later app, and Kindle EPUB
 
 ## Repository Layout
 
-- `cmd/reader/` — application entrypoint: config, SQLite startup migration, background workers, HTTP server.
+- `cmd/reader/` — application entrypoint for configuration, SQLite startup migration and recovery, and dependency wiring.
+- `internal/app/` — process lifecycle for request admission and drain, and ordered shutdown of HTTP, extractions, and workers.
 - `internal/domain/` — core entities, value normalization/validation, selection/retention logic, and repository/adapter interfaces.
 - `internal/sqlite/` — SQLite connection (`modernc.org/sqlite`), goose Go migrations (`migrations/`), and repository implementations.
 - `internal/content/` — feed parsing (`gofeed`), Readability extraction (`codeberg.org/readeck/go-readability/v2`), HTML sanitization (`bluemonday`), and the webpage extractor (direct fetch, then Browserless fallback).

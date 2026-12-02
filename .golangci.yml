@@ -73,6 +73,12 @@ linters:
 
     depguard:
       rules:
+        app:
+          files:
+            - "**/internal/app/*.go"
+          allow:
+            - $gostd
+            - reader/internal/app
         domain:
           files:
             - "**/internal/domain/*.go"

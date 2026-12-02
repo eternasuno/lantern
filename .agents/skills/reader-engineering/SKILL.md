@@ -31,7 +31,8 @@ Conditional files:
 ## Package Layout & Dependencies
 
 ```text
-cmd/reader        ──> internal/http, internal/worker, internal/sqlite, internal/content, internal/fetcher, internal/epub, internal/mail, web (go:embed)
+cmd/reader        ──> internal/app, internal/http, internal/worker, internal/sqlite, internal/content, internal/fetcher, internal/epub, internal/mail, web (go:embed)
+internal/app      ──> Go stdlib only
 internal/http     ──> internal/domain, internal/worker
 internal/worker   ──> internal/domain, internal/fetcher, internal/content, internal/epub, internal/mail
 internal/sqlite   ──> internal/domain, internal/sqlite/migrations
@@ -43,6 +44,7 @@ internal/mail     ──> internal/domain
 internal/domain   ──> Go stdlib + github.com/google/uuid only
 ```
 
+- `internal/app` manages request admission and drain, and orders shutdown of HTTP, extractions, and workers.
 - `internal/domain` defines entities, value objects (`NormalizedURL`, `Retention`, `FolderName`), pure selection/retention logic, and repository/adapter interfaces. It imports no DB, HTTP, or UI libraries.
 - Adapters never import each other or `internal/http`.
 

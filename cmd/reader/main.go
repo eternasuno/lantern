@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -21,6 +20,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"reader/internal/app"
 	"reader/internal/content"
 	"reader/internal/epub"
 	"reader/internal/fetcher"
@@ -32,15 +32,10 @@ import (
 )
 
 const (
-	defaultAppURL      = "http://localhost:8080"
-	defaultPort        = "8080"
-	defaultDataDir     = ".data"
-	sessionSecretBytes = 32
-	readHeaderTimeout  = 10 * time.Second
-	readTimeout        = 30 * time.Second
-	// writeTimeout bounds full handler execution and response writing; 60s stays
-	// above the 55s foreground fetch/extract timeout.
-	writeTimeout          = 60 * time.Second
+	defaultAppURL         = "http://localhost:8080"
+	defaultPort           = "8080"
+	defaultDataDir        = ".data"
+	sessionSecretBytes    = 32
 	shutdownTimeout       = 3 * time.Second
 	databaseFileName      = "reader.db"
 	epubSpoolDirName      = "spool"
@@ -138,7 +133,7 @@ func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store) error {
 	}
 
 	stopWorkers := startWorkers(appCtx, cancelApp, deps)
-	shutdownErr := serveUntilExit(runCtx, listener, handler, stopWorkers, shutdownTimeout)
+	shutdownErr := app.Serve(runCtx, listener, handler, stopWorkers, shutdownTimeout)
 
 	return fatalExitError(runCtx, shutdownErr)
 }
@@ -252,183 +247,6 @@ func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies) (
 	return handler, nil
 }
 
-type handlerTracker struct {
-	mu      sync.Mutex
-	closed  bool
-	active  int
-	drained chan struct{}
-	handler http.Handler
-}
-
-var (
-	errHandlersStillRunning = errors.New("http handlers still running after shutdown timeout")
-	errShutdownDeadline     = errors.New("shutdown deadline exceeded")
-)
-
-func (tracker *handlerTracker) finish() {
-	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
-
-	tracker.active--
-	if tracker.closed && tracker.active == 0 {
-		close(tracker.drained)
-	}
-}
-
-func (tracker *handlerTracker) wait(ctx context.Context) error {
-	select {
-	case <-tracker.drained:
-		return nil
-	default:
-	}
-
-	select {
-	case <-tracker.drained:
-		return nil
-	case <-ctx.Done():
-		return fmt.Errorf("%w: %w", errHandlersStillRunning, ctx.Err())
-	}
-}
-
-func (tracker *handlerTracker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tracker.mu.Lock()
-	if tracker.closed {
-		tracker.mu.Unlock()
-		http.Error(w, "server shutting down", http.StatusServiceUnavailable)
-
-		return
-	}
-
-	tracker.active++
-	tracker.mu.Unlock()
-	defer tracker.finish()
-	tracker.handler.ServeHTTP(w, r)
-}
-
-func (tracker *handlerTracker) closeAdmission() {
-	tracker.mu.Lock()
-	if !tracker.closed {
-		tracker.closed = true
-		if tracker.active == 0 {
-			close(tracker.drained)
-		}
-	}
-
-	tracker.mu.Unlock()
-}
-
-type shutdownHandler interface {
-	http.Handler
-	WaitExtractions(context.Context) error
-}
-
-func serveUntilExit(ctx context.Context, listener net.Listener, handler shutdownHandler, stopWorkers func(), timeout time.Duration) error {
-	trackedHandler := &handlerTracker{handler: handler, drained: make(chan struct{})}
-	server := &http.Server{
-		Addr:              listener.Addr().String(),
-		Handler:           trackedHandler,
-		ReadHeaderTimeout: readHeaderTimeout,
-		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
-	}
-	serveErrs := make(chan error, 1)
-
-	go func() {
-		slog.Info("reader listening", "addr", server.Addr)
-		serveErrs <- server.Serve(listener)
-	}()
-
-	var serveErr error
-	select {
-	case <-ctx.Done():
-		slog.Info("reader shutting down")
-	case serveErr = <-serveErrs:
-		if errors.Is(serveErr, http.ErrServerClosed) {
-			serveErr = nil
-		}
-	}
-
-	shutdownErr := shutdownAll(server, trackedHandler, handler, stopWorkers, timeout)
-	if serveErr != nil {
-		return errors.Join(fmt.Errorf("serve http: %w", serveErr), shutdownErr)
-	}
-
-	return shutdownErr
-}
-
-func shutdownAll(server *http.Server, tracker *handlerTracker, handler shutdownHandler, stopWorkers func(), timeout time.Duration) error {
-	start := time.Now()
-	rootCtx, cancelRoot := context.WithDeadline(context.Background(), start.Add(timeout))
-	defer cancelRoot()
-
-	httpCtx, cancelHTTP := context.WithDeadline(rootCtx, start.Add(timeout/2))
-	defer cancelHTTP()
-
-	shutdownErr := drainHTTPServer(httpCtx, server)
-	tracker.closeAdmission()
-
-	handlerCtx, cancelHandler := context.WithDeadline(rootCtx, start.Add(timeout*2/3))
-	defer cancelHandler()
-
-	handlerErr := tracker.wait(handlerCtx)
-	if handlerErr != nil {
-		slog.Error("http handler shutdown failed", "error", handlerErr)
-	}
-
-	extractCtx, cancelExtract := context.WithDeadline(rootCtx, start.Add(timeout*5/6))
-	defer cancelExtract()
-
-	extractionErr := handler.WaitExtractions(extractCtx)
-	if extractionErr != nil {
-		extractionErr = fmt.Errorf("wait for extractions: %w", extractionErr)
-		slog.Error("extraction shutdown failed", "error", extractionErr)
-	}
-
-	workerErr := stopWorkersWithContext(rootCtx, stopWorkers)
-	if workerErr != nil {
-		slog.Error("worker shutdown failed", "error", workerErr)
-	}
-
-	return errors.Join(shutdownErr, handlerErr, extractionErr, workerErr)
-}
-
-func stopWorkersWithContext(ctx context.Context, stopWorkers func()) error {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		stopWorkers()
-	}()
-
-	select {
-	case <-done:
-		return nil
-	default:
-	}
-
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return fmt.Errorf("stop workers: %w: %w", errShutdownDeadline, ctx.Err())
-	}
-}
-
-func drainHTTPServer(ctx context.Context, server *http.Server) error {
-	shutdownErr := server.Shutdown(ctx)
-	if shutdownErr == nil {
-		return nil
-	}
-
-	if closeErr := server.Close(); closeErr != nil && !errors.Is(closeErr, http.ErrServerClosed) {
-		return fmt.Errorf("shutdown http server: %w", errors.Join(shutdownErr, closeErr))
-	}
-
-	return fmt.Errorf("shutdown http server: %w", shutdownErr)
-}
-
-// loadConfig reads the bootstrap environment variables, applying the defaults
-// documented in README.md and generating a per-startup session secret when none
-// is configured.
 func loadConfig(getenv func(string) string) (envConfig, error) {
 	appPassword := getenv("APP_PASSWORD")
 	if err := httpserver.ValidateAppPassword(appPassword); err != nil {
