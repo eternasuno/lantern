@@ -12,6 +12,7 @@ import {
   updateReaderAppearance,
 } from '../state';
 import { Icon, Menu, MenuDivider, MenuItem, MenuRadio } from '../ui';
+import { BackHeader, MENU_ROW_CLASSES } from './BackHeader';
 
 type LabelKey = `reader.${keyof Dict['reader'] & string}`;
 
@@ -81,27 +82,6 @@ const currentLabelKey = (choice: Choice): LabelKey =>
   choice.options.find((opt) => opt.value === choice.current())?.labelKey ??
   choice.labelKey;
 
-const ROW_CLASSES =
-  'mx-2 flex min-h-10 w-[calc(100%-1rem)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm leading-5 text-base-content transition-colors hover:bg-base-300/70 focus-visible:bg-base-300/70 focus-visible:outline-none';
-
-const BackHeader = (props: {
-  label: string;
-  onBack: () => void;
-}): JSX.Element => (
-  <button
-    type="button"
-    role="menuitem"
-    data-keep-open="true"
-    class={ROW_CLASSES}
-    onClick={() => props.onBack()}
-  >
-    <span class="flex size-5 shrink-0 items-center justify-center">
-      <Icon name="arrow-left" size={18} />
-    </span>
-    <span>{props.label}</span>
-  </button>
-);
-
 const ChoiceSubpage = (props: {
   choice: Choice;
   onBack: () => void;
@@ -131,7 +111,7 @@ const ChoiceRow = (props: {
     type="button"
     role="menuitem"
     data-keep-open="true"
-    class={ROW_CLASSES}
+    class={MENU_ROW_CLASSES}
     onClick={props.onOpen}
   >
     <span class="flex size-5 shrink-0 items-center justify-center opacity-70">

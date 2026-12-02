@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func configureKindleDeliveryForTest(t *testing.T, store *Store, kindle domain.KindleSettings, now time.Time) {
@@ -37,20 +37,27 @@ func configureKindleDeliveryForTest(t *testing.T, store *Store, kindle domain.Ki
 	}
 }
 
-// corruptScheduleAssignments are stored values no validated write can produce.
-var corruptScheduleAssignments = map[string]string{
-	"hour above 23":                 `send_hour = 24`,
-	"minute above 55":               `send_minute = 60`,
-	"minute not a multiple of five": `send_minute = 7`,
-	"unloadable timezone":           `timezone = 'Mars/Olympus_Mons'`,
-	"padded timezone":               `timezone = ' UTC'`,
+var corruptScheduleStatements = map[string]string{
+	"missing schedule row":          `DELETE FROM kindle_schedule WHERE setting_id = 1`,
+	"unexpected schedule row":       `UPDATE setting SET kindle = json_remove(kindle, '$.schedule') WHERE id = 1`,
+	"hour above 23":                 `UPDATE setting SET kindle = json_set(kindle, '$.schedule.hour', 24) WHERE id = 1`,
+	"minute above 55":               `UPDATE setting SET kindle = json_set(kindle, '$.schedule.minute', 60) WHERE id = 1`,
+	"minute not a multiple of five": `UPDATE setting SET kindle = json_set(kindle, '$.schedule.minute', 7) WHERE id = 1`,
+	"unloadable timezone":           `UPDATE setting SET kindle = json_set(kindle, '$.schedule.timezone', 'Mars/Olympus_Mons') WHERE id = 1`,
+	"padded timezone":               `UPDATE setting SET kindle = json_set(kindle, '$.schedule.timezone', ' UTC') WHERE id = 1`,
+	"unknown field":                 `UPDATE setting SET kindle = json_set(kindle, '$.extra', 1) WHERE id = 1`,
+	"missing schedule timezone":     `UPDATE setting SET kindle = json_remove(kindle, '$.schedule.timezone') WHERE id = 1`,
+	"missing language":              `UPDATE setting SET kindle = json_remove(kindle, '$.language') WHERE id = 1`,
+	"invalid language":              `UPDATE setting SET kindle = json_set(kindle, '$.language', 'fr') WHERE id = 1`,
+	"malformed document":            `UPDATE setting SET kindle = '{' WHERE id = 1`,
+	"trailing data":                 `UPDATE setting SET kindle = kindle || ' {}' WHERE id = 1`,
 }
 
-func corruptStoredSchedule(t *testing.T, store *Store, assignment string) {
+func corruptStoredSchedule(t *testing.T, store *Store, statement string) {
 	t.Helper()
 
-	if _, err := store.WriteDB().ExecContext(context.Background(), `UPDATE setting SET `+assignment+` WHERE id = 1`); err != nil {
-		t.Fatalf("corrupt stored schedule with %q: %v", assignment, err)
+	if _, err := store.WriteDB().ExecContext(context.Background(), statement); err != nil {
+		t.Fatalf("corrupt stored schedule with %q: %v", statement, err)
 	}
 }
 

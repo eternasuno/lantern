@@ -11,9 +11,9 @@ import type {
 import { loadApi, resetApiMocks } from './api-mock';
 
 export type StateModule = typeof import('../../src/state');
-export type I18nModule = typeof import('../../src/i18n');
+type I18nModule = typeof import('../../src/i18n');
 export type UiModule = typeof import('../../src/ui');
-export type SolidModule = typeof import('solid-js');
+type SolidModule = typeof import('solid-js');
 
 export interface SidebarSnapshotOptions {
   feeds?: Array<Feed>;
@@ -22,7 +22,7 @@ export interface SidebarSnapshotOptions {
   saved?: number;
 }
 
-export interface LoadedLibraryOptions {
+interface LoadedLibraryOptions {
   scope: Parameters<StateModule['loadScopeFirstPage']>[0];
   items: Array<SavedPage | FeedItem>;
   unreadOnly?: boolean;
@@ -55,7 +55,6 @@ export const makeKindleSettings = (
 export const makeFeed = (overrides: Partial<Feed> & { id: string }): Feed => ({
   url: `https://example.com/${overrides.id}/feed.xml`,
   title: `Feed ${overrides.id}`,
-  folderId: null,
   failureCount: 0,
   readerMode: 'default',
   order: 'newest',
@@ -148,47 +147,6 @@ const queueLibrary = (
   }
 };
 
-const createSidebarHelpers = (
-  getModules: () => {
-    api: Awaited<ReturnType<typeof loadApi>>;
-    state: StateModule;
-    solid: SolidModule;
-  }
-) => {
-  const queueSidebar = (options: SidebarSnapshotOptions = {}): void => {
-    const { api } = getModules();
-    vi.mocked(api.feedsApi.list).mockResolvedValueOnce(options.feeds ?? []);
-    vi.mocked(api.foldersApi.list).mockResolvedValueOnce(options.folders ?? []);
-    vi.mocked(api.feedsApi.unreadCounts).mockResolvedValueOnce({
-      items: options.counts ?? [],
-      boundary: DEFAULT_BOUNDARY,
-    });
-    vi.mocked(api.savedPagesApi.unreadCount).mockResolvedValueOnce({
-      count: options.saved ?? 0,
-      boundary: DEFAULT_BOUNDARY,
-    });
-  };
-
-  const queueLoadedLibrary = async (
-    options: LoadedLibraryOptions
-  ): Promise<void> => {
-    const { api, state, solid } = getModules();
-    if (options.feeds !== undefined) {
-      queueSidebar(options);
-      await state.refreshSidebar();
-      solid.flush();
-    }
-
-    const { items, scope } = options;
-    queueLibrary(api, scope, items);
-
-    await loadWindowedScope(state, scope, options.unreadOnly ?? false);
-    solid.flush();
-  };
-
-  return { queueSidebar, queueLoadedLibrary };
-};
-
 export const requireArticle = (state: StateModule, id: string) => {
   const article = state.articleById(id);
   if (article === null) throw new Error(`Missing cached article ${id}`);
@@ -253,21 +211,37 @@ export const loadWindowedScope = async (
   await waitForWindow(state);
 };
 
+const loadFreshModules = async () => {
+  vi.resetModules();
+  const api = await loadApi();
+  resetApiMocks(api);
+  const solid: SolidModule = await import('solid-js');
+  const i18n: I18nModule = await import('../../src/i18n');
+  const ui = await import('../../src/ui');
+  const state = await import('../../src/state');
+
+  return { api, solid, i18n, ui, state };
+};
+
+const queueSidebarCounts = (
+  api: Awaited<ReturnType<typeof loadApi>>,
+  options: SidebarSnapshotOptions
+): void => {
+  vi.mocked(api.feedsApi.unreadCounts).mockResolvedValueOnce({
+    items: options.counts ?? [],
+    boundary: DEFAULT_BOUNDARY,
+  });
+  vi.mocked(api.savedPagesApi.unreadCount).mockResolvedValueOnce({
+    count: options.saved ?? 0,
+    boundary: DEFAULT_BOUNDARY,
+  });
+};
+
 export const createStateTestContext = () => {
-  let api!: Awaited<ReturnType<typeof loadApi>>;
-  let state!: StateModule;
-  let solid!: SolidModule;
-  let i18n!: I18nModule;
-  let ui!: UiModule;
+  let modules: Awaited<ReturnType<typeof loadFreshModules>>;
 
   const fresh = async (): Promise<void> => {
-    vi.resetModules();
-    api = await loadApi();
-    resetApiMocks(api);
-    solid = await import('solid-js');
-    i18n = await import('../../src/i18n');
-    ui = await import('../../src/ui');
-    state = await import('../../src/state');
+    modules = await loadFreshModules();
   };
 
   const reset = async (): Promise<void> => {
@@ -275,26 +249,49 @@ export const createStateTestContext = () => {
     await fresh();
   };
 
-  const sidebar = createSidebarHelpers(() => ({ api, state, solid }));
+  const queueSidebar = (options: SidebarSnapshotOptions = {}): void => {
+    const { api } = modules;
+    vi.mocked(api.feedsApi.list).mockResolvedValueOnce(options.feeds ?? []);
+    vi.mocked(api.foldersApi.list).mockResolvedValueOnce(options.folders ?? []);
+    queueSidebarCounts(api, options);
+  };
+
+  const queueLoadedLibrary = async (
+    options: LoadedLibraryOptions
+  ): Promise<void> => {
+    const { api, state, solid } = modules;
+    if (options.feeds !== undefined) {
+      queueSidebar(options);
+      await state.refreshSidebar();
+      solid.flush();
+    }
+
+    const { items, scope } = options;
+    queueLibrary(api, scope, items);
+
+    await loadWindowedScope(state, scope, options.unreadOnly ?? false);
+    solid.flush();
+  };
 
   return {
     get state() {
-      return state;
+      return modules.state;
     },
     get solid() {
-      return solid;
+      return modules.solid;
     },
     get i18n() {
-      return i18n;
+      return modules.i18n;
     },
     get ui() {
-      return ui;
+      return modules.ui;
     },
     get api() {
-      return api;
+      return modules.api;
     },
     fresh,
     reset,
-    ...sidebar,
+    queueSidebar,
+    queueLoadedLibrary,
   };
 };

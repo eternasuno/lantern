@@ -80,7 +80,7 @@ const mountList = (options: {
       () => (
         <VirtualList
           keys={options.items()}
-          estimateSize={options.estimateSize ?? 136}
+          estimateSize={() => options.estimateSize ?? 136}
           onRangeChange={options.onRangeChange}
           activeKey={options.activeKey?.()}
           activeIndex={options.activeIndex?.()}
@@ -259,78 +259,74 @@ it.each([
   }
 );
 
-describe('VirtualList active row scroll stability', () => {
-  it('does not jump back to the open article when appending rows while scrolled away', async () => {
-    const [items, setItems] = createSignal(
-      Array.from({ length: 30 }, (_, index) => `Row ${index}`)
-    );
-    const [activeId, setActiveId] = createSignal<string | null>('Row 2');
+it('VirtualList keeps the viewport stable when appending rows while scrolled away from the active row', async () => {
+  const [items, setItems] = createSignal(
+    Array.from({ length: 30 }, (_, index) => `Row ${index}`)
+  );
+  const [activeId, setActiveId] = createSignal<string | null>('Row 2');
 
-    const { scroller, scrollTo, setScrollTop } = mountList({
-      items,
-      estimateSize: 100,
-      metrics: { clientHeight: 500, scrollHeight: 3000 },
-      panelDisplay: 'flex',
-      activeKey: activeId,
-      activeIndex: () => {
-        const key = activeId();
-        return key === null ? -1 : items().indexOf(key);
-      },
-    });
-
-    scrollTo.mockClear();
-    setScrollTop(2000);
-    scroller.dispatchEvent(new Event('scroll'));
-    flush();
-
-    setItems(Array.from({ length: 60 }, (_, index) => `Row ${index}`));
-    flush();
-
-    expect(scrollTo).not.toHaveBeenCalled();
-    expect(scroller.scrollTop).toBe(2000);
-
-    setActiveId('Row 50');
-    flush();
-    await Promise.resolve();
-
-    expect(scrollTo).toHaveBeenCalledTimes(1);
+  const { scroller, scrollTo, setScrollTop } = mountList({
+    items,
+    estimateSize: 100,
+    metrics: { clientHeight: 500, scrollHeight: 3000 },
+    panelDisplay: 'flex',
+    activeKey: activeId,
+    activeIndex: () => {
+      const key = activeId();
+      return key === null ? -1 : items().indexOf(key);
+    },
   });
+
+  scrollTo.mockClear();
+  setScrollTop(2000);
+  scroller.dispatchEvent(new Event('scroll'));
+  flush();
+
+  setItems(Array.from({ length: 60 }, (_, index) => `Row ${index}`));
+  flush();
+
+  expect(scrollTo).not.toHaveBeenCalled();
+  expect(scroller.scrollTop).toBe(2000);
+
+  setActiveId('Row 50');
+  flush();
+  await Promise.resolve();
+
+  expect(scrollTo).toHaveBeenCalledTimes(1);
 });
 
-describe('VirtualList deferred active index', () => {
-  it('scrolls once when active index first becomes available after list load', async () => {
-    const [items, setItems] = createSignal<Array<string>>([]);
-    const [activeId] = createSignal<string | null>('Row 25');
+it('VirtualList scrolls once when the active index first becomes available after list load', async () => {
+  const [items, setItems] = createSignal<Array<string>>([]);
+  const [activeId] = createSignal<string | null>('Row 25');
 
-    const { scroller, scrollTo, setScrollTop } = mountList({
-      items,
-      estimateSize: 100,
-      metrics: { clientHeight: 500, scrollHeight: 3000 },
-      panelDisplay: 'flex',
-      activeKey: activeId,
-      activeIndex: () => {
-        const key = activeId();
-        return key === null ? -1 : items().indexOf(key);
-      },
-    });
-
-    expect(scrollTo).not.toHaveBeenCalled();
-
-    setItems(Array.from({ length: 30 }, (_, index) => `Row ${index}`));
-    flush();
-    await Promise.resolve();
-
-    expect(scrollTo).toHaveBeenCalledTimes(1);
-
-    scrollTo.mockClear();
-    setScrollTop(0);
-    scroller.dispatchEvent(new Event('scroll'));
-    flush();
-
-    setItems(Array.from({ length: 60 }, (_, index) => `Row ${index}`));
-    flush();
-
-    expect(scrollTo).not.toHaveBeenCalled();
-    expect(scroller.scrollTop).toBe(0);
+  const { scroller, scrollTo, setScrollTop } = mountList({
+    items,
+    estimateSize: 100,
+    metrics: { clientHeight: 500, scrollHeight: 3000 },
+    panelDisplay: 'flex',
+    activeKey: activeId,
+    activeIndex: () => {
+      const key = activeId();
+      return key === null ? -1 : items().indexOf(key);
+    },
   });
+
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  setItems(Array.from({ length: 30 }, (_, index) => `Row ${index}`));
+  flush();
+  await Promise.resolve();
+
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+
+  scrollTo.mockClear();
+  setScrollTop(0);
+  scroller.dispatchEvent(new Event('scroll'));
+  flush();
+
+  setItems(Array.from({ length: 60 }, (_, index) => `Row ${index}`));
+  flush();
+
+  expect(scrollTo).not.toHaveBeenCalled();
+  expect(scroller.scrollTop).toBe(0);
 });

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
@@ -37,79 +37,73 @@ beforeEach(async () => {
 
 afterEach(unmountLibrary);
 
-describe('unsubscribeFeed reload', () => {
-  it('reloads page 1 of an active aggregate scope after deleting a feed', async () => {
-    const feedA = makeFeed({ id: uuid(1005) });
-    const feedB = makeFeed({ id: uuid(1006) });
-    await queueLoadedLibrary({
-      scope: { kind: 'all' },
-      items: [
-        makeItem({ id: uuid(1011), feedId: uuid(1005) }),
-        makeItem({ id: uuid(1013), feedId: uuid(1006) }),
-      ],
-      feeds: [feedA, feedB],
-    });
-
-    vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
-    queueItems([
+it('reloads page 1 of an active aggregate scope after deleting a feed', async () => {
+  const feedA = makeFeed({ id: uuid(1005) });
+  const feedB = makeFeed({ id: uuid(1006) });
+  await queueLoadedLibrary({
+    scope: { kind: 'all' },
+    items: [
+      makeItem({ id: uuid(1011), feedId: uuid(1005) }),
       makeItem({ id: uuid(1013), feedId: uuid(1006) }),
-      makeItem({ id: uuid(1014), feedId: uuid(1006) }),
-    ]);
+    ],
+    feeds: [feedA, feedB],
+  });
 
-    await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
-    solid.flush();
+  vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
+  queueItems([
+    makeItem({ id: uuid(1013), feedId: uuid(1006) }),
+    makeItem({ id: uuid(1014), feedId: uuid(1006) }),
+  ]);
 
-    const { feedsApi, feedItemsApi } = context.api;
-    expect(feedsApi.remove).toHaveBeenCalledExactlyOnceWith(feedA.id);
-    expect(feedItemsApi.order).toHaveBeenCalledTimes(2);
-    expect(feedItemsApi.order).toHaveBeenNthCalledWith(2, { unread: false });
-    expect(vi.mocked(feedsApi.remove).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(feedItemsApi.order).mock.invocationCallOrder[1]
-    );
-    expect(feedItemsApi.byIds).toHaveBeenCalledTimes(1);
-    expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1006)]);
-    expect(state.rowIds()).toEqual([uuid(1013), uuid(1014)]);
-    expect(state.listBoundary()).toBe(B);
-    expect(ui.currentToast()).toMatchObject({
-      message: String(i18n.t('feeds.unsubscribedToast')),
-      variant: 'success',
-    });
+  await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
+  solid.flush();
+
+  const { feedsApi, feedItemsApi } = context.api;
+  expect(feedsApi.remove).toHaveBeenCalledExactlyOnceWith(feedA.id);
+  expect(feedItemsApi.order).toHaveBeenCalledTimes(2);
+  expect(feedItemsApi.order).toHaveBeenNthCalledWith(2, { unread: false });
+  expect(vi.mocked(feedsApi.remove).mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(feedItemsApi.order).mock.invocationCallOrder[1]
+  );
+  expect(feedItemsApi.byIds).toHaveBeenCalledTimes(1);
+  expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1006)]);
+  expect(state.rowIds()).toEqual([uuid(1013), uuid(1014)]);
+  expect(state.listBoundary()).toBe(B);
+  expect(ui.currentToast()).toMatchObject({
+    message: String(i18n.t('feeds.unsubscribedToast')),
+    variant: 'success',
   });
 });
 
-describe('unsubscribeFeed unmounted', () => {
-  it('skips the page-1 reload when unmounted', async () => {
-    const feedA = makeFeed({ id: uuid(1005) });
-    const feedB = makeFeed({ id: uuid(1006) });
-    await queueLoadedLibrary({
-      scope: { kind: 'all' },
-      items: [
-        makeItem({ id: uuid(1011), feedId: uuid(1005) }),
-        makeItem({ id: uuid(1013), feedId: uuid(1006) }),
-      ],
-      feeds: [feedA, feedB],
-    });
+it('unsubscribeFeed: skips the page-1 reload when unmounted', async () => {
+  const feedA = makeFeed({ id: uuid(1005) });
+  const feedB = makeFeed({ id: uuid(1006) });
+  await queueLoadedLibrary({
+    scope: { kind: 'all' },
+    items: [
+      makeItem({ id: uuid(1011), feedId: uuid(1005) }),
+      makeItem({ id: uuid(1013), feedId: uuid(1006) }),
+    ],
+    feeds: [feedA, feedB],
+  });
 
-    unmountLibrary();
-    const batchesBefore = vi.mocked(context.api.feedItemsApi.byIds).mock.calls
-      .length;
-    vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
-    queueItems([makeItem({ id: uuid(1013), feedId: uuid(1006) })]);
+  unmountLibrary();
+  const batchesBefore = vi.mocked(context.api.feedItemsApi.byIds).mock.calls
+    .length;
+  vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
+  queueItems([makeItem({ id: uuid(1013), feedId: uuid(1006) })]);
 
-    await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
-    solid.flush();
+  await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
+  solid.flush();
 
-    expect(context.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith(
-      feedA.id
-    );
-    expect(context.api.feedItemsApi.order).toHaveBeenCalledTimes(1);
-    expect(context.api.feedItemsApi.byIds).toHaveBeenCalledTimes(batchesBefore);
-    expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1006)]);
-    expect(state.rowIds()).toEqual([uuid(1011), uuid(1013)]);
-    expect(ui.currentToast()).toMatchObject({
-      message: String(i18n.t('feeds.unsubscribedToast')),
-      variant: 'success',
-    });
+  expect(context.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith(feedA.id);
+  expect(context.api.feedItemsApi.order).toHaveBeenCalledTimes(1);
+  expect(context.api.feedItemsApi.byIds).toHaveBeenCalledTimes(batchesBefore);
+  expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1006)]);
+  expect(state.rowIds()).toEqual([uuid(1011), uuid(1013)]);
+  expect(ui.currentToast()).toMatchObject({
+    message: String(i18n.t('feeds.unsubscribedToast')),
+    variant: 'success',
   });
 });
 
@@ -137,34 +131,30 @@ it('discards in-flight content requested before the feed was deleted', async () 
   expect(state.windowError()).toBeNull();
 });
 
-describe('unsubscribeFeed failure', () => {
-  it('returns false, shows an error toast, and keeps the feed on failure', async () => {
-    const feedA = makeFeed({ id: uuid(1005) });
-    await queueLoadedLibrary({
-      scope: { kind: 'all' },
-      items: [makeItem({ id: uuid(1011), feedId: uuid(1005) })],
-      feeds: [feedA],
-    });
+it('unsubscribeFeed: returns false, shows an error toast, and keeps the feed on failure', async () => {
+  const feedA = makeFeed({ id: uuid(1005) });
+  await queueLoadedLibrary({
+    scope: { kind: 'all' },
+    items: [makeItem({ id: uuid(1011), feedId: uuid(1005) })],
+    feeds: [feedA],
+  });
 
-    const batchesBefore = vi.mocked(context.api.feedItemsApi.byIds).mock.calls
-      .length;
-    vi.mocked(context.api.feedsApi.remove).mockRejectedValueOnce(
-      new context.api.ApiError('FeedRepositoryError', 500)
-    );
+  const batchesBefore = vi.mocked(context.api.feedItemsApi.byIds).mock.calls
+    .length;
+  vi.mocked(context.api.feedsApi.remove).mockRejectedValueOnce(
+    new context.api.ApiError('FeedRepositoryError', 500)
+  );
 
-    await expect(state.unsubscribeFeed(feedA)).resolves.toBe(false);
-    solid.flush();
+  await expect(state.unsubscribeFeed(feedA)).resolves.toBe(false);
+  solid.flush();
 
-    expect(context.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith(
-      feedA.id
-    );
-    expect(context.api.feedItemsApi.order).toHaveBeenCalledTimes(1);
-    expect(context.api.feedItemsApi.byIds).toHaveBeenCalledTimes(batchesBefore);
-    expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1005)]);
-    expect(state.rowIds()).toEqual([uuid(1011)]);
-    expect(ui.currentToast()).toMatchObject({
-      message: i18n.translateErrorCode('FeedRepositoryError'),
-      variant: 'error',
-    });
+  expect(context.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith(feedA.id);
+  expect(context.api.feedItemsApi.order).toHaveBeenCalledTimes(1);
+  expect(context.api.feedItemsApi.byIds).toHaveBeenCalledTimes(batchesBefore);
+  expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1005)]);
+  expect(state.rowIds()).toEqual([uuid(1011)]);
+  expect(ui.currentToast()).toMatchObject({
+    message: i18n.translateErrorCode('FeedRepositoryError'),
+    variant: 'error',
   });
 });

@@ -1,9 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import {
-  apiCallCount,
-  deferApiCall,
-  mockSidebar,
-} from './support/mark-all-mocks';
+import { deferResult } from './support/d-state-mocks';
+import { apiCallCount, mockSidebar } from './support/mark-all-mocks';
 import {
   createStateTestContext,
   makePage,
@@ -40,7 +37,7 @@ it('sends an uncached ID without changing the unread badge', async () => {
   const { state } = ctx;
   await loadPages([makePage({ id: uuid(1018) })]);
   const before = apiCallCount(ctx.api);
-  const write = deferApiCall(ctx.api.savedPagesApi.setRead);
+  const write = deferResult(ctx.api.savedPagesApi.setRead);
   const id = uuid(1019);
 
   readSync.requestReadMany([{ id, kind: 'later', feedId: null }]);
@@ -61,7 +58,7 @@ it('uses the cached prior state when a target omits it', async () => {
   const { state } = ctx;
   const page = makePage({ id: uuid(1018) });
   await loadPages([page]);
-  const write = deferApiCall(ctx.api.savedPagesApi.setRead);
+  const write = deferResult(ctx.api.savedPagesApi.setRead);
 
   readSync.requestReadMany([{ id: page.id, kind: 'later', feedId: null }]);
 
@@ -76,7 +73,7 @@ it('toasts on definite failure without patching or changing the badge, and can r
   const before = await loadPages([makePage({ id: uuid(1018) })]);
   const id = uuid(1019);
   const target = { id, kind: 'later' as const, feedId: null };
-  const write = deferApiCall(ctx.api.savedPagesApi.setRead);
+  const write = deferResult(ctx.api.savedPagesApi.setRead);
 
   readSync.requestReadMany([target]);
   write.reject(failure());
@@ -102,12 +99,12 @@ it('keeps the intent when content arrives mid-write and refreshes it on definite
   const { savedPagesApi } = ctx.api;
   vi.mocked(savedPagesApi.order).mockResolvedValueOnce(savedOrder([page]));
   await state.loadScopeFirstPage({ kind: 'later' }, false);
-  const content = deferApiCall(savedPagesApi.byIds);
+  const content = deferResult(savedPagesApi.byIds);
   state.requestWindow({ start: 0, end: 0 });
   state.setVisibleRange({ first: 0, last: 0 });
   solid.flush();
-  const write = deferApiCall(ctx.api.savedPagesApi.setRead);
-  const recovery = deferApiCall(ctx.api.savedPagesApi.byIds);
+  const write = deferResult(ctx.api.savedPagesApi.setRead);
+  const recovery = deferResult(ctx.api.savedPagesApi.byIds);
 
   state.markReadAbove();
   content.resolve({ items: [page] });
@@ -129,8 +126,8 @@ it('coalesces later toggles for an uncached ID without changing the badge', asyn
   const { state } = ctx;
   const before = await loadPages([makePage({ id: uuid(1018) })]);
   const id = uuid(1019);
-  const first = deferApiCall(ctx.api.savedPagesApi.setRead);
-  const second = deferApiCall(ctx.api.savedPagesApi.setRead);
+  const first = deferResult(ctx.api.savedPagesApi.setRead);
+  const second = deferResult(ctx.api.savedPagesApi.setRead);
 
   readSync.requestReadMany([{ id, kind: 'later', feedId: null }]);
   const toggles = [false, true, false].map((read) =>
@@ -157,9 +154,9 @@ it('keeps at most two of five chunks in flight and orders mark-all after them', 
   vi.mocked(order).mockResolvedValueOnce({ ids, boundary: uuid(1001) });
   await state.loadScopeFirstPage({ kind: 'later' }, false);
   const before = apiCallCount(ctx.api);
-  const chunks = Array.from({ length: 5 }, () => deferApiCall(markIdsRead));
-  const barrier = deferApiCall(markAllRead);
-  const toggle = deferApiCall(setRead);
+  const chunks = Array.from({ length: 5 }, () => deferResult(markIdsRead));
+  const barrier = deferResult(markAllRead);
+  const toggle = deferResult(setRead);
   mockSidebar(ctx.api, 1);
 
   readSync.requestReadMany(

@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 // readLaterSections names the saved-page TOC section in each book language.
@@ -114,7 +114,7 @@ func (s *KindleSender) extractFeedItem(ctx context.Context, item domain.FeedItem
 		return ""
 	}
 
-	stored, _, err := s.feedItems.SaveExtractedContentIfEmpty(ctx, item.ID, extracted.Content)
+	stored, err := s.feedItems.SaveExtractedContentIfEmpty(ctx, item.ID, extracted.Content)
 	if err != nil {
 		logFailure(slog.LevelError, "save kindle extracted content failed", err, "item_id", item.ID)
 	} else if stored != nil && stored.ExtractedContent != nil {

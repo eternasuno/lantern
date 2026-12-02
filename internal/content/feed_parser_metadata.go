@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func consumeFeedHeader(title string, description *string, budget *byteBudget) error {

@@ -5,7 +5,6 @@ export * from './appearance';
 export * from './browserTimezone';
 export * from './errorText';
 export * from './library';
-export * from './library-unsubscribe';
 export * from './reader';
 export * from './scope';
 export * from './session';

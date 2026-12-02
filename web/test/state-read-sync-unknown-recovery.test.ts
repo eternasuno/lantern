@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { apiCallCount, deferApiCall } from './support/mark-all-mocks';
+import { deferResult } from './support/d-state-mocks';
+import { apiCallCount } from './support/mark-all-mocks';
 import {
   createStateTestContext,
   makePage,
@@ -36,7 +37,7 @@ it('recovers a single ambiguous toggle and refreshes sidebar counts once after d
   vi.mocked(ctx.api.savedPagesApi.setRead).mockRejectedValueOnce(
     new ctx.api.ApiError('NetworkError', 0)
   );
-  const window = deferApiCall(ctx.api.savedPagesApi.byIds);
+  const window = deferResult(ctx.api.savedPagesApi.byIds);
   ctx.queueSidebar({ saved: 1 });
 
   await expect(state.toggleArticleRead(page.id, true)).resolves.toBe(false);
@@ -66,7 +67,7 @@ it('refreshes the window and sidebar counts once after a batch fails ambiguously
   const items = [makePage({ id: uuid(1018) }), makePage({ id: uuid(1019) })];
   const before = await loadPages(items);
   markIdsRead.mockRejectedValueOnce(new api.ApiError('NetworkError', 0));
-  const window = deferApiCall(byIds);
+  const window = deferResult(byIds);
   ctx.queueSidebar({ saved: 1 });
 
   state.markReadAbove();
@@ -104,7 +105,7 @@ it('retires an idle unknown entry when the recovery window omits its record', as
   vi.mocked(ctx.api.savedPagesApi.setRead).mockRejectedValueOnce(
     new ctx.api.ApiError('NetworkError', 0)
   );
-  const recovery = deferApiCall(ctx.api.savedPagesApi.byIds);
+  const recovery = deferResult(ctx.api.savedPagesApi.byIds);
 
   await expect(state.toggleArticleRead(page.id, true)).resolves.toBe(false);
   await waitRequests(before + 2);
@@ -133,7 +134,7 @@ it('shows an empty reader and releases its retained record when detail recovery 
   vi.mocked(ctx.api.savedPagesApi.setRead).mockRejectedValueOnce(
     new ctx.api.ApiError('NetworkError', 0)
   );
-  const recovery = deferApiCall(savedPagesApi.getById);
+  const recovery = deferResult(savedPagesApi.getById);
 
   await expect(state.toggleArticleRead(page.id, false)).resolves.toBe(false);
   await waitRequests(before + 2);

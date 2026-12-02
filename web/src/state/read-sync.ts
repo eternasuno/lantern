@@ -46,7 +46,6 @@ export type {
   EnqueueBarrierResult,
   ReadBarrier,
   ReadTarget,
-  RecordSnapshotToken,
   UnknownReadTarget,
 } from './read-sync-state';
 export {
@@ -314,7 +313,7 @@ export const onQueueDrained = (cb: () => void): (() => void) => {
   return () => drainListeners.delete(cb);
 };
 
-export const clearReadSyncState = (): void => {
+const clearReadSyncState = (): void => {
   queueState.epoch += 1;
   queueState.dispatching = false;
   activeSnapshots.clear();

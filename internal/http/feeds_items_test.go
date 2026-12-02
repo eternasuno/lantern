@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestFeedItemBatchRequestOrderAndMissingIDs(t *testing.T) {
@@ -36,7 +36,7 @@ func TestFeedItemRepositoryErrorsAreSanitized(t *testing.T) {
 	h := newHarnessWith(t, func(cfg *Config) {
 		cfg.FeedItems = &failingFeedItemRepo{
 			FeedItemRepository: cfg.FeedItems,
-			err:                domain.NewError(domain.ErrFeedItemRepositoryError, errors.New("sqlite: disk I/O error at /data/reader.db")),
+			err:                domain.NewError(domain.ErrFeedItemRepositoryError, errors.New("sqlite: disk I/O error at /data/lantern.db")),
 		}
 	})
 

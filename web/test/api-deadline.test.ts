@@ -71,23 +71,21 @@ const DEADLINE_CASES: Array<[() => Promise<unknown>, number]> = [
   ],
 ];
 
-describe('request initialization', () => {
-  it('cleans up the deadline when serialization throws', async () => {
-    vi.useFakeTimers();
-    const controller = new AbortController();
-    const add = vi.spyOn(controller.signal, 'addEventListener');
-    const remove = vi.spyOn(controller.signal, 'removeEventListener');
-    const body: { self?: unknown } = {};
-    body.self = body;
+it('request initialization: cleans up the deadline when serialization throws', async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const add = vi.spyOn(controller.signal, 'addEventListener');
+  const remove = vi.spyOn(controller.signal, 'removeEventListener');
+  const body: { self?: unknown } = {};
+  body.self = body;
 
-    await expect(
-      request('/test', () => undefined, { body, signal: controller.signal })
-    ).rejects.toThrow();
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(vi.getTimerCount()).toBe(0);
-    expect(add).toHaveBeenCalledTimes(1);
-    expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0]?.[1]);
-  });
+  await expect(
+    request('/test', () => undefined, { body, signal: controller.signal })
+  ).rejects.toThrow();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0]?.[1]);
 });
 
 describe('request timeouts', () => {

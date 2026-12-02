@@ -13,7 +13,7 @@ import { ApiError, RequestTimeoutError } from './types';
 /** Query-string value accepted by `request`; `null`/`undefined` are dropped. */
 type QueryValue = string | number | boolean | null | undefined;
 
-export type RequestOptions = RequestCallOptions & {
+type RequestOptions = RequestCallOptions & {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   rawBody?: BodyInit;
@@ -273,9 +273,6 @@ export const request = <T>(
 ): Promise<T> =>
   executeRequest(path, options, async (response, deadline) => {
     const text = await readBodyText(response, deadline, options.signal);
-    if (text.trim().length === 0) {
-      throw new ApiError('InvalidResponse', response.status);
-    }
 
     let payload: unknown;
     try {

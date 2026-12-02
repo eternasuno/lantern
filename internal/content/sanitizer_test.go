@@ -8,32 +8,11 @@ import (
 func TestSanitizeHTMLSecurityVectors(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name     string
-		raw      string
-		unwanted string
-	}{
-		{"script", `<p>safe<script>alert(1)</script></p>`, "<script"},
-		{"iframe", `<p>safe<iframe src="https://evil.example/"></iframe></p>`, "<iframe"},
-		{"javascript link", `<a href="javascript:alert(1)">safe</a>`, "javascript:"},
-		{"vbscript image", `<img src="vbscript:msgbox(1)">`, "vbscript:"},
-		{"html data image", `<img src="data:text/html;base64,PHNjcmlwdD4=">`, "data:text/html"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := NewSanitizer().SanitizeHTML(tc.raw, "https://example.com/")
-			if err != nil {
-				t.Fatalf("sanitize: %v", err)
-			}
-
-			requireNotContains(t, got, tc.unwanted)
-		})
-	}
 	t.Run("combined markup", func(t *testing.T) {
 		t.Parallel()
 		raw := `<div><p>Hello <script>alert("x")</script><style>p{color:red}</style></p>` +
 			`<img src="/images/pic.png" alt="pic" loading="lazy" onerror="alert(1)" onload="alert(2)">` +
+			`<img src="data:text/html;base64,PHNjcmlwdD4=">` +
 			`<iframe src="https://evil.example/"></iframe>` +
 			`<form action="/submit"><input name="field"><button>Go</button></form>` +
 			`<object data="clip.swf"></object><embed src="clip.swf">` +
@@ -61,6 +40,7 @@ func TestSanitizeHTMLSecurityVectors(t *testing.T) {
 			"onerror",
 			"onload",
 			"javascript:",
+			"data:text/html",
 		} {
 			requireNotContains(t, sanitized, unwanted)
 		}

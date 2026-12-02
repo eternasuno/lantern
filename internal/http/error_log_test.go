@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func captureLogs(t *testing.T) *bytes.Buffer {

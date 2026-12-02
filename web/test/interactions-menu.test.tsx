@@ -29,7 +29,6 @@ const makeFeedArticle = (id: string): state.LibraryArticle => ({
 
 const mountHeader = (
   unreadOnly: boolean,
-  onToggleUnread = vi.fn(),
   scope: state.LibraryScope = { kind: 'all' }
 ) =>
   mount(() => (
@@ -39,7 +38,7 @@ const mountHeader = (
       drawerOpen={false}
       onToggleNav={vi.fn()}
       navToggleRef={() => undefined}
-      onToggleUnread={onToggleUnread}
+      onToggleUnread={vi.fn()}
       onRequestAddLink={vi.fn()}
       onMoveFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}
@@ -54,7 +53,7 @@ describe('ArticleListHeader', () => {
   ] satisfies Array<state.LibraryScope>)(
     'omits the order toggle from the $kind menu',
     (scope) => {
-      const container = mountHeader(false, vi.fn(), scope);
+      const container = mountHeader(false, scope);
       clickAria(container, '更多操作');
       const menu = container.querySelector('[role="menu"]');
       expect(menu?.textContent).toContain('全部标记为已读');
@@ -62,24 +61,17 @@ describe('ArticleListHeader', () => {
     }
   );
 
-  it('toggles unread filter from the header button and omits the order toggle from the all-feeds menu', () => {
-    const onToggleUnread = vi.fn();
-    const c1 = mountHeader(true, onToggleUnread);
-    expect(ariaBtn(c1, '只显示未读')?.getAttribute('aria-pressed')).toBe(
-      'true'
-    );
-    clickAria(c1, '只显示未读');
-    expect(onToggleUnread).toHaveBeenCalledTimes(1);
-
-    clickAria(c1, '更多操作');
-    expect(c1.querySelector('[role="menu"]')?.textContent).not.toContain(
+  it('omits the order toggle from the all-feeds menu', () => {
+    const container = mountHeader(true);
+    clickAria(container, '更多操作');
+    expect(container.querySelector('[role="menu"]')?.textContent).not.toContain(
       '只显示未读'
     );
 
-    expect(c1.textContent).not.toContain('从旧到新');
-    expect(c1.textContent).not.toContain('视图选项');
-    expect(c1.textContent).not.toContain('摘要行数');
-    expect(c1.textContent).not.toContain('刷新');
+    expect(container.textContent).not.toContain('从旧到新');
+    expect(container.textContent).not.toContain('视图选项');
+    expect(container.textContent).not.toContain('摘要行数');
+    expect(container.textContent).not.toContain('刷新');
   });
 });
 
@@ -103,35 +95,33 @@ const stubPendingMarkAll = () => {
   return pendingReads;
 };
 
-describe('ArticleListHeader mark-all indicator', () => {
-  it('shows heading mark-all indicator while pending, keeps controls enabled, and supports repeat clicks', async () => {
-    const pendingReads = stubPendingMarkAll();
-    const c = mountHeader(false);
-    clickAria(c, '更多操作');
-    clickButton(c, '全部标记为已读');
-    await vi.waitFor(() => expect(pendingReads).toHaveLength(1));
-    flush();
+it('ArticleListHeader shows a pending mark-all indicator, keeps controls enabled, and supports repeat clicks', async () => {
+  const pendingReads = stubPendingMarkAll();
+  const c = mountHeader(false);
+  clickAria(c, '更多操作');
+  clickButton(c, '全部标记为已读');
+  await vi.waitFor(() => expect(pendingReads).toHaveLength(1));
+  flush();
 
-    const busySel = '[role="status"][aria-busy="true"].loading-spinner';
-    expect(c.querySelector(busySel)).not.toBeNull();
-    expect(ariaBtn(c, '将以上文章标为已读')?.disabled).toBe(false);
+  const busySel = '[role="status"][aria-busy="true"].loading-spinner';
+  expect(c.querySelector(busySel)).not.toBeNull();
+  expect(ariaBtn(c, '将以上文章标为已读')?.disabled).toBe(false);
 
-    clickAria(c, '更多操作');
-    const markBtn = Array.from(c.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('全部标记为已读')
-    );
-    expect(markBtn?.disabled).toBe(false);
-    markBtn?.click();
-    flush();
+  clickAria(c, '更多操作');
+  const markBtn = Array.from(c.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('全部标记为已读')
+  );
+  expect(markBtn?.disabled).toBe(false);
+  markBtn?.click();
+  flush();
 
-    pendingReads[0]?.();
-    await vi.waitFor(() => expect(pendingReads).toHaveLength(2));
-    flush();
-    expect(c.querySelector(busySel)).not.toBeNull();
+  pendingReads[0]?.();
+  await vi.waitFor(() => expect(pendingReads).toHaveLength(2));
+  flush();
+  expect(c.querySelector(busySel)).not.toBeNull();
 
-    pendingReads[1]?.();
-    await vi.waitFor(() => expect(c.querySelector(busySel)).toBeNull());
-  });
+  pendingReads[1]?.();
+  await vi.waitFor(() => expect(c.querySelector(busySel)).toBeNull());
 });
 
 describe('ReaderMoreMenu 视图选项 sub-panel', () => {
@@ -177,58 +167,51 @@ describe('ReaderMoreMenu 视图选项 sub-panel', () => {
   });
 });
 
-describe('FeedMoveSubpanel', () => {
-  it('goes back and opens the new-folder dialog', () => {
-    const onBack = vi.fn();
-    const onRequestNewFolder = vi.fn();
-    const container = mount(() => (
-      <FeedMoveSubpanel
-        feed={makeFeed({ id: 'f1' })}
-        onBack={onBack}
-        onMove={vi.fn()}
-        onRequestNewFolder={onRequestNewFolder}
-      />
-    ));
+it('FeedMoveSubpanel goes back and opens the new-folder dialog', () => {
+  const onBack = vi.fn();
+  const onRequestNewFolder = vi.fn();
+  const container = mount(() => (
+    <FeedMoveSubpanel
+      feed={makeFeed({ id: 'f1' })}
+      onBack={onBack}
+      onMove={vi.fn()}
+      onRequestNewFolder={onRequestNewFolder}
+    />
+  ));
 
-    expect(container.textContent).toContain('移动到');
-    clickButton(container, '移动到');
-    expect(onBack).toHaveBeenCalledTimes(1);
-    clickButton(container, '新建目录');
-    expect(onRequestNewFolder).toHaveBeenCalledTimes(1);
-    expect(onRequestNewFolder).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'f1' })
-    );
-  });
+  expect(container.textContent).toContain('移动到');
+  clickButton(container, '移动到');
+  expect(onBack).toHaveBeenCalledTimes(1);
+  clickButton(container, '新建目录');
+  expect(onRequestNewFolder).toHaveBeenCalledTimes(1);
+  expect(onRequestNewFolder).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'f1' })
+  );
 });
 
-describe('FeedReaderModeSubpanel', () => {
-  it('offers only the stored views, saves a new pick, and goes back', async () => {
-    const setReaderMode = vi.mocked(feedsApi.setReaderMode);
-    setReaderMode.mockResolvedValueOnce(undefined);
-    const onBack = vi.fn();
-    const feed = makeFeed({ id: 'f1' });
-    const container = mount(() => (
-      <FeedReaderModeSubpanel feed={feed} onBack={onBack} />
-    ));
+it('FeedReaderModeSubpanel offers only the stored views, saves a new pick, and goes back', async () => {
+  const setReaderMode = vi.mocked(feedsApi.setReaderMode);
+  setReaderMode.mockResolvedValueOnce(undefined);
+  const onBack = vi.fn();
+  const feed = makeFeed({ id: 'f1' });
+  const container = mount(() => (
+    <FeedReaderModeSubpanel feed={feed} onBack={onBack} />
+  ));
 
-    const radios = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
-    );
-    expect(radios.map((r) => r.textContent)).toEqual([
-      '订阅源文本',
-      '网页全文',
-    ]);
-    expect(radios[0]?.getAttribute('aria-checked')).toBe('true');
+  const radios = Array.from(
+    container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
+  );
+  expect(radios.map((r) => r.textContent)).toEqual(['订阅源文本', '网页全文']);
+  expect(radios[0]?.getAttribute('aria-checked')).toBe('true');
 
-    radios[0]?.click();
-    expect(setReaderMode).not.toHaveBeenCalled();
+  radios[0]?.click();
+  expect(setReaderMode).not.toHaveBeenCalled();
 
-    radios[1]?.click();
-    await vi.waitFor(() =>
-      expect(setReaderMode).toHaveBeenCalledExactlyOnceWith('f1', 'extracted')
-    );
+  radios[1]?.click();
+  await vi.waitFor(() =>
+    expect(setReaderMode).toHaveBeenCalledExactlyOnceWith('f1', 'extracted')
+  );
 
-    clickButton(container, '缺省视图');
-    expect(onBack).toHaveBeenCalledTimes(1);
-  });
+  clickButton(container, '缺省视图');
+  expect(onBack).toHaveBeenCalledTimes(1);
 });

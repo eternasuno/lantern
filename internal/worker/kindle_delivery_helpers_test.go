@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"sync"
 )
 
@@ -166,37 +166,19 @@ func (m *fakeMailSender) sentList() []sentMail {
 }
 
 type boundedStreamPacker struct {
-	mu           sync.Mutex
-	onAdd        func(id string)
-	onFinish     func()
-	onRead       func(index int)
-	onClose      func()
-	liveArticles int
-	maxArticles  int
-	liveBooks    int
-	maxBooks     int
-	books        []domain.EPUBBook
-	closed       bool
+	mu       sync.Mutex
+	onAdd    func(id string)
+	onFinish func()
+	onRead   func(index int)
+	onClose  func()
+	books    []domain.EPUBBook
+	closed   bool
 }
 
 func (p *boundedStreamPacker) AddArticle(ctx context.Context, article domain.KindleArticle) error {
-	p.mu.Lock()
-	p.liveArticles++
-	if p.liveArticles > p.maxArticles {
-		p.maxArticles = p.liveArticles
+	if p.onAdd != nil {
+		p.onAdd(article.ID)
 	}
-
-	onAdd := p.onAdd
-	p.mu.Unlock()
-
-	if onAdd != nil {
-		onAdd(article.ID)
-	}
-
-	// Simulate streaming packer consuming and discarding the body immediately.
-	p.mu.Lock()
-	p.liveArticles--
-	p.mu.Unlock()
 
 	return nil
 }
@@ -216,11 +198,6 @@ func (p *boundedStreamPacker) Finish(ctx context.Context) (int, error) {
 
 func (p *boundedStreamPacker) ReadBook(ctx context.Context, index int) (domain.EPUBBook, error) {
 	p.mu.Lock()
-	p.liveBooks++
-	if p.liveBooks > p.maxBooks {
-		p.maxBooks = p.liveBooks
-	}
-
 	book := p.books[index]
 	p.books[index] = domain.EPUBBook{}
 	onRead := p.onRead
@@ -231,12 +208,6 @@ func (p *boundedStreamPacker) ReadBook(ctx context.Context, index int) (domain.E
 	}
 
 	return book, nil
-}
-
-func (p *boundedStreamPacker) markBookSent() {
-	p.mu.Lock()
-	p.liveBooks--
-	p.mu.Unlock()
 }
 
 func (p *boundedStreamPacker) Close() error {

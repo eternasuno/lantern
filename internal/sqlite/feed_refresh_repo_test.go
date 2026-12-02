@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestFeedRepoReadsRefreshStateFromSchedule(t *testing.T) {
@@ -49,70 +49,6 @@ func TestFeedRepoReadsRefreshStateFromSchedule(t *testing.T) {
 	}
 }
 
-func TestFeedRepoRefreshOutcomesUpdateAggregates(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name          string
-		history       []refreshOutcome
-		wantUpdatedAt *time.Time
-		wantFailures  int
-		wantLastError *string
-	}{
-		{name: "no refreshes"},
-		{
-			name:          "failures only",
-			history:       []refreshOutcome{refreshFailed("e1", refreshAt(1)), refreshFailed("e2", refreshAt(2))},
-			wantFailures:  2,
-			wantLastError: ptr("e2"),
-		},
-		{
-			name:          "failures after a success",
-			history:       []refreshOutcome{refreshSucceeded(refreshAt(1)), refreshFailed("e2", refreshAt(2)), refreshFailed("e3", refreshAt(3))},
-			wantUpdatedAt: ptrTime(refreshAt(1)),
-			wantFailures:  2,
-			wantLastError: ptr("e3"),
-		},
-		{
-			name:          "success resets earlier failures",
-			history:       []refreshOutcome{refreshFailed("e1", refreshAt(1)), refreshFailed("e2", refreshAt(2)), refreshSucceeded(refreshAt(3))},
-			wantUpdatedAt: ptrTime(refreshAt(3)),
-		},
-		{
-			name:          "only failures after the newest success count",
-			history:       []refreshOutcome{refreshFailed("e1", refreshAt(1)), refreshSucceeded(refreshAt(2)), refreshFailed("e2", refreshAt(3)), refreshSucceeded(refreshAt(4)), refreshFailed("e3", refreshAt(5))},
-			wantUpdatedAt: ptrTime(refreshAt(4)),
-			wantFailures:  1,
-			wantLastError: ptr("e3"),
-		},
-		{
-			name:          "updated at is the newest success",
-			history:       []refreshOutcome{refreshSucceeded(refreshAt(1)), refreshSucceeded(refreshAt(2))},
-			wantUpdatedAt: ptrTime(refreshAt(2)),
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			store := newTestStore(t)
-			feed := createFeed(t, store, "Example", nil)
-
-			for _, outcome := range tc.history {
-				recordRefresh(t, store, feed, outcome)
-			}
-
-			requireFeedState(t, store, feed, tc.wantUpdatedAt, tc.wantFailures, tc.wantLastError)
-
-			listed, err := store.Feeds().List(context.Background())
-			if err != nil || len(listed) != 1 {
-				t.Fatalf("list feeds: (%v, %v)", listed, err)
-			}
-
-			requireRefreshState(t, listed[0], tc.wantUpdatedAt, tc.wantFailures, tc.wantLastError)
-		})
-	}
-}
-
 func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 	t.Parallel()
 
@@ -138,6 +74,16 @@ func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 	if want := []string{fmt.Sprintf("succeeded:none:%d", timeToMillis(refreshAt(60)))}; !slices.Equal(finished, want) {
 		t.Fatalf("attempt row = %v, want %v", finished, want)
 	}
+
+	secondSuccessAt := refreshAt(91)
+	recordSuccess(t, store, feed, secondSuccessAt)
+	requireFeedState(t, store, feed, &secondSuccessAt, 0, nil)
+
+	recordFailure(t, store, feed, "before latest success", refreshAt(122))
+	latestSuccessAt := refreshAt(153)
+	recordSuccess(t, store, feed, latestSuccessAt)
+	recordFailure(t, store, feed, "after latest success", refreshAt(184))
+	requireFeedState(t, store, feed, &latestSuccessAt, 1, ptr("after latest success"))
 }
 
 func TestFeedRepoFailRefreshCountsFailureAndKeepsLastSuccess(t *testing.T) {
@@ -148,18 +94,20 @@ func TestFeedRepoFailRefreshCountsFailureAndKeepsLastSuccess(t *testing.T) {
 	feed := createFeed(t, store, "Example", nil)
 
 	recordSuccess(t, store, feed, refreshAt(1))
+	recordFailure(t, store, feed, "earlier failure", refreshAt(32))
 
-	attemptID := startRefresh(t, store, feed, refreshAt(59))
-	nextAt := refreshAt(90)
-	if err := store.Feeds().FailRefresh(ctx, attemptID, feed.ID, "boom", refreshAt(60), nextAt); err != nil {
+	attemptID := startRefresh(t, store, feed, refreshAt(62))
+	finishedAt := refreshAt(63)
+	nextAt := refreshAt(93)
+	if err := store.Feeds().FailRefresh(ctx, attemptID, feed.ID, "boom", finishedAt, nextAt); err != nil {
 		t.Fatalf("fail refresh: %v", err)
 	}
 
-	requireFeedState(t, store, feed, ptrTime(refreshAt(1)), 1, ptr("boom"))
+	requireFeedState(t, store, feed, ptrTime(refreshAt(1)), 2, ptr("boom"))
 	requireNextRefreshAt(t, store, feed, nextAt)
 
 	finished := queryStrings(t, store.ReadDB(), `SELECT status || ':' || error || ':' || finished_at FROM feed_refresh WHERE id = ?`, attemptID)
-	if want := []string{fmt.Sprintf("failed:boom:%d", timeToMillis(refreshAt(60)))}; !slices.Equal(finished, want) {
+	if want := []string{fmt.Sprintf("failed:boom:%d", timeToMillis(finishedAt))}; !slices.Equal(finished, want) {
 		t.Fatalf("attempt row = %v, want %v", finished, want)
 	}
 }

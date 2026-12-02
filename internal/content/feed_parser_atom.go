@@ -2,13 +2,14 @@ package content
 
 import (
 	"bytes"
+	"cmp"
 	"html"
 	"net/url"
 	"strings"
 
 	"github.com/mmcdole/gofeed/atom"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func (p *Parser) parseAtomFeed(payload []byte, base *url.URL, scan payloadScan, budget *byteBudget) (domain.ParsedFeed, error) {
@@ -56,15 +57,13 @@ func (p *Parser) parseAtomEntries(
 			continue
 		}
 
-		item, keep, err := buildBudgetedEntry(
+		item, keep, err := p.buildBudgetedEntry(
 			entryURL,
 			entry.Title,
 			utcOptional(entry.PublishedParsed),
-			func() (*string, error) {
-				return p.atomSummary(entry.Summary, attrTypeAt(scan.summaryTypes, index), entryURL.RedactedString(), budget)
-			},
-			func() (*string, error) {
-				return p.atomContent(entry.Content, attrTypeAt(scan.contentTypes, index), entryURL.RedactedString(), budget)
+			atomTextHTML(entry.Summary, attrTypeAt(scan.summaryTypes, index)),
+			func() string {
+				return atomContentHTML(entry.Content, attrTypeAt(scan.contentTypes, index))
 			},
 			budget,
 		)
@@ -80,70 +79,41 @@ func (p *Parser) parseAtomEntries(
 	return parsed, nil
 }
 
-func (p *Parser) atomSummary(summary string, summaryType string, baseURL string, budget *byteBudget) (*string, error) {
-	if strings.TrimSpace(summary) == "" {
-		return nil, nil
-	}
-
-	value := summary
-	switch strings.ToLower(strings.TrimSpace(summaryType)) {
+func atomTextHTML(value string, textType string) string {
+	switch strings.ToLower(strings.TrimSpace(textType)) {
 	case "", "text", "text/plain":
-		value = html.EscapeString(summary)
+		return html.EscapeString(value)
+	default:
+		return value
 	}
-
-	return p.sanitizeOptional(value, baseURL, budget)
 }
 
-func (p *Parser) atomContent(content *atom.Content, contentType string, baseURL string, budget *byteBudget) (*string, error) {
+func atomContentHTML(content *atom.Content, contentType string) string {
 	if content == nil || strings.TrimSpace(content.Src) != "" {
-		return nil, nil
+		return ""
 	}
 
-	if strings.TrimSpace(content.Value) == "" {
-		return nil, nil
-	}
-
-	value := content.Value
-	switch strings.ToLower(strings.TrimSpace(contentType)) {
-	case "", "text", "text/plain":
-		value = html.EscapeString(value)
-	}
-
-	return p.sanitizeOptional(value, baseURL, budget)
+	return atomTextHTML(content.Value, contentType)
 }
 
 func atomAlternateHref(links []*atom.Link) string {
-	if href := findAlternateHref(links, func(linkType string) bool {
-		return strings.EqualFold(linkType, "text/html")
-	}); href != "" {
-		return href
-	}
-
-	if href := findAlternateHref(links, func(linkType string) bool {
-		return strings.TrimSpace(linkType) == ""
-	}); href != "" {
-		return href
-	}
-
-	return findAlternateHref(links, func(string) bool { return true })
-}
-
-func findAlternateHref(links []*atom.Link, matchType func(string) bool) string {
+	var untyped, other string
 	for _, link := range links {
-		if isMatchingAlternateLink(link, matchType) {
+		if link == nil || strings.TrimSpace(link.Href) == "" || !isAlternateLink(link) {
+			continue
+		}
+
+		switch {
+		case strings.EqualFold(link.Type, "text/html"):
 			return link.Href
+		case strings.TrimSpace(link.Type) == "":
+			untyped = cmp.Or(untyped, link.Href)
+		default:
+			other = cmp.Or(other, link.Href)
 		}
 	}
 
-	return ""
-}
-
-func isMatchingAlternateLink(link *atom.Link, matchType func(string) bool) bool {
-	if link == nil || strings.TrimSpace(link.Href) == "" || !isAlternateLink(link) {
-		return false
-	}
-
-	return matchType(link.Type)
+	return cmp.Or(untyped, other)
 }
 
 func isAlternateLink(link *atom.Link) bool {

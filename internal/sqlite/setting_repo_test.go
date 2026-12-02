@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestSettingRepoRetention(t *testing.T) {
@@ -171,21 +171,6 @@ func TestSettingRepoServices(t *testing.T) {
 
 	if settings.SMTP == nil || settings.SMTP.Password == nil || *settings.SMTP.Password != "smtp-password" {
 		t.Fatalf("password was not preserved: %+v", settings.SMTP)
-	}
-
-	smtpWithBlankPassword := smtp
-	smtpWithBlankPassword.Password = ptr("   ")
-	if err := repo.UpdateSMTP(ctx, smtpWithBlankPassword); err != nil {
-		t.Fatalf("update smtp with blank password: %v", err)
-	}
-
-	settings, err = repo.Get(ctx)
-	if err != nil {
-		t.Fatalf("get settings after blank smtp password: %v", err)
-	}
-
-	if settings.SMTP == nil || settings.SMTP.Password == nil || *settings.SMTP.Password != "smtp-password" {
-		t.Fatalf("password was not preserved after blank update: %+v", settings.SMTP)
 	}
 
 	rotated := smtp

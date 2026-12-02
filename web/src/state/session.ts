@@ -7,11 +7,7 @@ import { createSignal, untrack } from 'solid-js';
 import { ApiError, authApi, errorCodeOf, onUnauthorized } from '../api';
 import { setAuthGenerationReader } from '../api/request';
 
-export type SessionStatus =
-  | 'checking'
-  | 'authenticated'
-  | 'unauthenticated'
-  | 'error';
+type SessionStatus = 'checking' | 'authenticated' | 'unauthenticated' | 'error';
 
 const [sessionStatus, setSessionStatus] =
   createSignal<SessionStatus>('checking');

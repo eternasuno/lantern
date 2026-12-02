@@ -13,8 +13,6 @@ CREATE TABLE folder (
   name TEXT NOT NULL UNIQUE
 ) STRICT;
 
-CREATE INDEX folder_name_id ON folder (name, id);
-
 CREATE TABLE feed (
   id TEXT PRIMARY KEY,
   url TEXT NOT NULL UNIQUE,
@@ -82,30 +80,17 @@ CREATE INDEX feed_refresh_feed_id_id ON feed_refresh (feed_id, id);
 CREATE TABLE setting (
   id INTEGER PRIMARY KEY,
   retention INTEGER NOT NULL DEFAULT 100,
-  provider TEXT NOT NULL DEFAULT 'direct',
-  jina_key TEXT,
-  browser_endpoint TEXT,
-  sender_email TEXT,
-  smtp_host TEXT,
-  smtp_port INTEGER,
-  smtp_security TEXT,
-  smtp_user TEXT,
-  smtp_password TEXT,
-  kindle_email TEXT,
-  timezone TEXT,
-  send_hour INTEGER,
-  send_minute INTEGER
+  browserless TEXT,
+  smtp TEXT,
+  kindle TEXT
 ) STRICT;
 
 INSERT INTO setting (id) VALUES (1);
 
 CREATE TABLE kindle_schedule (
-  id TEXT PRIMARY KEY,
-  setting_id INTEGER NOT NULL REFERENCES setting(id) ON DELETE CASCADE,
+  setting_id INTEGER PRIMARY KEY REFERENCES setting(id) ON DELETE CASCADE,
   next_send_at INTEGER NOT NULL
 ) STRICT;
-
-CREATE INDEX kindle_schedule_setting ON kindle_schedule (setting_id);
 
 CREATE TABLE kindle_send (
   id TEXT PRIMARY KEY,
@@ -122,10 +107,6 @@ CREATE TABLE kindle_send (
 func All() []*goose.Migration {
 	return []*goose.Migration{
 		goose.NewGoMigration(1, &goose.GoFunc{RunTx: initUp}, nil),
-		goose.NewGoMigration(2, &goose.GoFunc{RunTx: kindleLanguageUp}, nil),
-		goose.NewGoMigration(3, &goose.GoFunc{RunTx: browserlessUp}, nil),
-		goose.NewGoMigration(4, &goose.GoFunc{RunTx: snapshotLimitsUp}, nil),
-		goose.NewGoMigration(5, &goose.GoFunc{RunTx: feedItemBudgetUp}, nil),
 	}
 }
 

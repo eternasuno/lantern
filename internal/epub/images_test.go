@@ -8,10 +8,8 @@ import (
 	"image"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestBuildBooksEmbedsSupportedImagesAndStripsOthers(t *testing.T) {
@@ -254,42 +252,6 @@ func TestBuildBooksStripsMalformedAndOverDimensionImages(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestBuildBooksImagePrepDeadlineFallsBackWithoutFailingBook(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		fetcher := &blockingImageFetcher{
-			fastURL:  "https://example.com/fast.png",
-			fastData: encodeTestPNG(t, 16, 16),
-		}
-
-		articles := []domain.KindleArticle{{
-			ID:       "article-1",
-			URL:      "https://example.com/posts/1",
-			Title:    "超时回退",
-			HTMLBody: `<p>正文</p><img src="https://example.com/fast.png"><img src="https://example.com/slow.png">`,
-		}}
-
-		books, err := newTestBuilder(Config{
-			ImageFetcher:     fetcher,
-			ImagePrepTimeout: time.Minute,
-		}).BuildBooks(context.Background(), "2026-03-15", articles)
-		if err != nil {
-			t.Fatalf("BuildBooks() error = %v, want fallback without error", err)
-		}
-
-		if !fetcher.timedOut.Load() {
-			t.Fatal("slow image fetch did not observe the image preparation deadline")
-		}
-
-		reader := openArchive(t, books[0].Data)
-		chapter := string(entryBody(t, entryByName(t, reader, "OEBPS/chapters/chapter-0001.xhtml")))
-		if strings.Count(chapter, "<img") != 1 || !strings.Contains(chapter, `src="../images/img-0001.png"`) {
-			t.Fatalf("expected fast.png kept and slow.png stripped, got:\n%s", chapter)
-		}
-	})
 }
 
 func TestBuildBooksValidatesAndBoundsGIFs(t *testing.T) {

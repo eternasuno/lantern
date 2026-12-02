@@ -1,6 +1,6 @@
 import type { Dict } from '../i18n';
 
-export type TimezoneCityKey = `timezones.${keyof Dict['timezones'] & string}`;
+type TimezoneCityKey = `timezones.${keyof Dict['timezones'] & string}`;
 
 /**
  * `SET-KINDLE-1`: the curated common time zones offered in the Kindle schedule picker. UTC

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (
@@ -94,28 +94,15 @@ func New(cfg Config) *Client {
 }
 
 func newWithDialer(cfg Config, newDialer dialerFactory) *Client {
-	resolved := applyConfigDefaults(cfg)
-
 	return &Client{
-		httpClient:         newHTTPClient(resolved.AllowPrivateNetwork, newDialer),
+		httpClient:         newHTTPClient(cfg.AllowPrivateNetwork, newDialer),
 		browserlessClient:  newBrowserlessClient(newDialer),
-		feedTimeout:        resolved.FeedTimeout,
-		webpageTimeout:     resolved.WebpageTimeout,
-		imageTimeout:       resolved.ImageTimeout,
-		browserlessTimeout: resolved.BrowserlessTimeout,
-		maxBodyBytes:       resolved.MaxBodyBytes,
+		feedTimeout:        cmp.Or(cfg.FeedTimeout, defaultFeedTimeout),
+		webpageTimeout:     cmp.Or(cfg.WebpageTimeout, defaultWebpageTimeout),
+		imageTimeout:       cmp.Or(cfg.ImageTimeout, defaultImageTimeout),
+		browserlessTimeout: cmp.Or(cfg.BrowserlessTimeout, defaultBrowserlessTimeout),
+		maxBodyBytes:       cmp.Or(cfg.MaxBodyBytes, defaultMaxBodyBytes),
 	}
-}
-
-func applyConfigDefaults(cfg Config) Config {
-	resolved := cfg
-	resolved.FeedTimeout = cmp.Or(resolved.FeedTimeout, defaultFeedTimeout)
-	resolved.WebpageTimeout = cmp.Or(resolved.WebpageTimeout, defaultWebpageTimeout)
-	resolved.ImageTimeout = cmp.Or(resolved.ImageTimeout, defaultImageTimeout)
-	resolved.BrowserlessTimeout = cmp.Or(resolved.BrowserlessTimeout, defaultBrowserlessTimeout)
-	resolved.MaxBodyBytes = cmp.Or(resolved.MaxBodyBytes, defaultMaxBodyBytes)
-
-	return resolved
 }
 
 func (c *Client) FetchFeed(ctx context.Context, target domain.NormalizedURL) (body []byte, finalURL string, err error) {

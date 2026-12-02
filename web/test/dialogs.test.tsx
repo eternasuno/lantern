@@ -18,28 +18,26 @@ import {
   textsOf,
 } from './support/dialog-helpers';
 
-describe('AddLinkDialog', () => {
-  it('creates saved pages and reports duplicates inline', async () => {
-    const created = savedPage({ id: 'created' });
-    vi.mocked(savedPagesApi.create).mockResolvedValueOnce(created);
-    const out = await addLink(`  ${POST_URL}  `);
+it('AddLinkDialog creates saved pages and reports duplicates inline', async () => {
+  const created = savedPage({ id: 'created' });
+  vi.mocked(savedPagesApi.create).mockResolvedValueOnce(created);
+  const out = await addLink(`  ${POST_URL}  `);
 
-    expect(savedPagesApi.create).toHaveBeenCalledWith(POST_URL);
-    expect(out.onSaved).toHaveBeenCalledWith(created);
+  expect(savedPagesApi.create).toHaveBeenCalledWith(POST_URL);
+  expect(out.onSaved).toHaveBeenCalledWith(created);
 
-    reset();
-    dismissToast();
-    const existing = savedPage({ id: 'existing' });
-    vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-      new ApiError('SavedPageAlreadyExists', 409, undefined, existing.id)
-    );
-    vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(existing);
-    const found = await addLink(POST_URL);
+  reset();
+  dismissToast();
+  const existing = savedPage({ id: 'existing' });
+  vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
+    new ApiError('SavedPageAlreadyExists', 409, undefined, existing.id)
+  );
+  vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(existing);
+  const found = await addLink(POST_URL);
 
-    expect(savedPagesApi.getById).toHaveBeenCalledWith(existing.id);
-    expect(found.onDuplicateFound).toHaveBeenCalledWith(existing);
-    expect(currentToast()).toBeNull();
-  });
+  expect(savedPagesApi.getById).toHaveBeenCalledWith(existing.id);
+  expect(found.onDuplicateFound).toHaveBeenCalledWith(existing);
+  expect(currentToast()).toBeNull();
 });
 
 describe('SubscribeFeedDialog preview', () => {
@@ -82,29 +80,27 @@ describe('SubscribeFeedDialog preview', () => {
   });
 });
 
-describe('SubscribeFeedDialog duplicates', () => {
-  it('reuses a known duplicate and reloads for unknown ones', async () => {
-    const existing = feed({ id: 'existing' });
-    vi.mocked(feedsApi.preview).mockResolvedValue(PREVIEW);
-    vi.mocked(feedsApi.create).mockRejectedValue(
-      new ApiError('FeedAlreadyExists', 409)
-    );
-    const known = await subscribe(FEED_URL, [existing]);
-    await submitAndSettle();
+it('SubscribeFeedDialog reuses a known duplicate and reloads for unknown ones', async () => {
+  const existing = feed({ id: 'existing' });
+  vi.mocked(feedsApi.preview).mockResolvedValue(PREVIEW);
+  vi.mocked(feedsApi.create).mockRejectedValue(
+    new ApiError('FeedAlreadyExists', 409)
+  );
+  const known = await subscribe(FEED_URL, [existing]);
+  await submitAndSettle();
 
-    expect(known.onDuplicateFound).toHaveBeenCalledWith(existing);
-    expect(currentToast()).toMatchObject({ message: '该订阅已存在' });
+  expect(known.onDuplicateFound).toHaveBeenCalledWith(existing);
+  expect(currentToast()).toMatchObject({ message: '该订阅已存在' });
 
-    reset();
-    vi.mocked(feedsApi.list).mockResolvedValueOnce([
-      feed({ id: 'other', url: 'https://b.example/f' }),
-    ]);
-    const unknown = await subscribe(FEED_URL, []);
-    await submitAndSettle();
+  reset();
+  vi.mocked(feedsApi.list).mockResolvedValueOnce([
+    feed({ id: 'other', url: 'https://b.example/f' }),
+  ]);
+  const unknown = await subscribe(FEED_URL, []);
+  await submitAndSettle();
 
-    expect(feedsApi.list).toHaveBeenCalledWith();
-    expect(unknown.onDuplicateFound).not.toHaveBeenCalled();
-  });
+  expect(feedsApi.list).toHaveBeenCalledWith();
+  expect(unknown.onDuplicateFound).not.toHaveBeenCalled();
 });
 
 describe('FolderNameDialog', () => {

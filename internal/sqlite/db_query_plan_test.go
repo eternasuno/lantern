@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestQueryPlansUseIndexes(t *testing.T) {
@@ -63,7 +63,7 @@ func TestQueryPlansUseIndexes(t *testing.T) {
 		t.Fatalf("stored refs plan is not a covering index:\n%s", strings.Join(storedRefsPlan, "\n"))
 	}
 
-	opmlFolderPlan := queryPlan(t, store, loadFolderIDsByNameQuery, `["Tech"]`)
+	opmlFolderPlan := queryPlan(t, store, loadFolderIDsByNameQuery, encodeIDs([]string{"Tech"}))
 	requireIndexedPlan(t, "opml folder lookup", opmlFolderPlan, "", false)
 	if slices.ContainsFunc(opmlFolderPlan, func(detail string) bool {
 		return strings.Contains(detail, "SCAN folder")

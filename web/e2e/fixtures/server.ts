@@ -1,6 +1,6 @@
 // Local stand-in for the websites Lantern fetches during end-to-end tests:
 // RSS feeds under /feeds/<name>.xml and article pages under /articles/<slug>.
-import { createServer, type ServerResponse } from 'node:http';
+import { createServer } from 'node:http';
 
 interface Article {
   slug: string;
@@ -94,16 +94,6 @@ const html = (entry: Article): string => `<!doctype html>
 <main><article><h1>${entry.title}</h1>${articleBody(entry)}</article></main>
 <footer>Fixture site</footer></body></html>`;
 
-const send = (
-  res: ServerResponse,
-  status: number,
-  type: string,
-  body: string
-): void => {
-  res.writeHead(status, { 'content-type': `${type}; charset=utf-8` });
-  res.end(body);
-};
-
 const route = (path: string): [number, string, string] => {
   const feedName = /^\/feeds\/([\w-]+)\.xml$/.exec(path)?.[1];
   const feed = feedName ? feeds[feedName] : undefined;
@@ -118,5 +108,6 @@ const route = (path: string): [number, string, string] => {
 
 createServer((req, res) => {
   const [status, type, body] = route(new URL(req.url ?? '/', origin).pathname);
-  send(res, status, type, body);
+  res.writeHead(status, { 'content-type': `${type}; charset=utf-8` });
+  res.end(body);
 }).listen(port, '127.0.0.1');

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func parseStrictQuery(r *http.Request, allowedKeys ...string) (url.Values, error) {

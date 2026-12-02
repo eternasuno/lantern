@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestKindleSendRepoListUnreadForKindle(t *testing.T) {

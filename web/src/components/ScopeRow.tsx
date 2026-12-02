@@ -18,7 +18,7 @@ import {
   rowTextClasses,
 } from './sidebarClasses';
 
-export interface ScopeRowProps {
+interface ScopeRowProps {
   active: boolean;
   scope: LibraryScope;
   icon: IconName;
@@ -50,7 +50,7 @@ export function ScopeRow(props: ScopeRowProps): JSX.Element {
   );
 }
 
-export interface ScopeMenuItemsProps {
+interface ScopeMenuItemsProps {
   scope: LibraryScope;
   feed?: Feed | null;
 }

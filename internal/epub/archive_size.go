@@ -4,7 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"io"
-	"unicode/utf8"
+	"math"
 )
 
 func measureArchiveSize(
@@ -46,34 +46,26 @@ func spooledEntryZipBytes(entry spooledEntry) int64 {
 	return zipLocalFileHeaderLen + zipCentralDirHeaderLen + 2*int64(len(entry.name)) + int64(entry.compressedSize)
 }
 
-func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, opensSection bool, newImages []imageManifestItem) int64 {
-	hrefLen := int64(len(chapterHref(chapterIndex)))
-	escapedTitleLen := int64(escapedXMLTextLen(chapter.title))
-	plainDigits := int64(decimalDigits(chapterIndex + 1))
-	paddedDigits := max(int64(4), plainDigits)
-
-	entryIDAttrLen := int64(len(` id="toc-"`)) + paddedDigits
-	sequencePrefixLen := int64(decimalDigits(chapter.sectionNumber) + len(". "))
-	navLine := int64(27) + hrefLen + escapedTitleLen + entryIDAttrLen + sequencePrefixLen
-	ncxBlock := int64(102) + paddedDigits + plainDigits + escapedTitleLen + hrefLen + sequencePrefixLen
-	if opensSection {
-		escapedSectionLen := int64(escapedXMLTextLen(chapter.section))
-		navLine += int64(38) + hrefLen + escapedSectionLen
-		ncxBlock += int64(101) + paddedDigits + plainDigits + escapedSectionLen + hrefLen
+func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, startsSection bool, newImages []imageManifestItem) int64 {
+	counter := &limitCountWriter{limit: math.MaxInt64}
+	sw := newStickyXMLWriter(counter)
+	writeNavChapter(sw, chapterIndex, chapter, startsSection)
+	writeNCXChapter(sw, chapterIndex, chapter, startsSection)
+	if startsSection {
+		// Each new section adds one closing tag sequence to each TOC.
+		sw.writeString(navSectionClose)
+		sw.writeString(ncxNavPointClose)
 	}
 
-	opfChapter := int64(93) + 2*paddedDigits + hrefLen
-	if chapter.hasRemoteResources {
-		opfChapter += int64(len(remoteResourcesAttr))
-	}
-
-	var opfImages int64
+	writeOPFChapterItem(sw, chapterIndex, chapter)
 	for _, img := range newImages {
-		imgDigits := max(int64(4), int64(decimalDigits(img.number)))
-		opfImages += int64(47) + imgDigits + int64(len(img.fileName)) + int64(len(img.mediaType))
+		writeOPFImageItem(sw, img)
 	}
 
-	return navLine + ncxBlock + opfChapter + opfImages
+	writeOPFChapterRef(sw, chapterIndex)
+	_ = sw.flush() // The counter has no downstream writer and cannot reach its limit here.
+
+	return counter.count
 }
 
 func estimateArchiveUpperBound(
@@ -96,34 +88,6 @@ func estimateArchiveUpperBound(
 
 func measurementMargin(maxBytes int64) int64 {
 	return min(maxMeasurementMargin, max(minMeasurementMargin, maxBytes/32))
-}
-
-func decimalDigits(n int) int {
-	digits := 1
-	for n >= 10 {
-		n /= 10
-		digits++
-	}
-
-	return digits
-}
-
-func escapedXMLTextLen(text string) int {
-	n := 0
-	for _, r := range text {
-		switch r {
-		case '&':
-			n += 5
-		case '<', '>':
-			n += 4
-		default:
-			if isXMLChar(r) {
-				n += utf8.RuneLen(r)
-			}
-		}
-	}
-
-	return n
 }
 
 func writeZeroEntries(ctx context.Context, writer *zip.Writer, entries []spooledEntry) error {

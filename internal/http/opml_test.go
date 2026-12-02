@@ -2,7 +2,7 @@ package httpserver
 
 import (
 	"bytes"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -207,76 +207,37 @@ func TestOPMLImportMultipart(t *testing.T) {
 	}
 }
 
-func TestOPMLImportRejectsMalformedDocuments(t *testing.T) {
-	t.Parallel()
-
-	cases := map[string]string{
-		"non-OPML root":                           `<rss><channel/></rss>`,
-		"duplicate xmlUrl attribute":              `<opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss" xmlUrl="https://b.example.com/rss"/></body></opml>`,
-		"case-duplicate xmlUrl attribute":         `<opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss" xmlurl="https://b.example.com/rss"/></body></opml>`,
-		"misplaced xml declaration after comment": `<!-- note --><?xml version="1.0" encoding="UTF-8"?><opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss"/></body></opml>`,
-		"misplaced xml declaration inside body":   `<opml version="2.0"><body><?xml version="1.0" encoding="UTF-8"?><outline text="A" xmlUrl="https://a.example.com/rss"/></body></opml>`,
-		"misplaced xml declaration after root":    `<opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss"/></body></opml><?xml version="1.0" encoding="UTF-8"?>`,
-		"doctype directive before root":           `<!DOCTYPE opml><opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss"/></body></opml>`,
-		"doctype entity directive":                `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE opml [<!ENTITY feed "https://a.example.com/rss">]><opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss"/></body></opml>`,
-	}
-
-	for name, payload := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			h := newHarness(t)
-
-			req := httptest.NewRequest(http.MethodPost, "/api/opml", strings.NewReader(payload))
-			req.Header.Set("Content-Type", "text/xml")
-			req.Header.Set("Origin", testAppURL)
-			req.AddCookie(h.sessionCookie())
-
-			recorder := h.do(req)
-			requireAPIError(t, recorder, http.StatusBadRequest, "InvalidOpml")
-
-			if len(h.allFeeds()) != 0 || len(h.allFolders()) != 0 {
-				t.Fatal("malformed OPML must not write anything")
-			}
-
-			if wakes := h.refresher.wakeCount(); wakes != 0 {
-				t.Fatalf("malformed OPML must not wake refreshers, got %d wakes", wakes)
-			}
-		})
-	}
-}
-
-func TestOPMLExportIncludesHeadAndRoundTrips(t *testing.T) {
+func TestOPMLImportRejectsMisplacedDeclaration(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
+	const payload = `<opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss"/></body></opml><?xml version="1.0" encoding="UTF-8"?>`
+	req := h.rawRequest(http.MethodPost, "/api/opml", payload)
+	req.Header.Set("Content-Type", "text/xml")
+	requireAPIError(t, h.do(req), http.StatusBadRequest, "InvalidOpml")
 
-	recorder := h.authed(http.MethodGet, "/api/opml", nil)
+	if len(h.allFeeds()) != 0 || len(h.allFolders()) != 0 {
+		t.Fatal("malformed OPML must not write anything")
+	}
+
+	if wakes := h.refresher.wakeCount(); wakes != 0 {
+		t.Fatalf("malformed OPML must not wake refreshers, got %d wakes", wakes)
+	}
+}
+
+func TestOPMLImportEmptyDocument(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	req := h.rawRequest(http.MethodPost, "/api/opml", `<opml version="2.0"><body/></opml>`)
+	req.Header.Set("Content-Type", "text/x-opml+xml")
+	recorder := h.do(req)
 	requireStatus(t, recorder, http.StatusOK)
 
-	body := recorder.Body.String()
-	headIdx := strings.Index(body, "<head>")
-	bodyIdx := strings.Index(body, "<body>")
-	if headIdx < 0 || bodyIdx < 0 || headIdx >= bodyIdx {
-		t.Fatalf("empty export must emit <head> before <body>:\n%s", body)
-	}
-
-	if !strings.Contains(body, "<title>Lantern</title>") {
-		t.Fatalf("empty export is missing <title>Lantern</title>:\n%s", body)
-	}
-
-	importReq := httptest.NewRequest(http.MethodPost, "/api/opml", strings.NewReader(body))
-	importReq.Header.Set("Content-Type", "text/x-opml+xml")
-	importReq.Header.Set("Origin", testAppURL)
-	importReq.AddCookie(h.sessionCookie())
-
-	importRec := h.do(importReq)
-	requireStatus(t, importRec, http.StatusOK)
-
 	var result opmlImportResponse
-	decodeBody(t, importRec, &result)
+	decodeBody(t, recorder, &result)
 	if result.ImportedFeeds != 0 || result.SkippedFeeds != 0 || result.CreatedFolders != 0 {
-		t.Fatalf("empty round-trip import result = %+v", result)
+		t.Fatalf("empty import result = %+v", result)
 	}
 }
 

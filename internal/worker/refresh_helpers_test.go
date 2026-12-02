@@ -3,7 +3,7 @@ package worker
 import (
 	"bytes"
 	"context"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"log/slog"
 	"sync"
 	"testing"
@@ -16,7 +16,6 @@ type refreshFixture struct {
 	feeds   *fakeFeedRepository
 	fetcher *fakeFeedFetcher
 	parser  *fakeFeedParser
-	ticks   chan time.Time
 	fatals  fatalRecorder
 	cfg     RefreshConfig
 }
@@ -27,7 +26,6 @@ func newRefreshFixture(due ...domain.Feed) *refreshFixture {
 		feeds:   newTestFeedRepository(due...),
 		fetcher: &fakeFeedFetcher{body: []byte("x"), finalURL: "https://example.com/feed.xml"},
 		parser:  &fakeFeedParser{},
-		ticks:   make(chan time.Time),
 		fatals:  fatalRecorder{first: make(chan struct{})},
 	}
 
@@ -47,8 +45,6 @@ func (fx *refreshFixture) start(t *testing.T) (queue *RefreshQueue, stop func())
 	t.Helper()
 
 	queue = newTestRefreshQueue(t, fx.cfg)
-	queue.startTicker = func(time.Duration) (<-chan time.Time, func()) { return fx.ticks, func() {} }
-	queue.waitBackoff = skipBackoff
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stop = func() {

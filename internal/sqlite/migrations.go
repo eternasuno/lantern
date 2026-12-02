@@ -7,7 +7,7 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"github.com/eternasuno/reader/internal/sqlite/migrations"
+	"github.com/eternasuno/lantern/internal/sqlite/migrations"
 )
 
 func applyMigrations(ctx context.Context, db *sql.DB) error {

@@ -9,7 +9,7 @@ import { zhDict } from './zh';
 export type { Dict } from './en';
 export type Locale = 'zh-CN' | 'en';
 
-const STORAGE_KEY = 'reader.locale';
+const STORAGE_KEY = 'lantern.locale';
 
 const dicts: Record<Locale, Dict> = {
   'zh-CN': zhDict,

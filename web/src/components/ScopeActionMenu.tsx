@@ -1,0 +1,99 @@
+import type { JSX } from '@solidjs/web';
+import { createSignal, Match, Show, Switch } from 'solid-js';
+import type { Feed } from '../api';
+import { t } from '../i18n';
+import type { LibraryScope } from '../state';
+import { Menu, MenuDivider, MenuItem } from '../ui';
+import { FeedMoveSubpanel } from './FeedMoveSubpanel';
+import { FeedReaderModeSubpanel } from './FeedReaderModeSubpanel';
+import { ScopeMenuItems } from './ScopeRow';
+
+interface ScopeActionMenuProps {
+  scope: LibraryScope;
+  feed?: Feed | null;
+  triggerClass: string;
+  onRequestAddLink?: () => void;
+  onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
+  onRequestNewFolder: (feed: Feed) => void;
+  onDeleteFeed: (feed: Feed) => void;
+}
+
+export function ScopeActionMenu(props: ScopeActionMenuProps): JSX.Element {
+  const [panel, setPanel] = createSignal<'main' | 'move' | 'mode'>('main');
+  const back = () => setPanel('main');
+
+  return (
+    <Menu
+      label={t('library.moreActions')}
+      triggerClass={props.triggerClass}
+      onOpenChange={(open) => {
+        if (!open) back();
+      }}
+    >
+      <Switch
+        fallback={
+          <MainItems
+            menu={props}
+            onMove={() => setPanel('move')}
+            onMode={() => setPanel('mode')}
+          />
+        }
+      >
+        <Match when={panel() === 'move' && props.feed}>
+          {(feed) => (
+            <FeedMoveSubpanel
+              feed={feed()}
+              onBack={back}
+              onMove={props.onMoveFeed}
+              onRequestNewFolder={props.onRequestNewFolder}
+            />
+          )}
+        </Match>
+        <Match when={panel() === 'mode' && props.feed}>
+          {(feed) => <FeedReaderModeSubpanel feed={feed()} onBack={back} />}
+        </Match>
+      </Switch>
+    </Menu>
+  );
+}
+
+function MainItems(props: {
+  menu: ScopeActionMenuProps;
+  onMove: () => void;
+  onMode: () => void;
+}): JSX.Element {
+  return (
+    <>
+      <ScopeMenuItems scope={props.menu.scope} feed={props.menu.feed} />
+      <Show when={props.menu.scope.kind === 'later'}>
+        <MenuDivider />
+        <MenuItem
+          opensDialog
+          icon="plus"
+          onSelect={props.menu.onRequestAddLink}
+        >
+          {t('later.addLinkTitle')}
+        </MenuItem>
+      </Show>
+      <Show when={props.menu.feed}>
+        {(feed) => (
+          <>
+            <MenuDivider />
+            <MenuItem submenu onSelect={props.onMove}>
+              {t('feeds.moveTo')}
+            </MenuItem>
+            <MenuItem submenu onSelect={props.onMode}>
+              {t('feeds.defaultDisplay')}
+            </MenuItem>
+            <MenuItem
+              icon="trash"
+              onSelect={() => props.menu.onDeleteFeed(feed())}
+            >
+              {t('feeds.deleteFeedMenu')}
+            </MenuItem>
+          </>
+        )}
+      </Show>
+    </>
+  );
+}

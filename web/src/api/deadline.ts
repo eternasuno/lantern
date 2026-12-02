@@ -59,7 +59,7 @@ const suppressLateRejection = async (
   try {
     await operation;
   } catch {
-    // Discard rejections after an abort race already settled.
+    // The already-aborted path skips the race, so observe the operation here.
   }
 };
 
@@ -83,12 +83,6 @@ export const raceWithAbort = async <T>(
 
   try {
     return await Promise.race([operation, aborted]);
-  } catch (error) {
-    if (signal.aborted) {
-      void suppressLateRejection(operation);
-    }
-
-    throw error;
   } finally {
     if (onAbort) {
       signal.removeEventListener('abort', onAbort);

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { must } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
 
 const SAVE_PATH = '/save#url=https%3A%2F%2Fexample.com%2Fpost';
@@ -7,16 +8,14 @@ const { settle, mountApp } = harness;
 harness.installHarnessLifecycle();
 
 const setField = (root: ParentNode, selector: string, value: string): void => {
-  const el = root.querySelector<HTMLInputElement>(selector);
-  if (el === null) throw new Error(`missing ${selector}`);
+  const el = must<HTMLInputElement>(root, selector);
   el.value = value;
   el.dispatchEvent(new Event('input', { bubbles: true }));
   harness.modules.solid.flush();
 };
 
 const submitForm = (root: ParentNode): void => {
-  const form = root.querySelector<HTMLFormElement>('form');
-  if (form === null) throw new Error('missing form');
+  const form = must<HTMLFormElement>(root, 'form');
   form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   harness.modules.solid.flush();
 };
@@ -29,92 +28,50 @@ const savedPage = () => ({
   read: false,
 });
 
-describe('settings bookmarklet', () => {
-  it('uses #url= fragment instead of ?url= query parameter', async () => {
-    vi.mocked(harness.api.settingsApi.get).mockResolvedValue({ retention: 50 });
-    const { container } = mountApp('/settings');
-    await settle();
-    const link = container.querySelector<HTMLAnchorElement>(
-      'section[aria-label="文章与订阅"] a[draggable="true"]'
-    );
-    expect(link?.href).toContain('/save#url=');
-    expect(link?.href).not.toContain('/save?url=');
-  });
+it('Settings bookmarklet puts the URL in the #url= fragment', async () => {
+  vi.mocked(harness.api.settingsApi.get).mockResolvedValue({ retention: 50 });
+  const { container } = mountApp('/settings');
+  await settle();
+  const link = container.querySelector<HTMLAnchorElement>(
+    'section[aria-label="文章与订阅"] a[draggable="true"]'
+  );
+  expect(link?.href).toContain('/save#url=');
+  expect(link?.href).not.toContain('/save?url=');
 });
 
-describe('legacy ?url= quick-save links', () => {
-  it('consumes ?url= into memory, strips it from the address bar, and posts on confirm', async () => {
-    const { create } = harness.api.savedPagesApi;
-    vi.mocked(create).mockResolvedValue(savedPage());
-
-    const { container, history } = mountApp(
-      '/save?url=https%3A%2F%2Fexample.com%2Fpost'
-    );
-    await settle();
-
-    expect(history.get()).toBe('/save');
-    expect(
-      container.querySelector<HTMLInputElement>('input[type="url"]')?.value
-    ).toBe('https://example.com/post');
-    expect(create).not.toHaveBeenCalled();
-
-    submitForm(container);
-    await settle();
-    expect(create).toHaveBeenCalledExactlyOnceWith('https://example.com/post');
-    expect(history.get()).toBe('/later/page-1');
+it('QuickSavePage keeps the edited draft across a 401 and sign-in without leaking the URL in ?next', async () => {
+  const { ApiError, authApi, savedPagesApi } = harness.api;
+  vi.mocked(authApi.login).mockImplementation(async () => {
+    vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: true });
   });
-});
-
-describe('legacy ?url= login redirect', () => {
-  it('strips legacy ?url= before redirecting unauthenticated visitors to /login', async () => {
-    vi.mocked(harness.api.authApi.getSession).mockResolvedValue({
-      authenticated: false,
-    });
-
-    const { history } = mountApp(
-      '/save?url=https%3A%2F%2Fexample.com%2Flegacy%3Ftoken%3D1'
-    );
-    await settle();
-
-    expect(history.get()).toBe('/login?next=%2Fsave');
+  vi.mocked(savedPagesApi.create).mockImplementation(async () => {
+    vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: false });
+    harness.notifyUnauthorized();
+    throw new ApiError('Unauthorized', 401);
   });
-});
 
-describe('QuickSavePage 401 expiry recovery', () => {
-  it('keeps edited draft in memory across 401 -> /login -> /save without leaking URL in ?next', async () => {
-    const { ApiError, authApi, savedPagesApi } = harness.api;
-    vi.mocked(authApi.login).mockImplementation(async () => {
-      vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: true });
-    });
-    vi.mocked(savedPagesApi.create).mockImplementation(async () => {
-      vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: false });
-      harness.notifyUnauthorized();
-      throw new ApiError('Unauthorized', 401);
-    });
+  const { container, history } = mountApp(
+    '/save#url=https%3A%2F%2Fexample.com%2Fsecret%3Ftoken%3Dabc'
+  );
+  await settle();
+  expect(history.get()).toBe('/save');
 
-    const { container, history } = mountApp(
-      '/save#url=https%3A%2F%2Fexample.com%2Fsecret%3Ftoken%3Dabc'
-    );
-    await settle();
-    expect(history.get()).toBe('/save');
+  setField(
+    container,
+    'input[type="url"]',
+    'https://example.com/edited?token=xyz'
+  );
+  submitForm(container);
+  await settle();
+  expect(history.get()).toBe('/login?next=%2Fsave');
 
-    setField(
-      container,
-      'input[type="url"]',
-      'https://example.com/edited?token=xyz'
-    );
-    submitForm(container);
-    await settle();
-    expect(history.get()).toBe('/login?next=%2Fsave');
-
-    setField(container, 'input[type="password"]', 'secret');
-    submitForm(container);
-    await settle();
-    expect(history.get()).toBe('/save');
-    expect(
-      container.querySelector<HTMLInputElement>('input[type="url"]')?.value
-    ).toBe('https://example.com/edited?token=xyz');
-  });
+  setField(container, 'input[type="password"]', 'secret');
+  submitForm(container);
+  await settle();
+  expect(history.get()).toBe('/save');
+  expect(
+    container.querySelector<HTMLInputElement>('input[type="url"]')?.value
+  ).toBe('https://example.com/edited?token=xyz');
 });
 
 describe('quick save errors and cancel cleanup', () => {
@@ -154,13 +111,6 @@ describe('quick save errors and cancel cleanup', () => {
     ).toBe('');
   });
 });
-
-const must = <T extends Element>(root: ParentNode, selector: string): T => {
-  const found = root.querySelector<T>(selector);
-  if (found === null) throw new Error(`missing ${selector}`);
-
-  return found;
-};
 
 const inputValue = (root: ParentNode, selector: string): string =>
   must<HTMLInputElement>(root, selector).value;

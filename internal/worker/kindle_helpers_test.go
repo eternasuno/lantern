@@ -3,8 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
-	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"sync"
 	"time"
 )
@@ -27,48 +26,31 @@ type completedSend struct {
 }
 
 type fakeKindleSendRepository struct {
+	domain.KindleSendRepository
+
 	mu              sync.Mutex
-	settingsRepo    *fakeSettingRepository
+	manualSettings  *domain.Settings
 	savedPages      []domain.SavedPage
 	feeds           []domain.Feed
 	items           map[string][]domain.FeedItem
 	listErr         error
-	getErr          error
 	claimErr        error
 	recordErr       error
 	recordFailure   int
 	completeErr     error
 	completeFailure int
 	running         bool
-	beforeClaim     func()
-	onList          func()
+	dueClaims       []domain.ClaimedKindleSend
+	dueSlotBusy     []bool
 	onGetArticle    func(ref domain.KindleArticleRef)
 	onRecord        func(ctx context.Context)
-	onComplete      func(err error)
 	afterComplete   func()
 
-	listCalls     int
 	recordCalls   int
 	completeCalls int
 	created       []domain.KindleSendRecord
 	accepted      []acceptedBook
 	completed     []completedSend
-}
-
-func (r *fakeKindleSendRepository) RecoverRunningOnStartup(ctx context.Context, now time.Time) error {
-	return nil
-}
-
-func (r *fakeKindleSendRepository) ListRecent(ctx context.Context) ([]domain.KindleSendRecord, error) {
-	return nil, nil
-}
-
-func (r *fakeKindleSendRepository) currentSettingsLocked() (domain.Settings, error) {
-	if r.settingsRepo == nil {
-		return configuredDeliverySettings(), nil
-	}
-
-	return r.settingsRepo.Get(context.Background())
 }
 
 func (r *fakeKindleSendRepository) ClaimManualSend(ctx context.Context, sendID string, now time.Time) (domain.ClaimedKindleSend, error) {
@@ -79,17 +61,9 @@ func (r *fakeKindleSendRepository) ClaimManualSend(ctx context.Context, sendID s
 		return domain.ClaimedKindleSend{}, r.claimErr
 	}
 
-	settings, err := r.currentSettingsLocked()
-	if err != nil {
-		return domain.ClaimedKindleSend{}, err
-	}
-
-	if settings.SMTP == nil || settings.Kindle == nil {
-		return domain.ClaimedKindleSend{}, domain.NewError(domain.ErrKindleNotConfigured, nil)
-	}
-
-	if r.running {
-		return domain.ClaimedKindleSend{}, domain.NewError(domain.ErrKindleSendInProgress, nil)
+	settings := configuredDeliverySettings()
+	if r.manualSettings != nil {
+		settings = *r.manualSettings
 	}
 
 	record := domain.KindleSendRecord{
@@ -118,74 +92,35 @@ func deliverySnapshot(settings domain.Settings) domain.KindleDelivery {
 
 func (r *fakeKindleSendRepository) ClaimDueSend(ctx context.Context, sendID string, now time.Time, slotBusy bool) (domain.ClaimedKindleSend, error) {
 	r.mu.Lock()
-	before := r.beforeClaim
-	r.mu.Unlock()
-
-	if before != nil {
-		before()
-	}
-
-	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	if r.claimErr != nil {
 		return domain.ClaimedKindleSend{}, r.claimErr
 	}
 
-	settings, err := r.currentSettingsLocked()
-	if err != nil {
-		return domain.ClaimedKindleSend{}, err
-	}
+	r.dueSlotBusy = append(r.dueSlotBusy, slotBusy)
 
-	// The stored next send time exists only while the schedule is on.
-	if settings.SMTP == nil || settings.Kindle == nil || settings.Kindle.Schedule == nil || settings.Kindle.NextSendAt == nil {
+	if len(r.dueClaims) == 0 {
 		return domain.ClaimedKindleSend{}, nil
 	}
 
-	schedule := *settings.Kindle.Schedule
-	loc, err := domain.LoadKindleLocation(schedule.Timezone)
-	if err != nil {
-		return domain.ClaimedKindleSend{}, err
+	claim := r.dueClaims[0]
+	r.dueClaims = r.dueClaims[1:]
+
+	if !claim.Claimed {
+		return claim, nil
 	}
 
-	if settings.Kindle.NextSendAt.After(now) {
-		return domain.ClaimedKindleSend{}, nil
-	}
-
-	// A busy slot or a persisted running row leaves the schedule due without
-	// writing, so a later tick claims it.
-	if slotBusy || r.running {
-		return domain.ClaimedKindleSend{}, nil
-	}
-
-	record := domain.KindleSendRecord{
+	claim.Record = domain.KindleSendRecord{
 		ID:        sendID,
 		Trigger:   domain.KindleTriggerScheduled,
 		Status:    domain.KindleStatusRunning,
 		StartedAt: now,
 	}
 	r.running = true
-	r.created = append(r.created, record)
-	r.storeNextSendAtLocked(domain.NextKindleOccurrence(schedule, loc, now))
+	r.created = append(r.created, claim.Record)
 
-	return domain.ClaimedKindleSend{
-		Claimed:          true,
-		Record:           record,
-		Delivery:         deliverySnapshot(settings),
-		ScheduleLocation: loc,
-		ScheduledFor:     domain.LatestKindleOccurrence(schedule, loc, now),
-	}, nil
-}
-
-// storeNextSendAtLocked advances the stored next send time on a copy of the
-// Kindle settings, so readers holding the previous pointer never race with it.
-func (r *fakeKindleSendRepository) storeNextSendAtLocked(next time.Time) {
-	r.settingsRepo.mu.Lock()
-	defer r.settingsRepo.mu.Unlock()
-
-	updated := *r.settingsRepo.settings.Kindle
-	updated.NextSendAt = &next
-	r.settingsRepo.settings.Kindle = &updated
+	return claim, nil
 }
 
 func (r *fakeKindleSendRepository) setClaimError(err error) {
@@ -197,17 +132,8 @@ func (r *fakeKindleSendRepository) setClaimError(err error) {
 
 func (r *fakeKindleSendRepository) ListUnreadForKindle(ctx context.Context) ([]domain.KindleArticleRef, error) {
 	r.mu.Lock()
-	onList := r.onList
-	r.mu.Unlock()
-
-	if onList != nil {
-		onList()
-	}
-
-	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.listCalls++
 	if r.listErr != nil {
 		return nil, r.listErr
 	}
@@ -229,15 +155,10 @@ func (r *fakeKindleSendRepository) ListUnreadForKindle(ctx context.Context) ([]d
 func (r *fakeKindleSendRepository) GetKindleArticle(ctx context.Context, ref domain.KindleArticleRef) (*domain.SavedPage, *domain.Feed, *domain.FeedItem, error) {
 	r.mu.Lock()
 	onGet := r.onGetArticle
-	getErr := r.getErr
 	r.mu.Unlock()
 
 	if onGet != nil {
 		onGet(ref)
-	}
-
-	if getErr != nil {
-		return nil, nil, nil, getErr
 	}
 
 	r.mu.Lock()
@@ -330,17 +251,6 @@ func (r *fakeKindleSendRepository) RecordBookAccepted(ctx context.Context, sendI
 		return r.recordErr
 	}
 
-	// Mirrors the sqlite repository: the next book applies, a replayed book is a
-	// no-op, and a skipped book is an error.
-	bookCount := r.acceptedCountLocked(sendID)
-	if bookIndex < bookCount {
-		return nil
-	}
-
-	if bookIndex > bookCount {
-		return fmt.Errorf("book index %d skips accepted book count %d", bookIndex, bookCount)
-	}
-
 	r.accepted = append(r.accepted, acceptedBook{
 		sendID:       sendID,
 		bookIndex:    bookIndex,
@@ -352,24 +262,8 @@ func (r *fakeKindleSendRepository) RecordBookAccepted(ctx context.Context, sendI
 	return nil
 }
 
-func (r *fakeKindleSendRepository) acceptedCountLocked(sendID string) int {
-	count := 0
-
-	for _, book := range r.accepted {
-		if book.sendID == sendID {
-			count++
-		}
-	}
-
-	return count
-}
-
 func (r *fakeKindleSendRepository) CompleteSend(ctx context.Context, sendID string, status domain.KindleStatus, errSummary *string, finishedAt time.Time) error {
-	hook, onComplete, err := r.completeLocked(ctx, sendID, status, errSummary, finishedAt)
-	if onComplete != nil {
-		onComplete(err)
-	}
-
+	hook, err := r.completeLocked(ctx, sendID, status, errSummary, finishedAt)
 	if err != nil {
 		return err
 	}
@@ -383,7 +277,7 @@ func (r *fakeKindleSendRepository) CompleteSend(ctx context.Context, sendID stri
 	return nil
 }
 
-func (r *fakeKindleSendRepository) completeLocked(ctx context.Context, sendID string, status domain.KindleStatus, errSummary *string, finishedAt time.Time) (func(), func(error), error) {
+func (r *fakeKindleSendRepository) completeLocked(ctx context.Context, sendID string, status domain.KindleStatus, errSummary *string, finishedAt time.Time) (func(), error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -400,22 +294,22 @@ func (r *fakeKindleSendRepository) completeLocked(ctx context.Context, sendID st
 	r.completeCalls++
 
 	if err := ctx.Err(); err != nil {
-		return nil, r.onComplete, err
+		return nil, err
 	}
 
 	if r.completeFailure > 0 {
 		r.completeFailure--
 
-		return nil, r.onComplete, errors.New("transient complete failure")
+		return nil, errors.New("transient complete failure")
 	}
 
 	if r.completeErr != nil {
-		return nil, r.onComplete, r.completeErr
+		return nil, r.completeErr
 	}
 
 	r.running = false
 
-	return r.afterComplete, r.onComplete, nil
+	return r.afterComplete, nil
 }
 
 // hasRunningRow reports whether a send is persisted as running.

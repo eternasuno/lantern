@@ -28,8 +28,7 @@ const mountList = async (restore?: VirtualListProps['restore']) => {
         <VirtualList
           class={SCROLLER_CLASS}
           keys={keys()}
-          estimateSize={ROW_HEIGHT}
-          overscan={1}
+          estimateSize={() => ROW_HEIGHT}
           restore={restore}
           onRangeChange={report}
           renderItem={(key) => <span>{key}</span>}
@@ -50,7 +49,7 @@ const mountList = async (restore?: VirtualListProps['restore']) => {
 it('does not publish an empty range on disposal without restore', async () => {
   const list = await mountList();
   expect(list.report).toHaveBeenLastCalledWith(
-    { start: 0, end: 2 },
+    { start: 0, end: KEYS.length - 1 },
     { first: 0, last: 1 }
   );
   list.report.mockClear();
@@ -97,9 +96,13 @@ it.each([
     list.report.mockClear();
 
     list.setKeys(['x', 'y', ...KEYS]);
+    list.metrics.scrollTo.mockClear();
     list.setShown(true);
     flush();
     const scroller = requireScroller(list.host);
+    expect(
+      list.metrics.scrollTo.mock.calls.map(([command]) => command.top)
+    ).toEqual([0]);
     const onScroll = vi.fn();
     scroller.addEventListener('scroll', onScroll);
     await settleCommit();
@@ -111,12 +114,18 @@ it.each([
       ([range]) => range.end >= range.start
     );
     expect(firstNonEmpty).toEqual([
-      { start: Math.max(0, first - 1), end: first + 2 },
+      { start: 0, end: Math.min(KEYS.length + 1, first + 7) },
       { first, last: first + 1 },
     ]);
     if (from !== to) {
       await vi.advanceTimersToNextFrame();
       expect(onScroll).toHaveBeenCalledOnce();
     }
+
+    await settleLayout();
+    const commands = list.metrics.scrollTo.mock.calls
+      .slice(1)
+      .map(([command]) => command.top);
+    expect(commands).toEqual(from === to ? [] : [to]);
   }
 );

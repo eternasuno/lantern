@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { deferApiResult } from './support/library-api-mocks';
+import { deferResult } from './support/d-state-mocks';
 import {
   becomeVisible,
   ctx,
@@ -29,7 +29,7 @@ it('discards a live response while a newer list generation is still loading', as
   await loadLater();
   const pending = startLiveRequest(ctx.api.savedPagesApi.order);
   const reloadBoundary = uuid(12);
-  const reload = deferApiResult(ctx.api.savedPagesApi.order);
+  const reload = deferResult(ctx.api.savedPagesApi.order);
   const revision = snapshot.listRevision();
   const loading = ctx.state.loadScopeFirstPage(later, true);
   expect(snapshot.listRevision()).toBe(revision);
@@ -145,7 +145,7 @@ it('skips ticks before a snapshot is accepted and while loading', async () => {
   await settle();
   expect(orderCount()).toBe(0);
 
-  const initial = deferApiResult(ctx.api.savedPagesApi.order);
+  const initial = deferResult(ctx.api.savedPagesApi.order);
   const load = ctx.state.loadScopeFirstPage(later, false);
   expect(ctx.state.snapshotLoading()).toBe(true);
   ctx.queueSidebar();
@@ -160,7 +160,7 @@ it('skips ticks before a snapshot is accepted and while loading', async () => {
 
 it('skips a visibility tick while the read queue is busy', async () => {
   await loadLater();
-  const write = deferApiResult(ctx.api.savedPagesApi.setRead);
+  const write = deferResult(ctx.api.savedPagesApi.setRead);
   const toggle = ctx.state.toggleArticleRead(first.id, true);
   expect(queueIdle()).toBe(false);
   ctx.queueSidebar();

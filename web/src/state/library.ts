@@ -41,7 +41,6 @@ export * from './library-actions-feed';
 export type {
   ArticleReadFallback,
   LibraryArticle,
-  LibraryArticlePatch,
 } from './library-store';
 export {
   activeScope,
@@ -69,7 +68,7 @@ export { refreshWindow, requestWindow } from './library-window';
 
 const feedOrderTokens = new LatestTokenMap();
 
-export interface ArticleSource {
+interface ArticleSource {
   title: string;
   iconSrcs: ReadonlyArray<string>;
 }

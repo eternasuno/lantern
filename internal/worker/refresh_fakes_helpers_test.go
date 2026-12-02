@@ -2,7 +2,7 @@ package worker
 
 import (
 	"context"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"sync"
 	"testing"
 	"time"
@@ -61,6 +61,8 @@ type releasedRefresh struct {
 // time, a claimed feed is running until it is succeeded, failed, or released,
 // and a released feed is due again. A failed write leaves the attempt running.
 type fakeFeedRepository struct {
+	domain.FeedRepository
+
 	mu      sync.Mutex
 	due     []domain.Feed
 	running map[string]domain.Feed
@@ -86,42 +88,6 @@ func newTestFeedRepository(due ...domain.Feed) *fakeFeedRepository {
 		running:  make(map[string]domain.Feed),
 		recorded: make(chan struct{}, max(1, len(due))),
 	}
-}
-
-func (r *fakeFeedRepository) List(ctx context.Context) ([]domain.Feed, error) {
-	return nil, nil
-}
-
-func (r *fakeFeedRepository) GetByID(ctx context.Context, id string) (*domain.Feed, error) {
-	return nil, nil
-}
-
-func (r *fakeFeedRepository) Create(ctx context.Context, feed domain.Feed, now time.Time) (domain.Feed, error) {
-	return feed, nil
-}
-
-func (r *fakeFeedRepository) Delete(ctx context.Context, id string) error {
-	return nil
-}
-
-func (r *fakeFeedRepository) UpdateReaderMode(ctx context.Context, id string, mode domain.ReaderMode) error {
-	return nil
-}
-
-func (r *fakeFeedRepository) UpdateOrder(ctx context.Context, id string, order domain.SortOrder) error {
-	return nil
-}
-
-func (r *fakeFeedRepository) MoveToFolder(ctx context.Context, id string, folderID *string) error {
-	return nil
-}
-
-func (r *fakeFeedRepository) RequestRefresh(ctx context.Context, feedID string, now time.Time) error {
-	return nil
-}
-
-func (r *fakeFeedRepository) RecoverRunningRefreshes(ctx context.Context, now time.Time) error {
-	return nil
 }
 
 func (r *fakeFeedRepository) ClaimDueRefresh(ctx context.Context, attemptID string, now time.Time) (*domain.Feed, error) {
@@ -215,14 +181,6 @@ func (r *fakeFeedRepository) ReleaseRefresh(ctx context.Context, attemptID strin
 	return nil
 }
 
-func (r *fakeFeedRepository) ImportOPML(ctx context.Context, doc domain.OPMLDocument, now time.Time) (domain.OPMLImportResult, error) {
-	return domain.OPMLImportResult{}, nil
-}
-
-func (r *fakeFeedRepository) ExportOPML(ctx context.Context) ([]domain.OPMLExportFolder, []domain.Feed, error) {
-	return nil, nil, nil
-}
-
 // makeDue marks a feed due, as RequestRefresh or an elapsed schedule would.
 func (r *fakeFeedRepository) makeDue(feed domain.Feed) {
 	r.mu.Lock()
@@ -296,25 +254,19 @@ func (f *fakeFeedFetcher) callCount() int {
 }
 
 type fakeFeedParser struct {
-	mu     sync.Mutex
 	parsed domain.ParsedFeed
 	err    error
 	panics bool
-	calls  int
 }
 
 func (p *fakeFeedParser) ParseFeed(body []byte, baseURL string) (domain.ParsedFeed, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	p.calls++
-
 	if p.panics {
 		panic("hostile feed")
 	}
 
 	return p.parsed, p.err
 }
+
 func parsedEntry(t *testing.T, raw string, title string) domain.ParsedFeedEntry {
 	t.Helper()
 

@@ -12,7 +12,7 @@ import { toggleRead } from './readerActions';
 import { extractIconClass, extractLabel } from './readerBody';
 import type { ReaderNav } from './readerNav';
 
-export interface ReaderToolbarProps {
+interface ReaderToolbarProps {
   article: LibraryArticle;
   nav: ReaderNav;
   scrolled?: boolean;

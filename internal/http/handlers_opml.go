@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (
@@ -81,7 +81,7 @@ func readOPMLUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || !strings.HasPrefix(mediaType, "multipart/") {
-		return readBoundedOPML(r.Body)
+		return readOPML(r.Body)
 	}
 
 	if err := r.ParseMultipartForm(maxOPMLUploadBytes); err != nil {
@@ -101,7 +101,7 @@ func readOPMLUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 
 	defer func() { _ = file.Close() }()
 
-	return readBoundedOPML(file)
+	return readOPML(file)
 }
 
 func openOPMLMultipartFile(r *http.Request) (io.ReadCloser, error) {
@@ -137,14 +137,10 @@ func selectOPMLFileHeader(files map[string][]*multipart.FileHeader) (*multipart.
 	return selected, nil
 }
 
-func readBoundedOPML(r io.Reader) ([]byte, error) {
-	payload, err := io.ReadAll(io.LimitReader(r, maxOPMLUploadBytes+1))
+func readOPML(r io.Reader) ([]byte, error) {
+	payload, err := io.ReadAll(r)
 	if err != nil {
 		return nil, domain.NewError(domain.ErrInvalidOpml, err)
-	}
-
-	if len(payload) > maxOPMLUploadBytes {
-		return nil, domain.NewError(domain.ErrInvalidOpml, nil)
 	}
 
 	return payload, nil

@@ -2,9 +2,7 @@ package content
 
 import (
 	"errors"
-	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
-	"io"
+	"github.com/eternasuno/lantern/internal/domain"
 	"strings"
 	"testing"
 	"time"
@@ -77,48 +75,4 @@ func (f failingSanitizer) SanitizeHTML(rawHTML string, baseURL string) (string, 
 	}
 
 	return "<p>sanitized</p>", nil
-}
-
-type streamingJSONFeedReader struct {
-	totalItems   int
-	itemsEmitted int
-	bytesRead    int
-	buf          []byte
-	offset       int
-	closed       bool
-}
-
-func newStreamingJSONFeedReader(totalItems int) *streamingJSONFeedReader {
-	return &streamingJSONFeedReader{
-		totalItems: totalItems,
-		buf:        []byte(`{"version":"https://jsonfeed.org/version/1.1","title":"Feed","items":[`),
-	}
-}
-
-func (r *streamingJSONFeedReader) Read(p []byte) (int, error) {
-	if r.offset >= len(r.buf) {
-		if r.closed {
-			return 0, io.EOF
-		}
-
-		r.offset = 0
-		if r.itemsEmitted < r.totalItems {
-			prefix := ""
-			if r.itemsEmitted > 0 {
-				prefix = ","
-			}
-
-			r.buf = fmt.Appendf(r.buf[:0], `%s{"url":"https://example.com/%d","title":"Item %d"}`, prefix, r.itemsEmitted, r.itemsEmitted)
-			r.itemsEmitted++
-		} else {
-			r.buf = append(r.buf[:0], "]}"...)
-			r.closed = true
-		}
-	}
-
-	n := copy(p, r.buf[r.offset:])
-	r.offset += n
-	r.bytesRead += n
-
-	return n, nil
 }

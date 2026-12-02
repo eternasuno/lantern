@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deferApiResult } from './support/library-api-mocks';
+import { deferResult } from './support/d-state-mocks';
 import {
   B2,
   ctx,
@@ -15,30 +15,28 @@ import {
 } from './support/motion-fixture';
 import { uuid } from './support/state-fixture';
 
-describe('changesRows', () => {
-  it('compares visible rows after the folder overrides a replacement keeps', async () => {
-    await loadFolder();
-    const snapshot = await snapshotModule();
-    const { feedMoveTracker } = await import('../src/state/library-mutations');
-    const same = {
-      ids: [movedItem.id, staysItem.id],
-      feedIds: new Map([
-        [movedItem.id, moved.id],
-        [staysItem.id, stays.id],
-      ]),
-      boundary: B2,
-    };
+it('changesRows: compares visible rows after the folder overrides a replacement keeps', async () => {
+  await loadFolder();
+  const snapshot = await snapshotModule();
+  const { feedMoveTracker } = await import('../src/state/library-mutations');
+  const same = {
+    ids: [movedItem.id, staysItem.id],
+    feedIds: new Map([
+      [movedItem.id, moved.id],
+      [staysItem.id, stays.id],
+    ]),
+    boundary: B2,
+  };
 
-    snapshot.updateFolderMembership(moved.id, null);
-    ctx.solid.flush();
-    // A settled override retires on replacement, revealing the row again.
-    expect(snapshot.changesRows(same)).toBe(true);
+  snapshot.updateFolderMembership(moved.id, null);
+  ctx.solid.flush();
+  // A settled override retires on replacement, revealing the row again.
+  expect(snapshot.changesRows(same)).toBe(true);
 
-    feedMoveTracker.begin(moved.id, folderId, null);
-    const withoutHidden = { ...same, ids: [staysItem.id] };
-    // Dropping a row a pending move already hides changes nothing visible.
-    expect(snapshot.changesRows(withoutHidden)).toBe(false);
-  });
+  feedMoveTracker.begin(moved.id, folderId, null);
+  const withoutHidden = { ...same, ids: [staysItem.id] };
+  // Dropping a row a pending move already hides changes nothing visible.
+  expect(snapshot.changesRows(withoutHidden)).toBe(false);
 });
 
 describe('folderMoveChangesRows', () => {
@@ -67,89 +65,81 @@ describe('folderMoveChangesRows', () => {
   });
 });
 
-describe('animated local changes', () => {
-  it('sends a folder move at once but applies its rollback only after the optimistic change is shown', async () => {
-    const { state, solid } = ctx;
-    await loadFolder();
-    const transition = deferTransitions();
-    const move = deferApiResult(ctx.api.feedsApi.moveToFolder);
-    const moving = state.moveFeedToFolder(moved, null);
+it('sends a folder move at once but applies its rollback only after the optimistic change is shown', async () => {
+  const { state, solid } = ctx;
+  await loadFolder();
+  const transition = deferTransitions();
+  const move = deferResult(ctx.api.feedsApi.moveToFolder);
+  const moving = state.moveFeedToFolder(moved, null);
 
-    expect(ctx.api.feedsApi.moveToFolder).toHaveBeenCalledExactlyOnceWith(
-      moved.id,
-      null
-    );
-    move.reject(new ctx.api.ApiError('RequestFailed', 500));
-    await nextTask();
-    solid.flush();
-    expect(state.rowIds()).toEqual([movedItem.id, staysItem.id]);
+  expect(ctx.api.feedsApi.moveToFolder).toHaveBeenCalledExactlyOnceWith(
+    moved.id,
+    null
+  );
+  move.reject(new ctx.api.ApiError('RequestFailed', 500));
+  await nextTask();
+  solid.flush();
+  expect(state.rowIds()).toEqual([movedItem.id, staysItem.id]);
 
-    await transition.runUpdate();
-    solid.flush();
-    expect(state.rowIds()).toEqual([staysItem.id]);
+  await transition.runUpdate();
+  solid.flush();
+  expect(state.rowIds()).toEqual([staysItem.id]);
 
-    await vi.waitFor(() => expect(transition.started).toBe(2));
-    await transition.runUpdate();
-    await expect(moving).resolves.toBe(false);
-    solid.flush();
-    expect(state.rowIds()).toEqual([movedItem.id, staysItem.id]);
-  });
+  await vi.waitFor(() => expect(transition.started).toBe(2));
+  await transition.runUpdate();
+  await expect(moving).resolves.toBe(false);
+  solid.flush();
+  expect(state.rowIds()).toEqual([movedItem.id, staysItem.id]);
 });
 
-describe('overlapping animated changes', () => {
-  it('restores the original folder when a second move starts before the first rollback update runs and both fail', async () => {
-    const { state, solid } = ctx;
-    await loadFolder();
-    const transition = deferTransitions();
-    const other = uuid(97);
-    const firstMove = deferApiResult(ctx.api.feedsApi.moveToFolder);
-    const movingOut = state.moveFeedToFolder(moved, null);
-    await transition.runUpdate();
-    firstMove.reject(new ctx.api.ApiError('RequestFailed', 500));
-    await vi.waitFor(() => expect(transition.started).toBe(2));
-    expect(state.feeds().find(({ id }) => id === moved.id)?.folderId).toBe(
-      folderId
-    );
+it('restores the original folder when a second move starts before the first rollback update runs and both fail', async () => {
+  const { state, solid } = ctx;
+  await loadFolder();
+  const transition = deferTransitions();
+  const other = uuid(97);
+  const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+  const movingOut = state.moveFeedToFolder(moved, null);
+  await transition.runUpdate();
+  firstMove.reject(new ctx.api.ApiError('RequestFailed', 500));
+  await vi.waitFor(() => expect(transition.started).toBe(2));
+  expect(state.feeds().find(({ id }) => id === moved.id)?.folderId).toBe(
+    folderId
+  );
 
-    const secondMove = deferApiResult(ctx.api.feedsApi.moveToFolder);
-    const movingAgain = state.moveFeedToFolder(moved, other);
-    // The rows are already hidden, so only the first rollback's update is pending; it must follow
-    // the newer move instead of restoring the old folder.
-    await transition.runUpdate();
-    solid.flush();
-    expect(state.rowIds()).toEqual([staysItem.id]);
+  const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
+  const movingAgain = state.moveFeedToFolder(moved, other);
+  // The rows are already hidden, so only the first rollback's update is pending; it must follow
+  // the newer move instead of restoring the old folder.
+  await transition.runUpdate();
+  solid.flush();
+  expect(state.rowIds()).toEqual([staysItem.id]);
 
-    secondMove.reject(new ctx.api.ApiError('RequestFailed', 500));
-    await vi.waitFor(() => expect(transition.started).toBe(3));
-    await transition.runUpdate();
-    await Promise.all([movingOut, movingAgain]);
-    solid.flush();
-    expect(state.rowIds()).toEqual([movedItem.id, staysItem.id]);
-    expect(state.feeds().find(({ id }) => id === moved.id)?.folderId).toBe(
-      folderId
-    );
-  });
+  secondMove.reject(new ctx.api.ApiError('RequestFailed', 500));
+  await vi.waitFor(() => expect(transition.started).toBe(3));
+  await transition.runUpdate();
+  await Promise.all([movingOut, movingAgain]);
+  solid.flush();
+  expect(state.rowIds()).toEqual([movedItem.id, staysItem.id]);
+  expect(state.feeds().find(({ id }) => id === moved.id)?.folderId).toBe(
+    folderId
+  );
 });
 
-describe('stale folder rollback', () => {
-  it('keeps the rows hidden when a newer move settled before the first rollback update runs', async () => {
-    const { state, solid } = ctx;
-    await loadFolder();
-    const transition = deferTransitions();
-    const firstMove = deferApiResult(ctx.api.feedsApi.moveToFolder);
-    const movingOut = state.moveFeedToFolder(moved, null);
-    await transition.runUpdate();
-    firstMove.reject(new ctx.api.ApiError('RequestFailed', 500));
-    await vi.waitFor(() => expect(transition.started).toBe(2));
+it('keeps the rows hidden when a newer move settled before the first rollback update runs', async () => {
+  const { state, solid } = ctx;
+  await loadFolder();
+  const transition = deferTransitions();
+  const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+  const movingOut = state.moveFeedToFolder(moved, null);
+  await transition.runUpdate();
+  firstMove.reject(new ctx.api.ApiError('RequestFailed', 500));
+  await vi.waitFor(() => expect(transition.started).toBe(2));
 
-    vi.mocked(ctx.api.feedsApi.moveToFolder).mockResolvedValueOnce(undefined);
-    await expect(state.moveFeedToFolder(moved, null)).resolves.toBe(true);
-    await transition.runUpdate();
-    await movingOut;
-    solid.flush();
-    expect(state.rowIds()).toEqual([staysItem.id]);
-    expect(state.feeds().find(({ id }) => id === moved.id)?.folderId).toBe(
-      null
-    );
-  });
+  vi.mocked(ctx.api.feedsApi.moveToFolder).mockResolvedValueOnce(undefined);
+  await expect(state.moveFeedToFolder(moved, null)).resolves.toBe(true);
+  await transition.runUpdate();
+  await movingOut;
+  solid.flush();
+  expect(state.rowIds()).toEqual([staysItem.id]);
+  expect(state.feeds().find(({ id }) => id === moved.id)?.folderId).toBe(null);
 });

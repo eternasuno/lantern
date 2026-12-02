@@ -1,36 +1,24 @@
 import type { JSX } from '@solidjs/web';
-import { type Accessor, createSignal, type Setter } from 'solid-js';
+import { createSignal } from 'solid-js';
 import type { SavedPage } from '../api';
 import { t } from '../i18n';
 import { errorText } from '../state';
 import { createOrFindSavedPage } from '../state/saved-page-create';
-import { Dialog, showToast } from '../ui';
-import { AddLinkForm } from './AddLinkForm';
+import { Dialog, Input, showToast } from '../ui';
 import { createOpenReset } from './createOpenReset';
+import { DialogActions } from './DialogActions';
 
-export interface AddLinkDialogProps {
+interface AddLinkDialogProps {
   open: boolean;
   onClose: () => void;
   onSaved: (page: SavedPage) => void;
   onDuplicateFound: (page: SavedPage) => void;
 }
 
-interface AddLinkFormState {
-  url: Accessor<string>;
-  submitting: Accessor<boolean>;
-  setError: Setter<string | undefined>;
-  setSubmitting: Setter<boolean>;
-}
-
-/**
- * `SP-ADD-1`: adding a link checks duplicates by normalized URL on the server.
- * A `409 SavedPageAlreadyExists` opens the existing page instead of erroring.
- */
-export function AddLinkDialog(props: AddLinkDialogProps): JSX.Element {
+const useAddLinkDialogForm = (props: AddLinkDialogProps) => {
   const [url, setUrl] = createSignal('');
   const [submitting, setSubmitting] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>(undefined);
-  const form: AddLinkFormState = { url, submitting, setError, setSubmitting };
 
   createOpenReset(
     () => props.open,
@@ -41,53 +29,78 @@ export function AddLinkDialog(props: AddLinkDialogProps): JSX.Element {
     }
   );
 
-  const submit = (event: SubmitEvent): void => {
+  const submit = async (event: SubmitEvent): Promise<void> => {
     event.preventDefault();
-    void submitAddLink(props, form);
+    if (submitting()) return;
+
+    const target = url().trim();
+    if (target.length === 0) return;
+
+    setSubmitting(true);
+    setError(undefined);
+
+    try {
+      const { page, created } = await createOrFindSavedPage(target);
+      finishAddLink(props, page, created);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  return { url, setUrl, submitting, error, submit };
+};
+
+/**
+ * `SP-ADD-1`: adding a link checks duplicates by normalized URL on the server.
+ * A `409 SavedPageAlreadyExists` opens the existing page instead of erroring.
+ */
+export function AddLinkDialog(props: AddLinkDialogProps): JSX.Element {
+  const form = useAddLinkDialogForm(props);
 
   return (
     <Dialog
       open={props.open}
       title={t('later.addLinkTitle')}
       closeLabel={t('common.close')}
-      busy={submitting()}
+      busy={form.submitting()}
       onClose={props.onClose}
     >
-      <AddLinkForm
-        url={url()}
-        error={error()}
-        busy={submitting()}
-        onUrl={setUrl}
-        onSubmit={submit}
-        onCancel={props.onClose}
-      />
+      <form
+        class="flex flex-col gap-4"
+        onSubmit={(event) => void form.submit(event)}
+      >
+        <Input
+          type="url"
+          required
+          label={t('later.urlLabel')}
+          placeholder={t('later.urlPlaceholder')}
+          value={form.url()}
+          disabled={form.submitting()}
+          error={form.error()}
+          onInput={(event) => form.setUrl(event.currentTarget.value)}
+        />
+        <DialogActions
+          busy={form.submitting()}
+          cancelLabel={t('common.cancel')}
+          submitLabel={t(
+            form.submitting() ? 'later.adding' : 'later.addSubmit'
+          )}
+          onCancel={props.onClose}
+        />
+      </form>
     </Dialog>
   );
 }
 
-const submitAddLink = async (
+const finishAddLink = (
   props: AddLinkDialogProps,
-  form: AddLinkFormState
-): Promise<void> => {
-  if (form.submitting()) return;
-
-  const target = form.url().trim();
-  if (target.length === 0) return;
-
-  form.setSubmitting(true);
-  form.setError(undefined);
-
-  try {
-    const { page, created } = await createOrFindSavedPage(target);
-    if (created) showToast(t('later.addedToast'), 'success');
-
-    props.onClose();
-    if (created) props.onSaved(page);
-    else props.onDuplicateFound(page);
-  } catch (err) {
-    form.setError(errorText(err));
-  } finally {
-    form.setSubmitting(false);
-  }
+  page: SavedPage,
+  created: boolean
+): void => {
+  if (created) showToast(t('later.addedToast'), 'success');
+  props.onClose();
+  if (created) props.onSaved(page);
+  else props.onDuplicateFound(page);
 };

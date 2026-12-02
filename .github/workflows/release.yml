@@ -16,8 +16,6 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -62,10 +60,6 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/devenv
-
-      - name: Install web dependencies
-        shell: devenv shell -- bash -e {0}
-        run: pnpm --dir web install --frozen-lockfile
 
       - name: Build release artifacts
         shell: devenv shell -- bash -e {0}

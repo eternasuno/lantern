@@ -3,7 +3,7 @@ package epub
 import (
 	"bytes"
 	"context"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"strings"
 	"testing"
 )
@@ -64,71 +64,70 @@ func TestBuildBooksSerializesChapterBodiesAsXML(t *testing.T) {
 func TestChapterNavOpfUncompressedBytesMatchesRenderedDelta(t *testing.T) {
 	t.Parallel()
 
-	identity := newBookIdentity(fixedEPUBTime())
 	meta := archiveMeta{
-		title:    "Lantern 2026-03-15 (987654/987654)",
+		title:    "Lantern (1/2)",
 		locale:   bookLocales[domain.KindleLanguageChinese],
-		identity: identity,
+		identity: newBookIdentity(fixedEPUBTime()),
 	}
-
-	const fillerSection = "Filler"
-
-	testCases := []struct {
-		index   int
-		title   string
-		section string
-		images  []imageManifestItem
-		remote  bool
-	}{
-		{index: 0, title: "Plain title", section: "Read Later"},
-		{index: 0, title: "Remote chapter", section: "Read Later", remote: true},
-		{index: 1, title: "Same section", section: fillerSection},
-		{index: 1, title: "Title & <escaped> > text", section: "Folder & <x>", images: []imageManifestItem{{number: 1, fileName: "img-0001.jpg", mediaType: "image/jpeg"}}},
-		{index: 9998, title: "Four digits", section: "订阅源"},
-		{index: 9999, title: "Five digits", section: "Next", images: []imageManifestItem{{number: 10000, fileName: "img-10000.png", mediaType: "image/png"}}},
-		{index: 9999, title: "Five digits same section", section: fillerSection},
-	}
-
-	renderNavOpfSize := func(m archiveMeta) int {
-		var buf bytes.Buffer
-		if err := writeNav(&buf, m); err != nil {
-			t.Fatalf("writeNav() error = %v", err)
+	before := renderedNavOpfSize(t, meta)
+	for i, ch := range []chapterMeta{
+		{title: "First", section: "Read Later", sectionNumber: 1},
+		{title: "Continuation", section: "Read Later", sectionNumber: 2},
+		{title: "Title & <escaped>", section: "订阅源 & <folder>", sectionNumber: 1, hasRemoteResources: true},
+	} {
+		var images []imageManifestItem
+		if i == 2 {
+			images = []imageManifestItem{{number: 1, fileName: "img-0001.png", mediaType: "image/png"}}
 		}
 
-		if err := writeNCX(&buf, m); err != nil {
-			t.Fatalf("writeNCX() error = %v", err)
-		}
-
-		if err := writeOPF(&buf, m); err != nil {
-			t.Fatalf("writeOPF() error = %v", err)
-		}
-
-		return buf.Len()
-	}
-
-	for _, tc := range testCases {
-		meta.chapters = nil
-		meta.images = nil
-		for len(meta.chapters) < tc.index {
-			meta.chapters = append(meta.chapters, chapterMeta{title: "filler", section: fillerSection, sectionNumber: len(meta.chapters) + 1})
-		}
-
-		startsSection := tc.index == 0 || tc.section != fillerSection
-		sectionNumber := 1
-		if !startsSection {
-			sectionNumber = tc.index + 1
-		}
-
-		before := renderNavOpfSize(meta)
-		ch := chapterMeta{title: tc.title, section: tc.section, sectionNumber: sectionNumber, hasRemoteResources: tc.remote}
 		meta.chapters = append(meta.chapters, ch)
-		meta.images = append(meta.images, tc.images...)
-		after := renderNavOpfSize(meta)
-
-		got := chapterNavOpfUncompressedBytes(tc.index, ch, startsSection, tc.images)
-		want := int64(after - before)
-		if got != want {
-			t.Fatalf("index %d %q: chapterNavOpfUncompressedBytes() = %d, want %d", tc.index, tc.title, got, want)
+		meta.images = append(meta.images, images...)
+		after := renderedNavOpfSize(t, meta)
+		got := chapterNavOpfUncompressedBytes(i, ch, i != 1, images)
+		if want := int64(after - before); got != want {
+			t.Fatalf("chapter %d: metadata estimate = %d, rendered delta = %d", i+1, got, want)
 		}
+
+		before = after
 	}
+
+	t.Run("five-digit numbering", func(t *testing.T) {
+		const chapterNumber = 10_000
+		chapterIndex := chapterNumber - 1
+		meta := archiveMeta{title: meta.title, locale: meta.locale, identity: meta.identity}
+		// The archive writers derive chapter indexes from slice positions.
+		meta.chapters = make([]chapterMeta, chapterIndex, chapterNumber)
+		meta.chapters[chapterIndex-1] = chapterMeta{title: "Previous", sectionNumber: 9_999}
+		meta.images = []imageManifestItem{{number: 9_999, fileName: "img-9999.png", mediaType: "image/png"}}
+		before := renderedNavOpfSize(t, meta)
+
+		chapter := chapterMeta{title: "Continuation", sectionNumber: 10_000}
+		images := []imageManifestItem{{number: 10_000, fileName: "img-10000.png", mediaType: "image/png"}}
+		meta.chapters = append(meta.chapters, chapter)
+		meta.images = append(meta.images, images...)
+		after := renderedNavOpfSize(t, meta)
+		got := chapterNavOpfUncompressedBytes(chapterIndex, chapter, false, images)
+		if want := int64(after - before); got != want {
+			t.Fatalf("chapter %d: metadata estimate = %d, rendered delta = %d", chapterNumber, got, want)
+		}
+	})
+}
+
+func renderedNavOpfSize(t *testing.T, meta archiveMeta) int {
+	t.Helper()
+
+	var buf bytes.Buffer
+	if err := writeNav(&buf, meta); err != nil {
+		t.Fatalf("writeNav() error = %v", err)
+	}
+
+	if err := writeNCX(&buf, meta); err != nil {
+		t.Fatalf("writeNCX() error = %v", err)
+	}
+
+	if err := writeOPF(&buf, meta); err != nil {
+		t.Fatalf("writeOPF() error = %v", err)
+	}
+
+	return buf.Len()
 }

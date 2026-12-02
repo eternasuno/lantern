@@ -3,16 +3,14 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"strings"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 // settingsQuery reads the singleton setting row with its kindle_schedule row
 // (absent while scheduled sending is off) in one snapshot.
-const settingsQuery = `SELECT retention, browserless_url, browserless_token, browserless_residential_proxy, kindle_email, kindle_language, sender_email, smtp_host, smtp_port, smtp_security, smtp_user, smtp_password, timezone, send_hour, send_minute, kindle_schedule.id, kindle_schedule.next_send_at
+const settingsQuery = `SELECT retention, browserless, smtp, kindle, kindle_schedule.next_send_at
 	FROM setting LEFT JOIN kindle_schedule ON kindle_schedule.setting_id = setting.id
 	WHERE setting.id = 1`
 
@@ -22,23 +20,11 @@ type SettingRepo struct {
 }
 
 type settingsRow struct {
-	retention                   int64
-	browserlessURL              sql.NullString
-	browserlessToken            sql.NullString
-	browserlessResidentialProxy int64
-	kindleEmail                 sql.NullString
-	kindleLanguage              string
-	senderEmail                 sql.NullString
-	smtpHost                    sql.NullString
-	smtpPort                    sql.NullInt64
-	smtpSecurity                sql.NullString
-	smtpUser                    sql.NullString
-	smtpPassword                sql.NullString
-	timezone                    sql.NullString
-	sendHour                    sql.NullInt64
-	sendMinute                  sql.NullInt64
-	scheduleID                  sql.NullString
-	nextSendAt                  sql.NullInt64
+	retention   int64
+	browserless sql.NullString
+	smtp        sql.NullString
+	kindle      sql.NullString
+	nextSendAt  sql.NullInt64
 }
 
 func (r *SettingRepo) Get(ctx context.Context) (domain.Settings, error) {
@@ -51,110 +37,92 @@ func (r *SettingRepo) Get(ctx context.Context) (domain.Settings, error) {
 }
 
 func settingsFromRow(row settingsRow) (domain.Settings, error) {
-	kindle := buildKindleSettings(row)
-	if err := validateStoredSchedule(kindle); err != nil {
+	browserless, err := browserlessFromColumn(row.browserless)
+	if err != nil {
 		return domain.Settings{}, err
 	}
 
-	if err := domain.ValidateKindleLanguage(domain.KindleLanguage(row.kindleLanguage)); err != nil {
-		return domain.Settings{}, domain.NewError(domain.ErrSettingRepositoryError, fmt.Errorf("stored kindle language %q is invalid", row.kindleLanguage))
+	smtp, err := smtpFromColumn(row.smtp)
+	if err != nil {
+		return domain.Settings{}, err
+	}
+
+	kindle, err := kindleFromColumn(row.kindle)
+	if err != nil {
+		return domain.Settings{}, err
+	}
+
+	scheduled := kindle != nil && kindle.Schedule != nil
+	if scheduled != row.nextSendAt.Valid {
+		return domain.Settings{}, corruptSetting("kindle", "schedule row mismatch")
+	}
+
+	if scheduled {
+		kindle.NextSendAt = optionalMillis(row.nextSendAt)
 	}
 
 	return domain.Settings{
 		Retention:   int(row.retention),
-		Browserless: buildBrowserlessSettings(row),
-		SMTP:        buildSMTPSettings(row),
+		Browserless: browserless,
+		SMTP:        smtp,
 		Kindle:      kindle,
 	}, nil
-}
-
-// Schedules are stored only after domain validation, so one that fails it (or
-// that validation would rewrite) is corrupt data: an internal persistence
-// failure, never a bad request.
-func validateStoredSchedule(kindle *domain.KindleSettings) error {
-	if kindle == nil || kindle.Schedule == nil {
-		return nil
-	}
-
-	validated, err := domain.ValidateKindleSchedule(*kindle.Schedule)
-	if err == nil && validated == *kindle.Schedule {
-		return nil
-	}
-
-	return domain.NewError(domain.ErrSettingRepositoryError, fmt.Errorf("stored kindle schedule %+v is invalid", *kindle.Schedule))
 }
 
 func loadSettingsRow(ctx context.Context, querier rowQuerier) (settingsRow, error) {
 	var s settingsRow
 	err := querier.QueryRowContext(ctx, settingsQuery).Scan(
 		&s.retention,
-		&s.browserlessURL,
-		&s.browserlessToken,
-		&s.browserlessResidentialProxy,
-		&s.kindleEmail,
-		&s.kindleLanguage,
-		&s.senderEmail,
-		&s.smtpHost,
-		&s.smtpPort,
-		&s.smtpSecurity,
-		&s.smtpUser,
-		&s.smtpPassword,
-		&s.timezone,
-		&s.sendHour,
-		&s.sendMinute,
-		&s.scheduleID,
+		&s.browserless,
+		&s.smtp,
+		&s.kindle,
 		&s.nextSendAt,
 	)
 
 	return s, err
 }
 
-func buildBrowserlessSettings(s settingsRow) *domain.BrowserlessSettings {
-	if !s.browserlessURL.Valid {
-		return nil
+// updateSettingsInTx loads and validates the stored settings, applies change,
+// and writes the result back in the same write transaction.
+func (r *SettingRepo) updateSettingsInTx(ctx context.Context, change func(tx *sql.Tx, current domain.Settings) error) error {
+	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
+		row, err := loadSettingsRow(ctx, tx)
+		if err != nil {
+			return err
+		}
+
+		current, err := settingsFromRow(row)
+		if err != nil {
+			return err
+		}
+
+		return change(tx, current)
+	})
+	if err != nil {
+		return wrapRepositoryError(err, domain.ErrSettingRepositoryError)
 	}
 
-	return &domain.BrowserlessSettings{
-		URL:              s.browserlessURL.String,
-		Token:            optionalText(s.browserlessToken),
-		ResidentialProxy: intBool(s.browserlessResidentialProxy),
-	}
+	return nil
 }
 
-func buildSMTPSettings(s settingsRow) *domain.SMTPSettings {
-	if !hasSMTPSettings(s.senderEmail, s.smtpHost, s.smtpPort, s.smtpSecurity) {
-		return nil
+// Fixed per-group statements keep column names out of string concatenation.
+const (
+	updateBrowserlessSetting = `UPDATE setting SET browserless = ? WHERE id = 1`
+	updateSMTPSetting        = `UPDATE setting SET smtp = ? WHERE id = 1`
+	updateKindleSetting      = `UPDATE setting SET kindle = ? WHERE id = 1`
+)
+
+// writeSettingColumn stores one group document. Deleting a group sets its
+// column to NULL directly.
+func writeSettingColumn(ctx context.Context, tx *sql.Tx, statement string, value any) error {
+	encoded, err := encodeSetting(value)
+	if err != nil {
+		return err
 	}
 
-	return &domain.SMTPSettings{
-		SenderEmail: s.senderEmail.String,
-		Host:        s.smtpHost.String,
-		Port:        int(s.smtpPort.Int64),
-		Security:    domain.SMTPSecurity(s.smtpSecurity.String),
-		User:        optionalText(s.smtpUser),
-		Password:    optionalText(s.smtpPassword),
-	}
-}
+	_, err = tx.ExecContext(ctx, statement, encoded)
 
-func buildKindleSettings(s settingsRow) *domain.KindleSettings {
-	if !s.kindleEmail.Valid {
-		return nil
-	}
-
-	return &domain.KindleSettings{
-		KindleEmail: s.kindleEmail.String,
-		Language:    domain.KindleLanguage(s.kindleLanguage),
-		Schedule:    buildKindleSchedule(s),
-		NextSendAt:  optionalMillis(s.nextSendAt),
-	}
-}
-
-func buildKindleSchedule(s settingsRow) *domain.KindleSchedule {
-	if !s.sendHour.Valid || !s.sendMinute.Valid || !s.timezone.Valid {
-		return nil
-	}
-
-	return &domain.KindleSchedule{Hour: int(s.sendHour.Int64), Minute: int(s.sendMinute.Int64), Timezone: s.timezone.String}
+	return err
 }
 
 const pruneFeedItemsQuery = `DELETE FROM feed_item WHERE id IN (
@@ -193,10 +161,6 @@ func updateRetentionInTx(ctx context.Context, tx *sql.Tx, retention int) error {
 }
 
 func (r *SettingRepo) UpdateRetention(ctx context.Context, retention int) error {
-	if err := domain.ValidateRetention(retention); err != nil {
-		return err
-	}
-
 	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
 		return updateRetentionInTx(ctx, tx, retention)
 	})
@@ -208,37 +172,30 @@ func (r *SettingRepo) UpdateRetention(ctx context.Context, retention int) error 
 }
 
 func (r *SettingRepo) UpdateBrowserless(ctx context.Context, browserless domain.BrowserlessSettings) error {
-	query := `UPDATE setting SET browserless_url = ?, browserless_residential_proxy = ?`
-	args := []any{browserless.URL, boolInt(browserless.ResidentialProxy)}
+	return r.updateSettingsInTx(ctx, func(tx *sql.Tx, current domain.Settings) error {
+		if browserless.Token == nil && current.Browserless != nil {
+			browserless.Token = current.Browserless.Token
+		}
 
-	if browserless.Token != nil && strings.TrimSpace(*browserless.Token) != "" {
-		query += `, browserless_token = ?`
-		args = append(args, *browserless.Token)
-	}
-
-	query += ` WHERE id = 1`
-
-	if _, err := r.write.ExecContext(ctx, query, args...); err != nil {
-		return domain.NewError(domain.ErrSettingRepositoryError, err)
-	}
-
-	return nil
+		return writeSettingColumn(ctx, tx, updateBrowserlessSetting, browserlessToStored(browserless))
+	})
 }
 
 func (r *SettingRepo) DeleteBrowserlessToken(ctx context.Context) error {
-	if _, err := r.write.ExecContext(ctx, `UPDATE setting SET browserless_token = NULL WHERE id = 1`); err != nil {
-		return domain.NewError(domain.ErrSettingRepositoryError, err)
-	}
+	return r.updateSettingsInTx(ctx, func(tx *sql.Tx, current domain.Settings) error {
+		if current.Browserless == nil {
+			return nil
+		}
 
-	return nil
+		cleared := *current.Browserless
+		cleared.Token = nil
+
+		return writeSettingColumn(ctx, tx, updateBrowserlessSetting, browserlessToStored(cleared))
+	})
 }
 
 func (r *SettingRepo) DeleteBrowserless(ctx context.Context) error {
-	_, err := r.write.ExecContext(
-		ctx,
-		`UPDATE setting SET browserless_url = NULL, browserless_token = NULL, browserless_residential_proxy = 0 WHERE id = 1`,
-	)
-	if err != nil {
+	if _, err := r.write.ExecContext(ctx, `UPDATE setting SET browserless = NULL WHERE id = 1`); err != nil {
 		return domain.NewError(domain.ErrSettingRepositoryError, err)
 	}
 
@@ -246,43 +203,30 @@ func (r *SettingRepo) DeleteBrowserless(ctx context.Context) error {
 }
 
 func (r *SettingRepo) UpdateSMTP(ctx context.Context, smtp domain.SMTPSettings) error {
-	query := `UPDATE setting SET sender_email = ?, smtp_host = ?, smtp_port = ?, smtp_security = ?, smtp_user = ?`
-	args := []any{
-		smtp.SenderEmail,
-		smtp.Host,
-		smtp.Port,
-		string(smtp.Security),
-		optionalString(smtp.User),
-	}
+	return r.updateSettingsInTx(ctx, func(tx *sql.Tx, current domain.Settings) error {
+		if smtp.Password == nil && current.SMTP != nil {
+			smtp.Password = current.SMTP.Password
+		}
 
-	if smtp.Password != nil && strings.TrimSpace(*smtp.Password) != "" {
-		query += `, smtp_password = ?`
-		args = append(args, *smtp.Password)
-	}
-
-	query += ` WHERE id = 1`
-
-	if _, err := r.write.ExecContext(ctx, query, args...); err != nil {
-		return domain.NewError(domain.ErrSettingRepositoryError, err)
-	}
-
-	return nil
+		return writeSettingColumn(ctx, tx, updateSMTPSetting, smtpToStored(smtp))
+	})
 }
 
 func (r *SettingRepo) DeleteSMTPPassword(ctx context.Context) error {
-	if _, err := r.write.ExecContext(ctx, `UPDATE setting SET smtp_password = NULL WHERE id = 1`); err != nil {
-		return domain.NewError(domain.ErrSettingRepositoryError, err)
-	}
+	return r.updateSettingsInTx(ctx, func(tx *sql.Tx, current domain.Settings) error {
+		if current.SMTP == nil {
+			return nil
+		}
 
-	return nil
+		cleared := *current.SMTP
+		cleared.Password = nil
+
+		return writeSettingColumn(ctx, tx, updateSMTPSetting, smtpToStored(cleared))
+	})
 }
 
 func (r *SettingRepo) DeleteSMTP(ctx context.Context) error {
-	_, err := r.write.ExecContext(
-		ctx,
-		`UPDATE setting SET sender_email = NULL, smtp_host = NULL, smtp_port = NULL, smtp_security = NULL, smtp_user = NULL, smtp_password = NULL WHERE id = 1`,
-	)
-	if err != nil {
+	if _, err := r.write.ExecContext(ctx, `UPDATE setting SET smtp = NULL WHERE id = 1`); err != nil {
 		return domain.NewError(domain.ErrSettingRepositoryError, err)
 	}
 
@@ -302,56 +246,27 @@ func (r *SettingRepo) UpdateKindle(ctx context.Context, kindle domain.KindleSett
 		}
 	}
 
-	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
-		current, err := loadSettingsRow(ctx, tx)
-		if err != nil {
-			return err
-		}
-
-		if !hasSMTPSettings(current.senderEmail, current.smtpHost, current.smtpPort, current.smtpSecurity) {
+	return r.updateSettingsInTx(ctx, func(tx *sql.Tx, current domain.Settings) error {
+		if current.SMTP == nil {
 			return domain.NewError(domain.ErrSMTPNotConfigured, nil)
 		}
 
-		hour, minute, timezone := scheduleColumns(kindle.Schedule)
-		_, err = tx.ExecContext(
-			ctx,
-			`UPDATE setting SET kindle_email = ?, kindle_language = ?, send_hour = ?, send_minute = ?, timezone = ? WHERE id = 1`,
-			kindle.KindleEmail,
-			string(kindle.Language),
-			hour,
-			minute,
-			timezone,
-		)
-		if err != nil {
+		if err := writeSettingColumn(ctx, tx, updateKindleSetting, kindleToStored(kindle)); err != nil {
 			return err
 		}
 
-		return saveKindleScheduleInTx(ctx, tx, current, kindle.Schedule, now)
+		return saveKindleScheduleInTx(ctx, tx, current.Kindle, kindle.Schedule, now)
 	})
-	if err != nil {
-		return wrapRepositoryError(err, domain.ErrSettingRepositoryError)
-	}
-
-	return nil
 }
 
-func scheduleColumns(schedule *domain.KindleSchedule) (hour any, minute any, timezone any) {
-	if schedule == nil {
-		return nil, nil, nil
-	}
-
-	return schedule.Hour, schedule.Minute, schedule.Timezone
-}
-
-func saveKindleScheduleInTx(ctx context.Context, tx *sql.Tx, current settingsRow, schedule *domain.KindleSchedule, now time.Time) error {
+func saveKindleScheduleInTx(ctx context.Context, tx *sql.Tx, current *domain.KindleSettings, schedule *domain.KindleSchedule, now time.Time) error {
 	if schedule == nil {
 		_, err := tx.ExecContext(ctx, `DELETE FROM kindle_schedule WHERE setting_id = 1`)
 
 		return err
 	}
 
-	previous := buildKindleSchedule(current)
-	if current.scheduleID.Valid && previous != nil && *previous == *schedule {
+	if current != nil && current.Schedule != nil && *current.Schedule == *schedule {
 		return nil
 	}
 
@@ -361,17 +276,8 @@ func saveKindleScheduleInTx(ctx context.Context, tx *sql.Tx, current settingsRow
 	}
 
 	nextSendAt := timeToMillis(domain.NextKindleOccurrence(*schedule, loc, now))
-	if current.scheduleID.Valid {
-		_, err = tx.ExecContext(ctx, `UPDATE kindle_schedule SET next_send_at = ? WHERE id = ?`, nextSendAt, current.scheduleID.String)
-
-		return err
-	}
-
-	_, err = tx.ExecContext(ctx, `INSERT INTO kindle_schedule (id, setting_id, next_send_at) VALUES (?, 1, ?)`, domain.NewID(), nextSendAt)
+	_, err = tx.ExecContext(ctx, `INSERT INTO kindle_schedule (setting_id, next_send_at) VALUES (1, ?)
+		ON CONFLICT (setting_id) DO UPDATE SET next_send_at = excluded.next_send_at`, nextSendAt)
 
 	return err
-}
-
-func hasSMTPSettings(senderEmail sql.NullString, smtpHost sql.NullString, smtpPort sql.NullInt64, smtpSecurity sql.NullString) bool {
-	return senderEmail.Valid && smtpHost.Valid && smtpPort.Valid && smtpSecurity.Valid
 }

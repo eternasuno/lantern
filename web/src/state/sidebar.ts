@@ -15,8 +15,8 @@ import {
 import { getItem, setItem } from './storage';
 
 /** `FD-FOLDER-2`: folder collapse state persists in `localStorage`. */
-export const COLLAPSED_FOLDERS_STORAGE_KEY = 'reader.collapsedFolders';
-export const SIDEBAR_COLLAPSED_STORAGE_KEY = 'reader.sidebarCollapsed';
+export const COLLAPSED_FOLDERS_STORAGE_KEY = 'lantern.collapsedFolders';
+export const SIDEBAR_COLLAPSED_STORAGE_KEY = 'lantern.sidebarCollapsed';
 
 const [feeds, setFeeds] = createSignal<ReadonlyArray<Feed>>([]);
 const [folders, setFolders] = createSignal<ReadonlyArray<Folder>>([]);

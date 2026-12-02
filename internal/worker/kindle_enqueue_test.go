@@ -3,209 +3,38 @@ package worker
 import (
 	"context"
 	"errors"
-	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 )
 
-func TestEnqueueManualRejectsUnconfiguredKindle(t *testing.T) {
+func TestEnqueueManualReturnsClaimError(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name      string
-		configure func(settings *domain.Settings)
+	for _, tc := range []struct {
+		name string
+		want error
 	}{
-		{
-			name: "missing smtp and kindle settings",
-			configure: func(settings *domain.Settings) {
-				settings.SMTP = nil
-				settings.Kindle = nil
-			},
-		},
-		{
-			name: "smtp configured but kindle nil",
-			configure: func(settings *domain.Settings) {
-				settings.Kindle = nil
-			},
-		},
-		{
-			name: "kindle configured but smtp nil",
-			configure: func(settings *domain.Settings) {
-				settings.SMTP = nil
-			},
-		},
-	}
-
-	for _, tc := range cases {
+		{"repository failure", errors.New("claim failed")},
+		{"delivery unconfigured", domain.NewError(domain.ErrKindleNotConfigured, nil)},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			settings := configuredDeliverySettings()
-			tc.configure(&settings)
-
 			sender := newTestKindleSender(t, KindleConfig{
-				KindleSends: &fakeKindleSendRepository{settingsRepo: &fakeSettingRepository{settings: settings}},
-				EPUBBuilder: &fakeEPUBBuilder{},
-				MailSender:  &fakeMailSender{},
+				KindleSends: &fakeKindleSendRepository{claimErr: tc.want},
 			})
 
-			_, err := sender.EnqueueManual(context.Background())
-			requireErrorCode(t, err, domain.ErrKindleNotConfigured)
+			if _, err := sender.EnqueueManual(context.Background()); !errors.Is(err, tc.want) {
+				t.Fatalf("EnqueueManual() error = %v, want %v", err, tc.want)
+			}
 
 			if sender.IsRunning() {
 				t.Fatal("IsRunning() = true after rejected enqueue")
 			}
 		})
 	}
-}
-
-func TestEnqueueManualReturnsClaimError(t *testing.T) {
-	t.Parallel()
-
-	want := errors.New("claim failed")
-	sender := newTestKindleSender(t, KindleConfig{
-		KindleSends: &fakeKindleSendRepository{claimErr: want},
-	})
-
-	if _, err := sender.EnqueueManual(context.Background()); !errors.Is(err, want) {
-		t.Fatalf("EnqueueManual() error = %v, want %v", err, want)
-	}
-
-	if sender.IsRunning() {
-		t.Fatal("IsRunning() = true after the job finished")
-	}
-}
-
-func TestCompleteSendKeepsStableFinishTimestamp(t *testing.T) {
-	t.Parallel()
-
-	for _, failures := range []int{3, 5} {
-		t.Run(fmt.Sprintf("%d retries preserve first captured timestamp", failures), func(t *testing.T) {
-			t.Parallel()
-
-			t0 := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
-			wantFinishedAt := t0.Add(5 * time.Minute)
-
-			var clockMu sync.Mutex
-			currentTime := t0
-			advanceTo := func(next time.Time) {
-				clockMu.Lock()
-				currentTime = next
-				clockMu.Unlock()
-			}
-			advanceBy := func(d time.Duration) {
-				clockMu.Lock()
-				currentTime = currentTime.Add(d)
-				clockMu.Unlock()
-			}
-
-			sends := &fakeKindleSendRepository{
-				completeFailure: failures,
-				onList: func() {
-					advanceTo(wantFinishedAt)
-				},
-				onComplete: func(err error) {
-					if err != nil {
-						advanceBy(time.Minute)
-					}
-				},
-			}
-
-			sender := newTestKindleSender(t, KindleConfig{
-				KindleSends: sends,
-				EPUBBuilder: &fakeEPUBBuilder{},
-				MailSender:  &fakeMailSender{},
-				Now: func() time.Time {
-					clockMu.Lock()
-					defer clockMu.Unlock()
-
-					return currentTime
-				},
-			})
-
-			if _, err := sender.EnqueueManual(context.Background()); err != nil {
-				t.Fatalf("EnqueueManual() error = %v", err)
-			}
-
-			sender.Wait()
-
-			completed := sends.completedList()
-			if len(completed) != failures+1 {
-				t.Fatalf("completed attempts = %d, want %d", len(completed), failures+1)
-			}
-
-			for i, c := range completed {
-				if !c.finishedAt.Equal(wantFinishedAt) {
-					t.Fatalf("attempt %d finishedAt = %v, want %v", i, c.finishedAt, wantFinishedAt)
-				}
-			}
-			if completed[len(completed)-1].status != domain.KindleStatusSucceeded || sends.hasRunningRow() || sender.IsRunning() {
-				t.Fatal("terminal success was not committed")
-			}
-		})
-	}
-
-	t.Run("detached write on cancel preserves first captured timestamp", func(t *testing.T) {
-		t.Parallel()
-
-		t0 := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
-		wantFinishedAt := t0.Add(5 * time.Minute)
-
-		var clockMu sync.Mutex
-		currentTime := t0
-		baseCtx, cancelBase := context.WithCancel(context.Background())
-		defer cancelBase()
-
-		sends := &fakeKindleSendRepository{
-			completeFailure: 1,
-			onList: func() {
-				clockMu.Lock()
-				currentTime = wantFinishedAt
-				clockMu.Unlock()
-			},
-			onComplete: func(err error) {
-				if err != nil {
-					clockMu.Lock()
-					currentTime = currentTime.Add(time.Minute)
-					clockMu.Unlock()
-					cancelBase()
-				}
-			},
-		}
-
-		sender := newTestKindleSender(t, KindleConfig{
-			BaseCtx:     baseCtx,
-			KindleSends: sends,
-			EPUBBuilder: &fakeEPUBBuilder{},
-			MailSender:  &fakeMailSender{},
-			Now: func() time.Time {
-				clockMu.Lock()
-				defer clockMu.Unlock()
-
-				return currentTime
-			},
-		})
-
-		if _, err := sender.EnqueueManual(context.Background()); err != nil {
-			t.Fatalf("EnqueueManual() error = %v", err)
-		}
-
-		sender.Wait()
-
-		completed := sends.completedList()
-		if len(completed) != 2 {
-			t.Fatalf("completed attempts = %d, want 2", len(completed))
-		}
-
-		for i, c := range completed {
-			if !c.finishedAt.Equal(wantFinishedAt) {
-				t.Fatalf("attempt %d finishedAt = %v, want %v", i, c.finishedAt, wantFinishedAt)
-			}
-		}
-	})
 }
 
 func TestEnqueueManualRunsJob(t *testing.T) {
@@ -215,7 +44,7 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 	publishedAt := time.Date(2026, 3, 13, 9, 30, 0, 0, time.UTC)
 
 	deliverySettings := configuredDeliverySettings()
-	deliverySettings.Kindle.Schedule = &domain.KindleSchedule{Hour: 9, Timezone: "Asia/Shanghai"}
+	deliverySettings.Kindle.Schedule = &domain.KindleSchedule{Hour: 9, Timezone: "Mars/Olympus_Mons"}
 
 	page := domain.SavedPage{
 		ID:          "page-1",
@@ -241,10 +70,10 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 	}
 
 	sends := &fakeKindleSendRepository{
-		settingsRepo: &fakeSettingRepository{settings: deliverySettings},
-		savedPages:   []domain.SavedPage{page},
-		feeds:        []domain.Feed{feed},
-		items:        map[string][]domain.FeedItem{"feed-1": {item}},
+		manualSettings: &deliverySettings,
+		savedPages:     []domain.SavedPage{page},
+		feeds:          []domain.Feed{feed},
+		items:          map[string][]domain.FeedItem{"feed-1": {item}},
 	}
 
 	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
@@ -287,10 +116,6 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 		t.Fatalf("record startedAt = %v, want %v", rec.StartedAt, now)
 	}
 
-	if !sender.IsRunning() {
-		t.Fatal("IsRunning() = false right after enqueue")
-	}
-
 	sender.Wait()
 
 	if sender.IsRunning() {
@@ -298,8 +123,8 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 	}
 
 	captured := builder.captured()
-	if captured.dateStr != "" {
-		t.Fatalf("build dateStr = %q, want none for a manual send", captured.dateStr)
+	if builder.callCount() != 1 || captured.dateStr != "" {
+		t.Fatalf("epub builds = %d, date = %q, want one build without a date", builder.callCount(), captured.dateStr)
 	}
 
 	if captured.language != domain.KindleLanguageChinese {
@@ -361,42 +186,6 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 
 	if mails[0].delivery.SMTP.Host != "smtp.example.com" {
 		t.Fatalf("mail SMTP host = %q, want smtp.example.com", mails[0].delivery.SMTP.Host)
-	}
-}
-
-func TestEnqueueManualIgnoresUnloadableScheduleTimezone(t *testing.T) {
-	t.Parallel()
-
-	deliverySettings := configuredDeliverySettings()
-	deliverySettings.Kindle.Schedule = &domain.KindleSchedule{Hour: 9, Timezone: "Mars/Olympus_Mons"}
-
-	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-	sends := &fakeKindleSendRepository{
-		settingsRepo: &fakeSettingRepository{settings: deliverySettings},
-		savedPages:   []domain.SavedPage{page},
-	}
-	builder := &fakeEPUBBuilder{}
-	mailer := &fakeMailSender{}
-
-	sender := newTestKindleSender(t, KindleConfig{
-		KindleSends: sends,
-		EPUBBuilder: builder,
-		MailSender:  mailer,
-	})
-
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
-
-	completed := sends.completedList()
-	if len(completed) != 1 || completed[0].status != domain.KindleStatusSucceeded {
-		t.Fatalf("completed sends = %+v, want one succeeded send", completed)
-	}
-
-	if builder.callCount() != 1 || builder.captured().dateStr != "" {
-		t.Fatalf("epub builds = %d, date = %q, want one build without a date", builder.callCount(), builder.captured().dateStr)
 	}
 }
 

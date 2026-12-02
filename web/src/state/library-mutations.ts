@@ -5,8 +5,6 @@
 
 import { onSessionCleared } from './session';
 
-let mutationEpoch = 0;
-
 interface FeedMoveIntent {
   token: number;
   targetFolderId: string | null;
@@ -116,44 +114,33 @@ class FeedMoveTracker {
 
 export class LatestTokenMap {
   private nextToken = 0;
-  private epoch = mutationEpoch;
   private readonly tokens = new Map<string, number>();
 
-  private syncEpoch(): void {
-    if (this.epoch === mutationEpoch) return;
-    this.epoch = mutationEpoch;
-    this.tokens.clear();
-  }
-
   claim(key: string): number {
-    this.syncEpoch();
     this.nextToken += 1;
     this.tokens.set(key, this.nextToken);
+
     return this.nextToken;
   }
 
   isCurrent(key: string, token: number): boolean {
-    this.syncEpoch();
     return this.tokens.get(key) === token;
   }
 
   release(key: string, token: number): void {
-    this.syncEpoch();
     if (this.tokens.get(key) === token) {
       this.tokens.delete(key);
     }
   }
 
   reset(): void {
-    this.epoch = mutationEpoch;
     this.tokens.clear();
   }
 }
 
 export const feedMoveTracker = new FeedMoveTracker();
 
-export const clearLibraryMutationsState = (): void => {
-  mutationEpoch += 1;
+const clearLibraryMutationsState = (): void => {
   feedMoveTracker.reset();
 };
 

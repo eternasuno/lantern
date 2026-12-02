@@ -60,9 +60,6 @@ export const isUuidV7 = (value: unknown): value is string =>
 const isOptionalString = (value: unknown): value is string | undefined =>
   value === undefined || typeof value === 'string';
 
-const isNullableString = (value: unknown): value is string | null | undefined =>
-  value === undefined || value === null || typeof value === 'string';
-
 const isOptionalBoolean = (value: unknown): value is boolean | undefined =>
   value === undefined || typeof value === 'boolean';
 
@@ -130,7 +127,7 @@ export const decodeSavedPageOrder = decodeWith(
     isArrayOf(isUuidV7)(value.ids)
 );
 
-export const decodeItems =
+const decodeItems =
   <T>(guard: TypeGuard<T>): Decoder<{ items: Array<T> }> =>
   (payload, status) => ({
     items: decodeField('items', isArrayOf(guard))(payload, status),
@@ -158,7 +155,7 @@ export const isFeed: TypeGuard<Feed> = (value): value is Feed =>
   isString(value.id) &&
   isServerHttpUrl(value.url) &&
   isString(value.title) &&
-  isNullableString(value.folderId) &&
+  isOptionalString(value.folderId) &&
   isOptionalString(value.updatedAt) &&
   isFiniteNumber(value.failureCount) &&
   isOptionalString(value.lastError) &&
@@ -167,19 +164,19 @@ export const isFeed: TypeGuard<Feed> = (value): value is Feed =>
   isReaderMode(value.readerMode) &&
   isSortOrder(value.order);
 
-export const isFeedUnreadCount: TypeGuard<FeedUnreadCount> = (
+const isFeedUnreadCount: TypeGuard<FeedUnreadCount> = (
   value
 ): value is FeedUnreadCount =>
   isRecord(value) && isString(value.feedId) && isFiniteNumber(value.count);
 
-export const isUnreadCounts: TypeGuard<UnreadCounts> = (
+const isUnreadCounts: TypeGuard<UnreadCounts> = (
   value
 ): value is UnreadCounts =>
   isRecord(value) &&
   isArrayOf(isFeedUnreadCount)(value.items) &&
   isUuidV7(value.boundary);
 
-export const isSavedPageUnreadCount: TypeGuard<SavedPageUnreadCount> = (
+const isSavedPageUnreadCount: TypeGuard<SavedPageUnreadCount> = (
   value
 ): value is SavedPageUnreadCount =>
   isRecord(value) && isFiniteNumber(value.count) && isUuidV7(value.boundary);

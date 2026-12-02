@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 // RequestRefresh makes the feed due at now unless it is already due, and ignores a
@@ -188,7 +188,7 @@ func finishFeedRefresh(ctx context.Context, tx *sql.Tx, attemptID string, feedID
 		ctx,
 		finishFeedRefreshQuery,
 		string(status),
-		optionalString(errSummary),
+		errSummary,
 		timeToMillis(finishedAt),
 		attemptID,
 		feedID,
@@ -238,8 +238,8 @@ func updateFeedSyncMeta(ctx context.Context, tx *sql.Tx, feedID string, meta dom
 		ctx,
 		`UPDATE feed SET title = ?, site_url = ?, icon_url = ? WHERE id = ?`,
 		meta.Title,
-		optionalString(meta.SiteURL),
-		optionalString(meta.IconURL),
+		meta.SiteURL,
+		meta.IconURL,
 		feedID,
 	)
 
@@ -255,9 +255,9 @@ func insertSyncItems(ctx context.Context, tx *sql.Tx, feedID string, items []dom
 			feedID,
 			item.URL.Raw(),
 			item.Title,
-			optionalString(item.Description),
-			optionalString(item.Content),
-			optionalString(item.ExtractedContent),
+			item.Description,
+			item.Content,
+			item.ExtractedContent,
 			optionalTime(item.PublishedAt),
 			boolInt(item.Read),
 		)
@@ -274,12 +274,7 @@ func deleteSyncItems(ctx context.Context, tx *sql.Tx, feedID string, deleteIDs [
 		return nil
 	}
 
-	payload, err := encodeIDs(deleteIDs)
-	if err != nil {
-		return err
-	}
-
-	_, err = tx.ExecContext(ctx, `DELETE FROM feed_item WHERE feed_id = ? AND id IN (SELECT value FROM json_each(?))`, feedID, payload)
+	_, err := tx.ExecContext(ctx, `DELETE FROM feed_item WHERE feed_id = ? AND id IN (SELECT value FROM json_each(?))`, feedID, encodeIDs(deleteIDs))
 
 	return err
 }

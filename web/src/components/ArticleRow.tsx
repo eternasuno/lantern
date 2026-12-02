@@ -15,7 +15,7 @@ import { isGroupedScope } from './articleListScope';
 import { openInNewTab } from './openInNewTab';
 import { SiteIcon } from './SiteIcon';
 
-export interface ArticleRowProps {
+interface ArticleRowProps {
   row: LibraryArticle;
   scope: LibraryScope;
   unreadOnly: boolean;

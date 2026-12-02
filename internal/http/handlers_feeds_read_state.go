@@ -1,9 +1,10 @@
 package httpserver
 
 import (
+	"context"
 	"net/http"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 type feedUnreadCountJSON struct {
@@ -32,19 +33,21 @@ func (s *server) handleFeedUnreadCounts(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, unreadCountsResponse{Items: converted, Boundary: boundary})
 }
 
-func (s *server) handleFeedMarkRead(w http.ResponseWriter, r *http.Request) {
-	before, err := decodeReadAllBefore(w, r)
-	if err != nil {
-		writeError(w, err)
+func handleMarkScopeRead(repo domain.FeedItemRepository, markRead func(domain.FeedItemRepository, context.Context, string, string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		before, err := decodeReadAllBefore(w, r)
+		if err != nil {
+			writeError(w, err)
 
-		return
+			return
+		}
+
+		if err := markRead(repo, r.Context(), r.PathValue("id"), before); err != nil {
+			writeError(w, err)
+
+			return
+		}
+
+		writeNoContent(w)
 	}
-
-	if err := s.cfg.FeedItems.MarkFeedRead(r.Context(), r.PathValue("id"), before); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
 }

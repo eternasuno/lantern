@@ -48,17 +48,12 @@ func ParseOPML(data []byte) (OPMLDocument, error) {
 	}
 
 	parsed := opmlXMLDocument{}
-	decoder := xml.NewDecoder(bytes.NewReader(payload))
-	if err := opmlDecodeRoot(decoder, payload, &parsed); err != nil {
-		return OPMLDocument{}, err
+	if err := xml.Unmarshal(payload, &parsed); err != nil {
+		return OPMLDocument{}, NewError(ErrInvalidOpml, err)
 	}
 
 	if parsed.Body == nil {
 		return OPMLDocument{}, NewError(ErrInvalidOpml, errors.New("opml body is missing"))
-	}
-
-	if err := opmlCheckTrailing(decoder, payload); err != nil {
-		return OPMLDocument{}, err
 	}
 
 	state := opmlWalkState{
@@ -74,6 +69,7 @@ type opmlTokenValidator struct {
 	outlines  int
 	depth     int
 	seenToken bool
+	seenRoot  bool
 }
 
 func validateOPMLPayload(payload []byte) error {
@@ -81,8 +77,9 @@ func validateOPMLPayload(payload []byte) error {
 	var validator opmlTokenValidator
 
 	for {
+		start := decoder.InputOffset()
 		tok, err := decoder.Token()
-		if errors.Is(err, io.EOF) {
+		if errors.Is(err, io.EOF) && validator.seenRoot {
 			return nil
 		}
 
@@ -90,13 +87,13 @@ func validateOPMLPayload(payload []byte) error {
 			return NewError(ErrInvalidOpml, err)
 		}
 
-		if err := validator.handleToken(tok); err != nil {
+		if err := validator.handleToken(tok, payload[start:decoder.InputOffset()]); err != nil {
 			return err
 		}
 	}
 }
 
-func (v *opmlTokenValidator) handleToken(tok xml.Token) error {
+func (v *opmlTokenValidator) handleToken(tok xml.Token, raw []byte) error {
 	isFirst := !v.seenToken
 	v.seenToken = true
 
@@ -111,12 +108,32 @@ func (v *opmlTokenValidator) handleToken(tok xml.Token) error {
 		return v.handleStartElement(typed)
 	case xml.EndElement:
 		v.depth--
+	case xml.CharData:
+		if v.depth == 0 && !isXMLWhitespacePair(typed, raw) {
+			if v.seenRoot {
+				return NewError(ErrInvalidOpml, errors.New("unexpected content after the opml root element"))
+			}
+
+			return NewError(ErrInvalidOpml, errors.New("unexpected content before the opml root element"))
+		}
 	}
 
 	return nil
 }
 
 func (v *opmlTokenValidator) handleStartElement(start xml.StartElement) error {
+	if v.depth == 0 {
+		if v.seenRoot {
+			return NewError(ErrInvalidOpml, errors.New("unexpected element after the opml root element"))
+		}
+
+		if start.Name.Local != "opml" {
+			return NewError(ErrInvalidOpml, errors.New("opml root element is missing"))
+		}
+
+		v.seenRoot = true
+	}
+
 	if opmlHasDuplicateAttr(start.Attr) {
 		return NewError(ErrInvalidOpml, errors.New("opml element has duplicate attribute"))
 	}
@@ -193,13 +210,7 @@ func isInvalidEmptyRSSOutline(outline opmlXMLOutline) bool {
 }
 
 func (s *opmlWalkState) addFeed(outline opmlXMLOutline, rawXMLURL string, folder *string) {
-	xmlURL := strings.TrimSpace(rawXMLURL)
-	if xmlURL == "" {
-		s.document.SkippedInvalid++
-		return
-	}
-
-	feedURL, err := ParseNormalizedURL(xmlURL, ErrFeedUrlInvalid)
+	feedURL, err := ParseNormalizedURL(rawXMLURL, ErrFeedUrlInvalid)
 	if err != nil {
 		s.document.SkippedInvalid++
 		return
@@ -216,85 +227,6 @@ func (s *opmlWalkState) addFeed(outline opmlXMLOutline, rawXMLURL string, folder
 		Title:      opmlFeedTitle(outline, feedURL),
 		FolderName: folder,
 	})
-}
-
-func opmlDecodeRoot(decoder *xml.Decoder, payload []byte, parsed *opmlXMLDocument) error {
-	for {
-		start := decoder.InputOffset()
-		tok, err := decoder.Token()
-		end := decoder.InputOffset()
-		if err != nil {
-			return NewError(ErrInvalidOpml, err)
-		}
-
-		done, err := opmlHandleRootToken(decoder, tok, payload[start:end], parsed)
-		if err != nil || done {
-			return err
-		}
-	}
-}
-
-func opmlHandleRootToken(decoder *xml.Decoder, tok xml.Token, raw []byte, parsed *opmlXMLDocument) (bool, error) {
-	switch typed := tok.(type) {
-	case xml.Comment, xml.ProcInst:
-		return false, nil
-	case xml.CharData:
-		if !isXMLWhitespacePair(typed, raw) {
-			return false, NewError(ErrInvalidOpml, errors.New("unexpected content before the opml root element"))
-		}
-
-		return false, nil
-	case xml.StartElement:
-		return true, opmlDecodeStartElement(decoder, typed, parsed)
-	default:
-		return false, NewError(ErrInvalidOpml, errors.New("unexpected token before the opml root element"))
-	}
-}
-
-func opmlDecodeStartElement(decoder *xml.Decoder, start xml.StartElement, parsed *opmlXMLDocument) error {
-	if start.Name.Local != "opml" {
-		return NewError(ErrInvalidOpml, errors.New("opml root element is missing"))
-	}
-
-	if err := decoder.DecodeElement(parsed, &start); err != nil {
-		return NewError(ErrInvalidOpml, err)
-	}
-
-	return nil
-}
-
-func opmlCheckTrailing(decoder *xml.Decoder, payload []byte) error {
-	for {
-		start := decoder.InputOffset()
-		tok, err := decoder.Token()
-		end := decoder.InputOffset()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-
-			return NewError(ErrInvalidOpml, err)
-		}
-
-		if err := opmlValidateTrailingToken(tok, payload[start:end]); err != nil {
-			return err
-		}
-	}
-}
-
-func opmlValidateTrailingToken(tok xml.Token, raw []byte) error {
-	switch typed := tok.(type) {
-	case xml.Comment:
-		return nil
-	case xml.CharData:
-		if !isXMLWhitespacePair(typed, raw) {
-			return NewError(ErrInvalidOpml, errors.New("unexpected content after the opml root element"))
-		}
-
-		return nil
-	default:
-		return NewError(ErrInvalidOpml, errors.New("unexpected element after the opml root element"))
-	}
 }
 
 func isXMLWhitespacePair(charData []byte, raw []byte) bool {

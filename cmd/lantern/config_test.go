@@ -20,7 +20,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 		private                          bool
 	}{
 		{name: "defaults", env: map[string]string{"APP_PASSWORD": "secret"}, password: "secret", url: "http://localhost:8080", port: "8080", dir: ".data"},
-		{name: "overrides", env: map[string]string{"APP_PASSWORD": "hunter2", "APP_URL": "https://reader.example.com", "PORT": "9000", "DATA_DIR": "/var/lib/reader", "SESSION_SECRET": "fixed-secret-0123456789abcdef01234", "ALLOW_PRIVATE_NETWORK": "TRUE"}, password: "hunter2", url: "https://reader.example.com", port: "9000", dir: "/var/lib/reader", secret: "fixed-secret-0123456789abcdef01234", private: true},
+		{name: "overrides", env: map[string]string{"APP_PASSWORD": "hunter2", "APP_URL": "https://lantern.example.com", "PORT": "9000", "DATA_DIR": "/var/lib/lantern", "SESSION_SECRET": "fixed-secret-0123456789abcdef01234", "ALLOW_PRIVATE_NETWORK": "TRUE"}, password: "hunter2", url: "https://lantern.example.com", port: "9000", dir: "/var/lib/lantern", secret: "fixed-secret-0123456789abcdef01234", private: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,7 +89,7 @@ func TestLoadConfigValidationErrors(t *testing.T) {
 	}{
 		{name: "missing password", env: map[string]string{}},
 		{name: "invalid password", env: map[string]string{"APP_PASSWORD": strings.Repeat("a", 5000)}, leak: strings.Repeat("a", 5000)},
-		{name: "invalid app url", env: map[string]string{"APP_PASSWORD": "secret", "APP_URL": "https://user:topsecret@reader.example.com"}, leak: "topsecret"},
+		{name: "invalid app url", env: map[string]string{"APP_PASSWORD": "secret", "APP_URL": "https://user:topsecret@lantern.example.com"}, leak: "topsecret"},
 		{name: "short session secret", env: map[string]string{"APP_PASSWORD": "secret", "SESSION_SECRET": "too-short-secret-value"}, leak: "too-short-secret-value"},
 	}
 

@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (
@@ -38,30 +38,14 @@ var (
 		netip.MustParsePrefix("192.0.0.0/24"),
 		netip.MustParsePrefix("198.18.0.0/15"),
 		netip.MustParsePrefix("240.0.0.0/4"),
-		netip.MustParsePrefix("255.255.255.255/32"),
 		netip.MustParsePrefix("64:ff9b::/96"),
 		netip.MustParsePrefix("64:ff9b:1::/48"),
-		netip.MustParsePrefix("fc00::/7"),
-		netip.MustParsePrefix("fe80::/10"),
-		netip.MustParsePrefix("ff00::/8"),
 	}
 )
 
 func IsBlockedIP(addr netip.Addr) bool {
 	addr = addr.Unmap().WithZone("")
-	if !addr.IsValid() {
-		return true
-	}
-
-	if !addr.IsGlobalUnicast() {
-		return true
-	}
-
-	if addr.IsUnspecified() || addr.IsLoopback() || addr.IsPrivate() {
-		return true
-	}
-
-	if addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() {
+	if !addr.IsGlobalUnicast() || addr.IsPrivate() {
 		return true
 	}
 

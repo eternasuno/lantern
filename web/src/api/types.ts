@@ -113,7 +113,7 @@ export interface OPMLImportResult {
   createdFolders: number;
 }
 
-export interface SmtpSettings {
+interface SmtpSettings {
   senderEmail: string;
   host: string;
   port: number;

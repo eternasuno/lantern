@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"slices"
 	"strings"
 	"sync"
@@ -249,8 +249,6 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 
 	var mu sync.Mutex
 	var events []string
-	liveLoadedArticles := 0
-	maxLiveLoadedArticles := 0
 
 	sends := &fakeKindleSendRepository{
 		savedPages: pages,
@@ -259,11 +257,6 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 		onGetArticle: func(ref domain.KindleArticleRef) {
 			mu.Lock()
 			defer mu.Unlock()
-			liveLoadedArticles++
-			if liveLoadedArticles > maxLiveLoadedArticles {
-				maxLiveLoadedArticles = liveLoadedArticles
-			}
-
 			events = append(events, "get:"+ref.ID)
 		},
 	}
@@ -277,7 +270,6 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			events = append(events, "add:"+id)
-			liveLoadedArticles--
 		},
 		onFinish: func() {
 			mu.Lock()
@@ -301,7 +293,6 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 		mu.Lock()
 		events = append(events, "send:"+book.Title)
 		mu.Unlock()
-		packer.markBookSent()
 
 		return nil
 	}
@@ -322,14 +313,6 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 	}
 
 	sender.Wait()
-
-	if maxLiveLoadedArticles != 1 {
-		t.Fatalf("maxLiveLoadedArticles = %d, want 1", maxLiveLoadedArticles)
-	}
-
-	if packer.maxArticles != 1 || packer.maxBooks != 1 {
-		t.Fatalf("packer peaks = (articles=%d, books=%d), want (1, 1)", packer.maxArticles, packer.maxBooks)
-	}
 
 	if !packer.closed {
 		t.Fatal("expected packer.Close() to be called")

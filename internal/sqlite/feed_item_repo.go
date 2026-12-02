@@ -4,9 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (
@@ -232,59 +231,42 @@ func (r *FeedItemRepo) MarkFolderRead(ctx context.Context, folderID string, boun
 	return nil
 }
 
-func (r *FeedItemRepo) SaveExtractedContentIfEmpty(ctx context.Context, id string, content string) (*domain.FeedItem, bool, error) {
-	var (
-		result domain.FeedItem
-		wrote  bool
-	)
+func (r *FeedItemRepo) SaveExtractedContentIfEmpty(ctx context.Context, id string, content string) (*domain.FeedItem, error) {
+	var result domain.FeedItem
 
 	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
 		var txErr error
-		result, wrote, txErr = saveExtractedContentIfEmptyInTx(ctx, tx, id, content)
+		result, txErr = saveExtractedContentIfEmptyInTx(ctx, tx, id, content)
 
 		return txErr
 	})
 	if err != nil {
-		return nil, false, wrapRepositoryError(err, domain.ErrFeedItemRepositoryError)
+		return nil, wrapRepositoryError(err, domain.ErrFeedItemRepositoryError)
 	}
 
-	return &result, wrote, nil
+	return &result, nil
 }
 
-func saveExtractedContentIfEmptyInTx(ctx context.Context, tx *sql.Tx, id string, content string) (domain.FeedItem, bool, error) {
+func saveExtractedContentIfEmptyInTx(ctx context.Context, tx *sql.Tx, id string, content string) (domain.FeedItem, error) {
 	existing, err := scanFeedItem(tx.QueryRowContext(ctx, `SELECT `+feedItemColumns+` FROM feed_item WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.FeedItem{}, false, domain.NewError(domain.ErrFeedItemNotFound, nil)
+		return domain.FeedItem{}, domain.NewError(domain.ErrFeedItemNotFound, nil)
 	}
 
 	if err != nil {
-		return domain.FeedItem{}, false, err
+		return domain.FeedItem{}, err
 	}
 
 	if existing.ExtractedContent != nil {
-		return existing, false, nil
+		return existing, nil
 	}
 
-	updated, err := scanFeedItem(tx.QueryRowContext(
+	return scanFeedItem(tx.QueryRowContext(
 		ctx,
 		`UPDATE feed_item SET extracted_content = ? WHERE id = ? RETURNING `+feedItemColumns,
 		content,
 		id,
 	))
-	if err != nil {
-		return domain.FeedItem{}, false, err
-	}
-
-	return updated, true, nil
-}
-
-func qualifyColumns(table string, columns string) string {
-	parts := strings.Split(columns, `, `)
-	for i, part := range parts {
-		parts[i] = table + "." + part
-	}
-
-	return strings.Join(parts, `, `)
 }
 
 type feedItemRow struct {
@@ -292,9 +274,9 @@ type feedItemRow struct {
 	feedID           string
 	rawURL           string
 	title            string
-	description      sql.NullString
-	content          sql.NullString
-	extractedContent sql.NullString
+	description      *string
+	content          *string
+	extractedContent *string
 	publishedAt      sql.NullInt64
 	read             int64
 }
@@ -314,9 +296,9 @@ func (r *feedItemRow) toDomain() (domain.FeedItem, error) {
 		FeedID:           r.feedID,
 		URL:              parsedURL,
 		Title:            r.title,
-		Description:      optionalText(r.description),
-		Content:          optionalText(r.content),
-		ExtractedContent: optionalText(r.extractedContent),
+		Description:      r.description,
+		Content:          r.content,
+		ExtractedContent: r.extractedContent,
 		PublishedAt:      optionalMillis(r.publishedAt),
 		Read:             intBool(r.read),
 	}, nil

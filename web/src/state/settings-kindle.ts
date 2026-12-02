@@ -134,9 +134,6 @@ export const refreshKindleSends = async (): Promise<void> => {
   }
 };
 
-let kindleSendToken = 0;
-let activeKindleSendToken: number | null = null;
-
 const handleKindleSendError = async (
   error: unknown,
   startSession: number
@@ -160,9 +157,6 @@ export const triggerKindleSend = async (): Promise<boolean> => {
   if (kindleSending()) return false;
 
   const startSession = sessionGeneration();
-  kindleSendToken += 1;
-  const ownerToken = kindleSendToken;
-  activeKindleSendToken = ownerToken;
   setKindleSending(true);
   flush();
 
@@ -178,11 +172,7 @@ export const triggerKindleSend = async (): Promise<boolean> => {
   } catch (error) {
     return handleKindleSendError(error, startSession);
   } finally {
-    if (
-      activeKindleSendToken === ownerToken &&
-      sessionGeneration() === startSession
-    ) {
-      activeKindleSendToken = null;
+    if (sessionGeneration() === startSession) {
       setKindleSending(false);
       flush();
     }

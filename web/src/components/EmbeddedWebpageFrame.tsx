@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, Show } from 'solid-js';
 import { t } from '../i18n';
 
-export interface EmbeddedWebpageFrameProps {
+interface EmbeddedWebpageFrameProps {
   url: string;
   title?: string;
 }

@@ -8,7 +8,7 @@ import (
 
 	"github.com/mmcdole/gofeed/rss"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func (p *Parser) parseRSSFeed(payload []byte, base *url.URL, root string, budget *byteBudget) (domain.ParsedFeed, error) {
@@ -57,16 +57,12 @@ func (p *Parser) parseRSSItems(
 			continue
 		}
 
-		entry, keep, err := buildBudgetedEntry(
+		entry, keep, err := p.buildBudgetedEntry(
 			entryURL,
 			rssItemTitle(item),
 			rssPublishedAt(item, isRDF),
-			func() (*string, error) {
-				return p.sanitizeOptional(item.Description, entryURL.RedactedString(), budget)
-			},
-			func() (*string, error) {
-				return p.sanitizeOptional(item.Content, entryURL.RedactedString(), budget)
-			},
+			item.Description,
+			func() string { return item.Content },
 			budget,
 		)
 		if err != nil {

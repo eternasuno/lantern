@@ -120,6 +120,8 @@ func isBrowserlessBaseURL(parsed *url.URL) bool {
 	return parsed.Hostname() != "" && parsed.User == nil && parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == ""
 }
 
+// ValidateSMTPSettings trims the addresses, host, and user. The password is
+// kept untrimmed; a blank password is dropped (keep stored password).
 func ValidateSMTPSettings(s SMTPSettings) (SMTPSettings, error) {
 	senderEmail := strings.TrimSpace(s.SenderEmail)
 	if !isValidEmail(senderEmail) {
@@ -139,6 +141,9 @@ func ValidateSMTPSettings(s SMTPSettings) (SMTPSettings, error) {
 	settings.SenderEmail = senderEmail
 	settings.Host = host
 	settings.User = trimOptional(s.User)
+	if s.Password != nil && strings.TrimSpace(*s.Password) == "" {
+		settings.Password = nil
+	}
 
 	return settings, nil
 }

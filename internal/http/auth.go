@@ -17,11 +17,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (
-	sessionCookieName  = "reader_session"
+	sessionCookieName  = "lantern_session"
 	sessionTTL         = 30 * 24 * time.Hour
 	loginFailureLimit  = 5
 	loginOverflowLimit = loginFailureLimit

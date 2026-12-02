@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func (p *Parser) sanitizeOptional(rawHTML string, baseURL string, budget *byteBudget) (*string, error) {
@@ -49,47 +49,29 @@ func (p *Parser) sanitizeOptional(rawHTML string, baseURL string, budget *byteBu
 	return &trimmed, nil
 }
 
-func sanitizeEntryFields(
-	entryURL domain.NormalizedURL,
-	sanitizeDesc func() (*string, error),
-	sanitizeContent func() (*string, error),
-) (description *string, content *string, keep bool, err error) {
-	description, err = sanitizeDesc()
-	if err != nil {
-		if errors.Is(err, errFeedBudgetExceeded) {
-			return nil, nil, false, err
-		}
-
-		logSkippedEntry(entryURL, err)
-
-		return nil, nil, false, nil
-	}
-
-	content, err = sanitizeContent()
-	if err != nil {
-		if errors.Is(err, errFeedBudgetExceeded) {
-			return nil, nil, false, err
-		}
-
-		logSkippedEntry(entryURL, err)
-
-		return nil, nil, false, nil
-	}
-
-	return description, content, true, nil
-}
-
-func buildBudgetedEntry(
+func (p *Parser) buildBudgetedEntry(
 	entryURL domain.NormalizedURL,
 	rawTitle string,
 	publishedAt *time.Time,
-	sanitizeDesc func() (*string, error),
-	sanitizeContent func() (*string, error),
+	rawDescription string,
+	prepareContent func() string,
 	budget *byteBudget,
 ) (domain.ParsedFeedEntry, bool, error) {
-	description, content, keep, err := sanitizeEntryFields(entryURL, sanitizeDesc, sanitizeContent)
-	if err != nil || !keep {
-		return domain.ParsedFeedEntry{}, false, err
+	baseURL := entryURL.RedactedString()
+	description, err := p.sanitizeOptional(rawDescription, baseURL, budget)
+	var content *string
+	if err == nil {
+		content, err = p.sanitizeOptional(prepareContent(), baseURL, budget)
+	}
+
+	if err != nil {
+		if errors.Is(err, errFeedBudgetExceeded) {
+			return domain.ParsedFeedEntry{}, false, err
+		}
+
+		logSkippedEntry(entryURL, err)
+
+		return domain.ParsedFeedEntry{}, false, nil
 	}
 
 	entry := buildEntry(rawTitle, description, content, entryURL, publishedAt)

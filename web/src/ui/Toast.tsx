@@ -6,7 +6,6 @@ import { Icon } from './Icon';
 export type ToastVariant = 'success' | 'error' | 'info';
 
 export interface ToastMessage {
-  id: number;
   message: string;
   variant: ToastVariant;
 }
@@ -14,7 +13,6 @@ export interface ToastMessage {
 /** `LIB-TOAST-1`: one toast auto-dismissed after 6 seconds. */
 export const TOAST_DURATION_MS = 6000;
 
-let nextId = 0;
 let activeToast: ToastMessage | null = null;
 let dismissTimer: ReturnType<typeof setTimeout> | undefined;
 const [version, setVersion] = createSignal(0);
@@ -38,8 +36,7 @@ export function showToast(
   variant: ToastVariant = 'info'
 ): void {
   clearTimer();
-  nextId += 1;
-  activeToast = { id: nextId, message, variant };
+  activeToast = { message, variant };
   notify();
   dismissTimer = setTimeout(() => {
     dismissTimer = undefined;

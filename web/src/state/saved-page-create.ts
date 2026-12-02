@@ -1,6 +1,6 @@
 import { ApiError, type SavedPage, savedPagesApi } from '../api';
 
-export interface CreateSavedPageResult {
+interface CreateSavedPageResult {
   page: SavedPage;
   created: boolean;
 }
@@ -27,8 +27,8 @@ const takeUrlParam = (raw: string): { value: string | null; rest: string } => {
 };
 
 /**
- * `later.md`: consumes `/save#url=...` (or legacy `/save?url=...`) into tab-scoped in-memory
- * state and returns the stripped path so the URL never remains in the address bar or `/login?next=`.
+ * `later.md`: consumes `/save#url=...` into tab-scoped in-memory state and returns the
+ * stripped path so the URL never remains in the address bar or `/login?next=`.
  */
 export const consumeQuickSaveLocation = (
   pathname: string,
@@ -38,16 +38,11 @@ export const consumeQuickSaveLocation = (
   if (pathname !== '/save') return null;
 
   const fromHash = takeUrlParam(hash.startsWith('#') ? hash.slice(1) : hash);
-  const fromSearch = takeUrlParam(
-    search.startsWith('?') ? search.slice(1) : search
-  );
-  const draft = fromHash.value ?? fromSearch.value;
-  if (draft === null) return null;
+  if (fromHash.value === null) return null;
 
-  quickSaveDraft = draft;
-  const nextSearch = fromSearch.rest.length > 0 ? `?${fromSearch.rest}` : '';
+  quickSaveDraft = fromHash.value;
   const nextHash = fromHash.rest.length > 0 ? `#${fromHash.rest}` : '';
-  return `${pathname}${nextSearch}${nextHash}`;
+  return `${pathname}${search}${nextHash}`;
 };
 
 /**

@@ -3,10 +3,12 @@ package worker
 import (
 	"context"
 	"errors"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestRefreshReleasesClaimOnDatabaseErrorAndRetriesWithoutRestart(t *testing.T) {
@@ -40,10 +42,10 @@ func TestRefreshReleasesClaimOnDatabaseErrorAndRetriesWithoutRestart(t *testing.
 			tc.inject(fx, dbErr)
 			fx.feeds.releaseFinished = make(chan struct{}, 1)
 
-			_, stop := fx.start(t)
+			queue, stop := fx.start(t)
 
 			<-fx.feeds.releaseFinished
-			fx.ticks <- refreshTestNow
+			queue.Wake()
 			<-fx.feeds.recorded
 			stop()
 
@@ -98,62 +100,80 @@ func assertReleasedThenRecorded(t *testing.T, fx *refreshFixture, wantFailed boo
 func TestRefreshReleaseRetriesUntilItSucceeds(t *testing.T) {
 	t.Parallel()
 
-	releaseErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("release failed"))
-	dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("succeed refresh failed"))
+	synctest.Test(t, func(t *testing.T) {
+		releaseErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("release failed"))
+		dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("succeed refresh failed"))
 
-	fx := newRefreshFixture(testRefreshFeed(t, "feed-1"))
-	fx.feeds.succeedScript.steps = []error{dbErr}
-	fx.feeds.releaseScript.steps = []error{releaseErr, releaseErr}
-	fx.feeds.releaseFinished = make(chan struct{}, 1)
+		fx := newRefreshFixture(testRefreshFeed(t, "feed-1"))
+		fx.feeds.succeedScript.steps = []error{dbErr}
+		fx.feeds.releaseScript.steps = []error{releaseErr, releaseErr}
+		fx.feeds.releaseFinished = make(chan struct{}, 1)
 
-	_, stop := fx.start(t)
+		queue, stop := fx.start(t)
 
-	<-fx.feeds.releaseFinished
-	fx.ticks <- refreshTestNow
-	<-fx.feeds.recorded
-	stop()
+		synctest.Wait()
+		time.Sleep(150 * time.Millisecond)
+		synctest.Wait()
+		select {
+		case <-fx.feeds.releaseFinished:
+		default:
+			t.Fatal("release did not succeed after two backoffs")
+		}
 
-	if got := fx.feeds.releaseScript.calls; got != releaseMaxAttempts {
-		t.Fatalf("ReleaseRefresh calls = %d, want %d", got, releaseMaxAttempts)
-	}
+		queue.Wake()
+		synctest.Wait()
+		stop()
 
-	if released := fx.feeds.releasedList(); len(released) != 1 {
-		t.Fatalf("released = %+v, want exactly one successful release", released)
-	}
+		if got := len(fx.feeds.succeededList()); got != 1 {
+			t.Fatalf("successful refreshes = %d, want 1 after Wake", got)
+		}
+
+		if got := fx.feeds.releaseScript.calls; got != releaseMaxAttempts {
+			t.Fatalf("ReleaseRefresh calls = %d, want %d", got, releaseMaxAttempts)
+		}
+
+		if released := fx.feeds.releasedList(); len(released) != 1 {
+			t.Fatalf("released = %+v, want exactly one successful release", released)
+		}
+	})
 }
 
 func TestRefreshFatalWhenReleaseKeepsFailing(t *testing.T) {
 	t.Parallel()
 
-	dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("succeed refresh failed"))
-	releaseErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("release failed for https://alice:secret@example.com/db"))
+	synctest.Test(t, func(t *testing.T) {
+		dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("succeed refresh failed"))
+		releaseErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("release failed for https://alice:secret@example.com/db"))
 
-	fx := newRefreshFixture(testRefreshFeed(t, "feed-1"))
-	fx.cfg.OnFatal = fx.fatals.Record
-	fx.feeds.succeedScript.after = dbErr
-	fx.feeds.releaseScript.after = releaseErr
+		fx := newRefreshFixture(testRefreshFeed(t, "feed-1"))
+		fx.cfg.OnFatal = fx.fatals.Record
+		fx.feeds.succeedScript.after = dbErr
+		fx.feeds.releaseScript.after = releaseErr
 
-	_, stop := fx.start(t)
+		_, stop := fx.start(t)
 
-	<-fx.fatals.first
-	stop()
+		synctest.Wait()
+		time.Sleep(150 * time.Millisecond)
+		synctest.Wait()
+		stop()
 
-	fatals := fx.fatals.Errors()
-	if len(fatals) != 1 || !errors.Is(fatals[0], releaseErr) {
-		t.Fatalf("fatals = %v, want one wrapping %v", fatals, releaseErr)
-	}
+		fatals := fx.fatals.Errors()
+		if len(fatals) != 1 || !errors.Is(fatals[0], releaseErr) {
+			t.Fatalf("fatals = %v, want one wrapping %v", fatals, releaseErr)
+		}
 
-	if strings.Contains(fatals[0].Error(), "alice:secret") {
-		t.Fatalf("fatal error leaks credentials: %q", fatals[0].Error())
-	}
+		if strings.Contains(fatals[0].Error(), "alice:secret") {
+			t.Fatalf("fatal error leaks credentials: %q", fatals[0].Error())
+		}
 
-	if got := fx.feeds.releaseScript.calls; got != releaseMaxAttempts {
-		t.Fatalf("ReleaseRefresh calls = %d, want %d", got, releaseMaxAttempts)
-	}
+		if got := fx.feeds.releaseScript.calls; got != releaseMaxAttempts {
+			t.Fatalf("ReleaseRefresh calls = %d, want %d", got, releaseMaxAttempts)
+		}
 
-	if fx.recordedCount() != 0 || len(fx.feeds.releasedList()) != 0 {
-		t.Fatal("nothing may be recorded or released when the release keeps failing")
-	}
+		if fx.recordedCount() != 0 || len(fx.feeds.releasedList()) != 0 {
+			t.Fatal("nothing may be recorded or released when the release keeps failing")
+		}
+	})
 }
 
 func TestRefreshShutdownDuringFetchWritesNothing(t *testing.T) {
@@ -202,11 +222,11 @@ func TestRefreshClaimFailuresAreFatalAfterThreeConsecutive(t *testing.T) {
 	fx.feeds.claimScript.after = dbErr
 	fx.feeds.claimFinished = make(chan struct{}, 1)
 
-	_, stop := fx.start(t)
+	queue, stop := fx.start(t)
 
 	for range fatalFailureStreak - 1 {
 		<-fx.feeds.claimFinished
-		fx.ticks <- refreshTestNow
+		queue.Wake()
 	}
 
 	<-fx.fatals.first
@@ -233,11 +253,11 @@ func TestRefreshEmptyClaimResetsFailureStreak(t *testing.T) {
 	fx.feeds.claimFinished = make(chan struct{}, 1)
 	fx.cfg.OnFatal = fx.fatals.Record
 
-	_, stop := fx.start(t)
+	queue, stop := fx.start(t)
 
 	<-fx.feeds.claimFinished
 	for range 6 {
-		fx.ticks <- refreshTestNow
+		queue.Wake()
 		<-fx.feeds.claimFinished
 	}
 
@@ -258,11 +278,11 @@ func TestRefreshDatabaseFailuresDuringRefreshAreFatalAfterThreeConsecutive(t *te
 	fx.feeds.succeedScript.after = dbErr
 	fx.feeds.releaseFinished = make(chan struct{}, fatalFailureStreak)
 
-	_, stop := fx.start(t)
+	queue, stop := fx.start(t)
 
 	for range fatalFailureStreak - 1 {
 		<-fx.feeds.releaseFinished
-		fx.ticks <- refreshTestNow
+		queue.Wake()
 	}
 
 	<-fx.fatals.first

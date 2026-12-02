@@ -56,7 +56,7 @@ export interface TimezoneOption {
 }
 
 /** `SET-KINDLE-1`: the time zone picker's option groups, each zone listed once. */
-export interface TimezoneGroups {
+interface TimezoneGroups {
   current: ReadonlyArray<TimezoneOption>;
   common: ReadonlyArray<TimezoneOption>;
   others: ReadonlyArray<TimezoneOption>;
@@ -137,23 +137,24 @@ export const timezoneGroups = (
   const cities = new Map(
     COMMON_TIMEZONES.map((entry) => [canonicalZone(entry.zone), entry.city])
   );
-  const seen = new Set<string>();
-  const entry = (zone: string): ZoneEntry | null => {
-    const key = canonicalZone(zone);
-    if (seen.has(key)) return null;
-    seen.add(key);
+  const describeZone = (zone: string, key: string): ZoneEntry => {
     const city = cities.get(key);
 
     return { zone, name: city ? t(city) : zone, offset: zoneOffset(zone, now) };
   };
+  const deviceKey = canonicalZone(device);
+  const seen = new Set([deviceKey]);
   const collect = (zones: ReadonlyArray<string>): Array<ZoneEntry> =>
-    zones.flatMap((zone) => entry(zone) ?? []);
+    zones.flatMap((zone) => {
+      const key = canonicalZone(zone);
+      if (seen.has(key)) return [];
+      seen.add(key);
 
-  const deviceEntry = entry(device);
+      return [describeZone(zone, key)];
+    });
+
   const current = [
-    ...(deviceEntry
-      ? [toOption(deviceEntry, t('kindle.timezoneDeviceSuffix'))]
-      : []),
+    toOption(describeZone(device, deviceKey), t('kindle.timezoneDeviceSuffix')),
     ...collect([selected]).map((item) => toOption(item)),
   ];
   const common = collect(COMMON_TIMEZONES.map((item) => item.zone)).sort(

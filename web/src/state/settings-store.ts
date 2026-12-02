@@ -11,10 +11,11 @@ import type {
   Settings,
   SMTPSecurity,
 } from '../api';
+import { t } from '../i18n';
 import { showToast } from '../ui';
 import { browserTimezone } from './browserTimezone';
 import { errorText } from './errorText';
-import { onSessionCleared } from './session';
+import { onSessionCleared, sessionGeneration } from './session';
 
 export type SettingsSection = 'articles' | 'kindle' | 'services';
 
@@ -37,7 +38,7 @@ export interface SettingsDrafts {
   scheduleMinute: number;
 }
 
-export type KindleDrafts = Pick<
+type KindleDrafts = Pick<
   SettingsDrafts,
   | 'kindleEmail'
   | 'kindleLanguage'
@@ -66,20 +67,44 @@ export const kindleDraftsOf = (kindle: Settings['kindle']): KindleDrafts => ({
   scheduleMinute: kindle?.schedule?.minute ?? DEFAULT_SCHEDULE_MINUTE,
 });
 
-/** `SET-VAL-3`: secret fields are never returned by the API, so drafts always start blank. */
+export const browserlessDraftsOf = (
+  browserless: Settings['browserless']
+): Pick<
+  SettingsDrafts,
+  'browserlessUrl' | 'browserlessToken' | 'browserlessResidentialProxy'
+> => ({
+  browserlessUrl: browserless?.url ?? '',
+  // `SET-VAL-3`: secrets are never returned, so drafts start blank and blank saves preserve them.
+  browserlessToken: '',
+  browserlessResidentialProxy: browserless?.residentialProxy ?? false,
+});
+
+export const smtpDraftsOf = (
+  smtp: Settings['smtp']
+): Pick<
+  SettingsDrafts,
+  | 'smtpSenderEmail'
+  | 'smtpHost'
+  | 'smtpPort'
+  | 'smtpSecurity'
+  | 'smtpUser'
+  | 'smtpPassword'
+> => ({
+  smtpSenderEmail: smtp?.senderEmail ?? '',
+  smtpHost: smtp?.host ?? '',
+  smtpPort: smtp?.port ?? 0,
+  smtpSecurity: smtp?.security ?? 'tls',
+  smtpUser: smtp?.user ?? '',
+  // `SET-VAL-3`: secrets are never returned, so drafts start blank and blank saves preserve them.
+  smtpPassword: '',
+});
+
 export const draftsFromSettings = (
   loaded: Settings | null
 ): SettingsDrafts => ({
   retention: String(loaded?.retention ?? DEFAULT_RETENTION),
-  browserlessUrl: loaded?.browserless?.url ?? '',
-  browserlessToken: '',
-  browserlessResidentialProxy: loaded?.browserless?.residentialProxy ?? false,
-  smtpSenderEmail: loaded?.smtp?.senderEmail ?? '',
-  smtpHost: loaded?.smtp?.host ?? '',
-  smtpPort: loaded?.smtp?.port ?? 0,
-  smtpSecurity: loaded?.smtp?.security ?? 'tls',
-  smtpUser: loaded?.smtp?.user ?? '',
-  smtpPassword: '',
+  ...browserlessDraftsOf(loaded?.browserless),
+  ...smtpDraftsOf(loaded?.smtp),
   ...kindleDraftsOf(loaded?.kindle),
 });
 
@@ -145,6 +170,37 @@ onSessionCleared(clearSettingsState);
 export const toastSettingsError = (error: unknown): false => {
   showToast(errorText(error), 'error');
   return false;
+};
+
+type ServiceToastKey =
+  | 'settings.retentionSavedToast'
+  | 'settings.browserlessSavedToast'
+  | 'settings.browserlessTokenDeletedToast'
+  | 'settings.browserlessDeletedToast'
+  | 'settings.smtpSavedToast'
+  | 'settings.smtpPasswordDeletedToast'
+  | 'settings.smtpDeletedToast';
+
+export const commitServiceCall = async (
+  call: () => Promise<void>,
+  onSuccess: () => void,
+  toastKey: ServiceToastKey
+): Promise<boolean> => {
+  const startSession = sessionGeneration();
+
+  try {
+    await call();
+    if (sessionGeneration() !== startSession) return false;
+
+    onSuccess();
+    showToast(t(toastKey), 'success');
+
+    return true;
+  } catch (error) {
+    return sessionGeneration() === startSession
+      ? toastSettingsError(error)
+      : false;
+  }
 };
 
 export const optionalText = (value: string): string | undefined =>

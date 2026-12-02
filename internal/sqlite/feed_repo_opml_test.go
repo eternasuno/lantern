@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestStoreExportOPML(t *testing.T) {
@@ -134,28 +134,6 @@ func TestStoreImportOPML(t *testing.T) {
 		t.Fatalf("folders after import = %d, want 2", len(folders))
 	}
 
-	repoResult, err := store.Feeds().ImportOPML(ctx, domain.OPMLDocument{
-		Folders: []string{"Later"},
-		Feeds: []domain.OPMLFeedInput{
-			{URL: mustURL(t, "https://example.com/later-1"), Title: "Later 1", FolderName: ptr("Later")},
-			{URL: mustURL(t, "https://example.com/top"), Title: "Top duplicate"},
-		},
-	}, refreshAt(20))
-	if err != nil {
-		t.Fatalf("import opml through feed repo: %v", err)
-	}
-
-	if repoResult.ImportedFeeds != 1 || repoResult.SkippedFeeds != 1 || repoResult.CreatedFolders != 1 {
-		t.Fatalf("feed repo import result = %+v", repoResult)
-	}
-
-	later := feedsByTitle(t, store)["Later 1"]
-	if later.ID == "" {
-		t.Fatal("imported feed Later 1 is missing")
-	}
-
-	requireNextRefreshAt(t, store, later, refreshAt(20))
-	requireNextRefreshAt(t, store, byTitle["Top"], now)
 }
 
 func TestImportOPMLDuplicateURLsCreateOneFeedAndSchedule(t *testing.T) {

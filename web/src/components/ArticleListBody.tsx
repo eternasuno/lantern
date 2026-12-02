@@ -28,7 +28,7 @@ import { ArticleRow } from './ArticleRow';
 import { isGroupedScope } from './articleListScope';
 import { SiteIcon } from './SiteIcon';
 
-export interface ArticleListBodyProps {
+interface ArticleListBodyProps {
   /** Ordered article IDs of the snapshot. */
   ids: ReadonlyArray<string>;
   scope: LibraryScope;

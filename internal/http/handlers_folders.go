@@ -3,7 +3,7 @@ package httpserver
 import (
 	"net/http"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 type folderJSON struct {
@@ -83,23 +83,6 @@ func (s *server) handleFolderRename(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleFolderDelete(w http.ResponseWriter, r *http.Request) {
 	if err := s.cfg.Folders.Delete(r.Context(), r.PathValue("id")); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
-}
-
-func (s *server) handleFolderMarkRead(w http.ResponseWriter, r *http.Request) {
-	before, err := decodeReadAllBefore(w, r)
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	if err := s.cfg.FeedItems.MarkFolderRead(r.Context(), r.PathValue("id"), before); err != nil {
 		writeError(w, err)
 
 		return

@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -13,111 +13,124 @@ import (
 func TestCompleteSendStopsRetryingWhenBaseCtxCanceled(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
-	baseCtx, cancelBase := context.WithCancel(context.Background())
-	defer cancelBase()
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
+		baseCtx, cancelBase := context.WithCancel(context.Background())
+		defer cancelBase()
 
-	attempts := make(chan struct{}, 3)
-	sends := &fakeKindleSendRepository{
-		completeFailure: 100,
-		onComplete:      func(error) { attempts <- struct{}{} },
-	}
-	sender := newTestKindleSender(t, KindleConfig{
-		BaseCtx:     baseCtx,
-		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{},
-		MailSender:  &fakeMailSender{},
-		Now:         func() time.Time { return now },
+		sends := &fakeKindleSendRepository{completeFailure: 100}
+		sender := newTestKindleSender(t, KindleConfig{
+			BaseCtx:     baseCtx,
+			KindleSends: sends,
+			EPUBBuilder: &fakeEPUBBuilder{},
+			MailSender:  &fakeMailSender{},
+			Now:         func() time.Time { return now },
+		})
+
+		if _, err := sender.EnqueueManual(context.Background()); err != nil {
+			t.Fatalf("EnqueueManual() error = %v", err)
+		}
+
+		synctest.Wait()
+		time.Sleep(100 * time.Millisecond)
+		synctest.Wait()
+		if calls := sends.completeCallsList(); calls != 2 {
+			t.Fatalf("terminal writes before cancellation = %d, want 2", calls)
+		}
+
+		canceledAt := time.Now()
+		cancelBase()
+		sender.Wait()
+		if elapsed := time.Since(canceledAt); elapsed != 0 {
+			t.Fatalf("shutdown took %v of virtual time, want immediate interruption of backoff", elapsed)
+		}
+
+		if calls := sends.completeCallsList(); calls != 3 {
+			t.Fatalf("terminal writes = %d, want 3 including the final detached attempt", calls)
+		}
+
+		if sender.IsRunning() {
+			t.Fatal("IsRunning() = true after shutdown")
+		}
 	})
-	backoffs, resume := controlBackoff(sender)
-
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	<-attempts
-	<-backoffs
-	resume <- struct{}{}
-	<-attempts
-	<-backoffs
-	cancelBase()
-
-	sender.Wait()
-
-	if sender.IsRunning() {
-		t.Fatal("IsRunning() = true after shutdown")
-	}
 }
 
 func TestCompleteSendWritesKnownOutcomeWhenCanceledDuringBackoff(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
-	baseCtx, cancelBase := context.WithCancel(context.Background())
-	defer cancelBase()
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
+		finish := start.Add(5 * time.Minute)
+		later := finish.Add(time.Minute)
+		baseCtx, cancelBase := context.WithCancel(context.Background())
+		defer cancelBase()
 
-	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-	book := domain.EPUBBook{Title: "book-1", SavedPageIDs: []string{"page-1"}, ArticleCount: 1}
-	sends := &fakeKindleSendRepository{savedPages: []domain.SavedPage{page}, completeFailure: 1}
-	mailer := &fakeMailSender{}
+		page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
+		book := domain.EPUBBook{Title: "book-1", SavedPageIDs: []string{"page-1"}, ArticleCount: 1}
+		sends := &fakeKindleSendRepository{savedPages: []domain.SavedPage{page}, completeFailure: 1}
+		mailer := &fakeMailSender{}
 
-	sender := newTestKindleSender(t, KindleConfig{
-		BaseCtx:     baseCtx,
-		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
-			return []domain.EPUBBook{book}, nil
-		}},
-		MailSender: mailer,
-		Now:        func() time.Time { return now },
-	})
-	backoffs, _ := controlBackoff(sender)
+		sender := newTestKindleSender(t, KindleConfig{
+			BaseCtx:     baseCtx,
+			KindleSends: sends,
+			EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+				return []domain.EPUBBook{book}, nil
+			}},
+			MailSender: mailer,
+			Now:        sequenceClock(start, finish, later),
+		})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	// The book is delivered and the first terminal write fails, so the job now
-	// sleeps in its terminal-write backoff.
-	<-backoffs
-	if calls := sends.completeCallsList(); calls != 1 {
-		t.Fatalf("terminal writes at first backoff = %d, want 1", calls)
-	}
-
-	cancelBase()
-
-	sender.Wait()
-
-	if sent := mailer.sentList(); len(sent) != 1 {
-		t.Fatalf("mails sent = %d, want 1", len(sent))
-	}
-
-	if accepted := sends.acceptedList(); len(accepted) != 1 {
-		t.Fatalf("accepted books = %d, want 1", len(accepted))
-	}
-
-	completed := sends.completedList()
-	if len(completed) != 2 {
-		t.Fatalf("CompleteSend calls = %d, want the failed attempt plus one detached write", len(completed))
-	}
-
-	for i, write := range completed {
-		if write.status != domain.KindleStatusSucceeded || write.errSummary != nil {
-			t.Fatalf("write %d = %+v, want the known succeeded outcome without an error", i, write)
+		if _, err := sender.EnqueueManual(context.Background()); err != nil {
+			t.Fatalf("EnqueueManual() error = %v", err)
 		}
-	}
 
-	detached := completed[1]
-	if detached.ctxErr != nil || !detached.hasDeadline {
-		t.Fatalf("final write ctx err = %v, deadline = %v, want a live bounded context", detached.ctxErr, detached.hasDeadline)
-	}
+		// The book is delivered and the first terminal write fails, so the job now
+		// sleeps in its terminal-write backoff.
+		synctest.Wait()
+		if calls := sends.completeCallsList(); calls != 1 {
+			t.Fatalf("terminal writes at first backoff = %d, want 1", calls)
+		}
 
-	if sends.hasRunningRow() {
-		t.Fatal("send is still persisted as running after shutdown")
-	}
+		cancelBase()
 
-	if sender.IsRunning() {
-		t.Fatal("IsRunning() = true after the job finished")
-	}
+		sender.Wait()
+
+		if sent := mailer.sentList(); len(sent) != 1 {
+			t.Fatalf("mails sent = %d, want 1", len(sent))
+		}
+
+		if accepted := sends.acceptedList(); len(accepted) != 1 {
+			t.Fatalf("accepted books = %d, want 1", len(accepted))
+		}
+
+		completed := sends.completedList()
+		if len(completed) != 2 {
+			t.Fatalf("CompleteSend calls = %d, want the failed attempt plus one detached write", len(completed))
+		}
+
+		for i, write := range completed {
+			if write.status != domain.KindleStatusSucceeded || write.errSummary != nil {
+				t.Fatalf("write %d = %+v, want the known succeeded outcome without an error", i, write)
+			}
+
+			if !write.finishedAt.Equal(finish) {
+				t.Fatalf("write %d finishedAt = %v, want %v", i, write.finishedAt, finish)
+			}
+		}
+
+		detached := completed[1]
+		if detached.ctxErr != nil || !detached.hasDeadline {
+			t.Fatalf("final write ctx err = %v, deadline = %v, want a live bounded context", detached.ctxErr, detached.hasDeadline)
+		}
+
+		if sends.hasRunningRow() {
+			t.Fatal("send is still persisted as running after shutdown")
+		}
+
+		if sender.IsRunning() {
+			t.Fatal("IsRunning() = true after the job finished")
+		}
+	})
 }
 
 func TestRunJobCompletesWithoutCanceledContext(t *testing.T) {
@@ -164,27 +177,39 @@ func TestRunJobCompletesWithoutCanceledContext(t *testing.T) {
 func TestTerminalStatusRetriesTransientFailureWithinBudget(t *testing.T) {
 	t.Parallel()
 
-	sends := &fakeKindleSendRepository{completeFailure: 2}
-	sender := newTestKindleSender(t, KindleConfig{
-		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{},
-		MailSender:  &fakeMailSender{},
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
+		finish := start.Add(5 * time.Minute)
+		later := finish.Add(time.Minute)
+		sends := &fakeKindleSendRepository{completeFailure: 3}
+		sender := newTestKindleSender(t, KindleConfig{
+			KindleSends: sends,
+			EPUBBuilder: &fakeEPUBBuilder{},
+			MailSender:  &fakeMailSender{},
+			Now:         sequenceClock(start, finish, later),
+		})
+
+		if _, err := sender.EnqueueManual(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+
+		sender.Wait()
+
+		completed := sends.completedList()
+		if len(completed) != 4 || completed[3].status != domain.KindleStatusSucceeded {
+			t.Fatalf("completed = %+v, want 3 failed attempts then succeeded", completed)
+		}
+
+		for i, write := range completed {
+			if !write.finishedAt.Equal(finish) {
+				t.Fatalf("write %d finishedAt = %v, want %v", i, write.finishedAt, finish)
+			}
+		}
+
+		if sender.IsRunning() || sends.hasRunningRow() {
+			t.Fatalf("running = %v, row running = %v, want both false", sender.IsRunning(), sends.hasRunningRow())
+		}
 	})
-
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
-	sender.Wait()
-
-	completed := sends.completedList()
-	if len(completed) != 3 || completed[2].status != domain.KindleStatusSucceeded {
-		t.Fatalf("completed = %+v, want 2 failed attempts then succeeded", completed)
-	}
-
-	if sender.IsRunning() || sends.hasRunningRow() {
-		t.Fatalf("running = %v, row running = %v, want both false", sender.IsRunning(), sends.hasRunningRow())
-	}
 }
 
 func TestTerminalStatusReportsFatalAfterBudgetExhaustion(t *testing.T) {
@@ -201,16 +226,18 @@ func TestTerminalStatusReportsFatalAfterBudgetExhaustion(t *testing.T) {
 			MailSender:  &fakeMailSender{},
 			OnFatal:     fatals.Record,
 		})
-		sender.completeRetryBudget = 15 * time.Millisecond
-		sender.completeBaseBackoff = time.Millisecond
-		sender.waitBackoff = sleepWithContext
 
+		startedAt := time.Now()
 		record, err := sender.EnqueueManual(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		sender.Wait()
+
+		if elapsed := time.Since(startedAt); elapsed != 15*time.Second {
+			t.Fatalf("retry round took %v, want 15s", elapsed)
+		}
 
 		gotFatal := fatals.Errors()
 		if len(gotFatal) != 1 {
@@ -255,21 +282,4 @@ func TestTerminalStatusReleasesSlotWithoutFatalOnMissingSend(t *testing.T) {
 	if sends.completeCallsList() != 1 || sender.IsRunning() {
 		t.Fatalf("attempts = %d, running = %v, want 1 and false", sends.completeCallsList(), sender.IsRunning())
 	}
-}
-
-func controlBackoff(sender *KindleSender) (<-chan struct{}, chan<- struct{}) {
-	entered := make(chan struct{}, 1)
-	resume := make(chan struct{})
-	sender.waitBackoff = func(ctx context.Context, _ time.Duration) bool {
-		entered <- struct{}{}
-
-		select {
-		case <-resume:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
-
-	return entered, resume
 }

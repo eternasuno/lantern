@@ -276,6 +276,7 @@ func TestOPMLParseRejectsMalformedSecurityAndAttributeCases(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
+		"non-OPML root":                     `<rss><channel/></rss>`,
 		"truncated document":                `<opml version="2.0"><body><outline text="Tech">`,
 		"missing body":                      `<opml version="2.0"><head><title>subscriptions</title></head></opml>`,
 		"duplicate xmlUrl attribute":        `<opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss" xmlUrl="https://b.example.com/rss"/></body></opml>`,

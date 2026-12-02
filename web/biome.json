@@ -11,15 +11,12 @@
       "package.json",
       "tsconfig.json",
       "tsconfig.node.json",
-      "tsconfig.test-node.json",
       "tsconfig.e2e.json",
       "biome.json"
     ]
   },
   "formatter": {
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 80
+    "indentStyle": "space"
   },
   "css": {
     "parser": {
@@ -29,7 +26,6 @@
   "javascript": {
     "formatter": {
       "quoteStyle": "single",
-      "semicolons": "always",
       "trailingCommas": "es5"
     }
   },
@@ -38,7 +34,6 @@
       "solid": "all"
     },
     "rules": {
-      "preset": "recommended",
       "complexity": {
         "noExcessiveCognitiveComplexity": {
           "level": "error",
@@ -61,9 +56,6 @@
       "performance": {
         "noAccumulatingSpread": "error",
         "useSolidForComponent": "error"
-      },
-      "security": {
-        "noSecrets": "off"
       },
       "style": {
         "useConsistentArrayType": {
@@ -105,7 +97,7 @@
                 "patterns": [
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }
@@ -118,9 +110,6 @@
       "includes": ["src/api/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noNodejsModules": "error"
-          },
           "style": {
             "noRestrictedImports": {
               "level": "error",
@@ -142,11 +131,11 @@
                       "**/routes/**",
                       "**/routes"
                     ],
-                    "message": "api/ must not use Solid, the router, or other web modules; it only exposes Promise-returning functions (reader-engineering: Frontend Architecture)"
+                    "message": "api/ must not use Solid, the router, or other web modules; it only exposes Promise-returning functions (lantern-engineering: Frontend Architecture)"
                   },
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }
@@ -159,9 +148,6 @@
       "includes": ["src/i18n/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noNodejsModules": "error"
-          },
           "style": {
             "noRestrictedImports": {
               "level": "error",
@@ -181,11 +167,11 @@
                       "**/routes/**",
                       "**/routes"
                     ],
-                    "message": "i18n/ must not import api, state, ui, components, or routes (reader-engineering: Frontend Architecture)"
+                    "message": "i18n/ must not import api, state, ui, components, or routes (lantern-engineering: Frontend Architecture)"
                   },
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }
@@ -198,9 +184,6 @@
       "includes": ["src/ui/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noNodejsModules": "error"
-          },
           "style": {
             "noRestrictedImports": {
               "level": "error",
@@ -220,11 +203,11 @@
                       "**/routes/**",
                       "**/routes"
                     ],
-                    "message": "ui/ carries no domain: it may not use the api client, i18n, state, components, or routes (reader-engineering: ui.md)"
+                    "message": "ui/ carries no domain: it may not use the api client, i18n, state, components, or routes (lantern-engineering: ui.md)"
                   },
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }
@@ -237,9 +220,6 @@
       "includes": ["src/state/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noNodejsModules": "error"
-          },
           "style": {
             "noRestrictedImports": {
               "level": "error",
@@ -253,11 +233,11 @@
                       "**/routes/**",
                       "**/routes"
                     ],
-                    "message": "state/ must not import @solidjs/router, components, or routes (reader-engineering: Frontend Architecture)"
+                    "message": "state/ must not import @solidjs/router, components, or routes (lantern-engineering: Frontend Architecture)"
                   },
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }

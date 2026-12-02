@@ -1,15 +1,7 @@
 {
+  "extends": "./tsconfig.node.json",
   "compilerOptions": {
-    "target": "ESNext",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "verbatimModuleSyntax": true,
-    "strict": true,
-    "noEmit": true,
-    "isolatedModules": true,
-    "erasableSyntaxOnly": true,
-    "skipLibCheck": true,
-    "types": ["node"]
+    "erasableSyntaxOnly": true
   },
   "include": ["e2e", "playwright.config.ts"]
 }

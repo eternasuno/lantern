@@ -1,9 +1,9 @@
 ---
-name: reader-spec
+name: lantern-spec
 description: What the Lantern personal reader does. Read before changing or verifying any product behavior — saved pages, feeds, folders, OPML, background refresh, the reader view, settings, Kindle delivery, authentication, or the library screen — or any HTTP endpoint, user-visible copy, or acceptance scenario.
 ---
 
-# Reader Spec
+# Lantern Spec
 
 Lantern is a single-user self-hosted read-later and RSS/Atom/RDF/JSON Feed reader with scheduled Send-to-Kindle delivery. The UI is bilingual (`zh-CN` Simplified Chinese and `en` English) via lightweight client-side dictionaries.
 
@@ -31,7 +31,7 @@ Every scope and open article has its own URL so reloads and browser history rest
 | --- | --- |
 | `/` | redirects to `/all` (the library home; unknown paths and invalid `?next` fall back there too) |
 | `/login` | password sign-in page (public) |
-| `/save` | quick-save landing route for `#url=...` (and legacy `?url=...`; requires session, strips draft into memory, and redirects back after login) |
+| `/save` | quick-save landing route for `#url=...` (requires session, strips draft into memory, and redirects back after login) |
 | `/later`, `/later/:pageId` | saved pages; with `:pageId`, that page open in the reader |
 | `/all`, `/all/:itemId` | all feed items |
 | `/feed/:feedId`, `/feed/:feedId/:itemId` | one feed's items |

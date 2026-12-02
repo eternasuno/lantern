@@ -3,7 +3,7 @@ import { createEffect, onSettled, Show } from 'solid-js';
 import { t } from '../i18n';
 import { Button, Icon } from '../ui';
 
-export interface ImageLightboxProps {
+interface ImageLightboxProps {
   src: string | null;
   alt?: string;
   onClose: () => void;

@@ -85,19 +85,12 @@ func writeNav(w io.Writer, meta archiveMeta) error {
 			break
 		}
 
-		if opensSection(meta.chapters, i) {
-			if i > 0 {
-				sw.writeString(navSectionClose)
-			}
-
-			sw.printf("<li><a href=\"%s\">", chapterHref(i))
-			writeEscapedText(sw, ch.section)
-			sw.writeString("</a>\n<ol>\n")
+		startsSection := opensSection(meta.chapters, i)
+		if startsSection && i > 0 {
+			sw.writeString(navSectionClose)
 		}
 
-		sw.printf("<li id=\"%s\"><a href=\"%s\">%d. ", tocEntryID(i), chapterHref(i), ch.sectionNumber)
-		writeEscapedText(sw, ch.title)
-		sw.writeString("</a></li>\n")
+		writeNavChapter(sw, i, ch, startsSection)
 	}
 
 	if len(meta.chapters) > 0 {
@@ -109,6 +102,19 @@ func writeNav(w io.Writer, meta archiveMeta) error {
 	sw.writeString("</body>\n</html>\n")
 
 	return sw.flush()
+}
+
+func writeNavChapter(sw *stickyXMLWriter, i int, ch chapterMeta, startsSection bool) {
+	href := chapterHref(i)
+	if startsSection {
+		sw.printf("<li><a href=\"%s\">", href)
+		writeEscapedText(sw, ch.section)
+		sw.writeString("</a>\n<ol>\n")
+	}
+
+	sw.printf("<li id=\"%s\"><a href=\"%s\">%d. ", tocEntryID(i), href, ch.sectionNumber)
+	writeEscapedText(sw, ch.title)
+	sw.writeString("</a></li>\n")
 }
 
 func writeNavLandmarks(sw *stickyXMLWriter, locale bookLocale) {
@@ -137,20 +143,12 @@ func writeNCX(w io.Writer, meta archiveMeta) error {
 			break
 		}
 
-		// A section shares its first chapter's target, so it shares that playOrder.
-		if opensSection(meta.chapters, i) {
-			if i > 0 {
-				sw.writeString(ncxNavPointClose)
-			}
-
-			sw.printf("<navPoint id=\"section-%04d\" playOrder=\"%d\">\n<navLabel><text>", i+1, i+1)
-			writeEscapedText(sw, ch.section)
-			sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n", chapterHref(i))
+		startsSection := opensSection(meta.chapters, i)
+		if startsSection && i > 0 {
+			sw.writeString(ncxNavPointClose)
 		}
 
-		sw.printf("<navPoint id=\"navPoint-%04d\" playOrder=\"%d\">\n<navLabel><text>%d. ", i+1, i+1, ch.sectionNumber)
-		writeEscapedText(sw, ch.title)
-		sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n"+ncxNavPointClose, chapterHref(i))
+		writeNCXChapter(sw, i, ch, startsSection)
 	}
 
 	if len(meta.chapters) > 0 {
@@ -160,6 +158,20 @@ func writeNCX(w io.Writer, meta archiveMeta) error {
 	sw.writeString("</navMap>\n</ncx>\n")
 
 	return sw.flush()
+}
+
+func writeNCXChapter(sw *stickyXMLWriter, i int, ch chapterMeta, startsSection bool) {
+	href := chapterHref(i)
+	// A section shares its first chapter's target, so it shares that playOrder.
+	if startsSection {
+		sw.printf("<navPoint id=\"section-%04d\" playOrder=\"%d\">\n<navLabel><text>", i+1, i+1)
+		writeEscapedText(sw, ch.section)
+		sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n", href)
+	}
+
+	sw.printf("<navPoint id=\"navPoint-%04d\" playOrder=\"%d\">\n<navLabel><text>%d. ", i+1, i+1, ch.sectionNumber)
+	writeEscapedText(sw, ch.title)
+	sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n"+ncxNavPointClose, href)
 }
 
 func writeOPF(w io.Writer, meta archiveMeta) error {
@@ -199,12 +211,7 @@ func writeOPFManifest(sw *stickyXMLWriter, meta archiveMeta) {
 			return
 		}
 
-		props := ""
-		if ch.hasRemoteResources {
-			props = remoteResourcesAttr
-		}
-
-		sw.printf("<item id=\"chapter-%04d\" href=\"%s\" media-type=\"application/xhtml+xml\"%s/>\n", i+1, chapterHref(i), props)
+		writeOPFChapterItem(sw, i, ch)
 	}
 
 	for _, img := range meta.images {
@@ -212,10 +219,23 @@ func writeOPFManifest(sw *stickyXMLWriter, meta archiveMeta) {
 			return
 		}
 
-		sw.printf("<item id=\"img-%04d\" href=\"images/%s\" media-type=\"%s\"/>\n", img.number, img.fileName, img.mediaType)
+		writeOPFImageItem(sw, img)
 	}
 
 	sw.writeString("</manifest>\n")
+}
+
+func writeOPFChapterItem(sw *stickyXMLWriter, i int, ch chapterMeta) {
+	props := ""
+	if ch.hasRemoteResources {
+		props = remoteResourcesAttr
+	}
+
+	sw.printf("<item id=\"chapter-%04d\" href=\"%s\" media-type=\"application/xhtml+xml\"%s/>\n", i+1, chapterHref(i), props)
+}
+
+func writeOPFImageItem(sw *stickyXMLWriter, img imageManifestItem) {
+	sw.printf("<item id=\"img-%04d\" href=\"images/%s\" media-type=\"%s\"/>\n", img.number, img.fileName, img.mediaType)
 }
 
 func writeOPFSpine(sw *stickyXMLWriter, chapters []chapterMeta) {
@@ -226,10 +246,14 @@ func writeOPFSpine(sw *stickyXMLWriter, chapters []chapterMeta) {
 			return
 		}
 
-		sw.printf("<itemref idref=\"chapter-%04d\"/>\n", i+1)
+		writeOPFChapterRef(sw, i)
 	}
 
 	sw.writeString("</spine>\n")
+}
+
+func writeOPFChapterRef(sw *stickyXMLWriter, i int) {
+	sw.printf("<itemref idref=\"chapter-%04d\"/>\n", i+1)
 }
 
 // opensSection reports whether chapter i starts a new TOC section; the packer

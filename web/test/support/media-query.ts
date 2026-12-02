@@ -2,10 +2,10 @@ import { onTestFinished } from 'vitest';
 
 const WIDE_QUERY = '(min-width: 64rem)';
 
-export const installMediaQuery = (initialWide = true) => {
+export const installMediaQuery = () => {
   const original = window.matchMedia;
   const query = new EventTarget();
-  let wide = initialWide;
+  let wide = true;
   const mediaQuery = Object.assign(query, {
     media: WIDE_QUERY,
     onchange: null,

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
-	"github.com/eternasuno/reader/internal/sqlite"
+	"github.com/eternasuno/lantern/internal/domain"
+	"github.com/eternasuno/lantern/internal/sqlite"
 )
 
 func TestRecoverStartupStateRecoversRunningWork(t *testing.T) {

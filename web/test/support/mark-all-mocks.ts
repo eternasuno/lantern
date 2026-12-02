@@ -7,15 +7,6 @@ type StateTestContext = ReturnType<typeof createStateTestContext>;
 
 type Api = StateTestContext['api'];
 
-export const deferApiCall = <Args extends Array<unknown>, Result>(
-  call: (...args: Args) => Promise<Result>
-) => {
-  const response = Promise.withResolvers<Result>();
-  vi.mocked(call).mockReturnValueOnce(response.promise);
-
-  return response;
-};
-
 export const apiCallCount = (api: Api): number =>
   Object.entries(api)
     .filter(([name]) => name.endsWith('Api'))

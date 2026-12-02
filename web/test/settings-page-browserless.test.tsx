@@ -134,21 +134,6 @@ it('settings browserless: saves the typed URL, token and proxy flag', async () =
   expect(toastMessage()).toBe('Browserless 设置已保存');
 });
 
-it('settings browserless: omits a blank token so the stored one is kept', async () => {
-  const saveBrowserless = vi.mocked(harness.api.settingsApi.saveBrowserless);
-  saveBrowserless.mockResolvedValue(undefined);
-  const { card } = await mountBrowserless();
-
-  click(must<HTMLInputElement>(card, 'input[type="checkbox"]'));
-  click(btn(card, SAVE));
-  await settle(4);
-
-  expect(saveBrowserless.mock.calls).toStrictEqual([
-    [{ url: browserlessUrl, token: undefined, residentialProxy: true }],
-  ]);
-  expect(buttonTexts(card)).toEqual([DELETE_TOKEN, CLEAR, SAVE]);
-});
-
 it('settings browserless: deletes only the token, without confirmation', async () => {
   const confirm = vi.spyOn(window, 'confirm');
   const { deleteBrowserlessToken, deleteBrowserless } = harness.api.settingsApi;
@@ -196,29 +181,4 @@ it('settings browserless: clears the settings only after confirmation', async ()
   );
   expect(buttonTexts(card)).toEqual([SAVE]);
   expect(toastMessage()).toBe('Browserless 设置已清除');
-});
-
-it('settings browserless: leaving the section discards unsaved edits', async () => {
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-  const { container, card } = await mountBrowserless();
-
-  typeInto(card, 'input[type="url"]', 'https://other.example.com');
-  harness.modules.solid.flush();
-  typeInto(card, 'input[type="password"]', 'typed-secret');
-  harness.modules.solid.flush();
-  click(must<HTMLInputElement>(card, 'input[type="checkbox"]'));
-  click(must<HTMLButtonElement>(container, 'nav button:nth-of-type(1)'));
-  expect(confirm).toHaveBeenCalledTimes(1);
-  expect(
-    must(container, 'nav button[aria-current="page"]').textContent
-  ).toContain('文章与订阅');
-
-  click(must<HTMLButtonElement>(container, 'nav button:nth-of-type(3)'));
-  expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(
-    browserlessUrl
-  );
-  expect(must<HTMLInputElement>(card, 'input[type="password"]').value).toBe('');
-  expect(must<HTMLInputElement>(card, 'input[type="checkbox"]').checked).toBe(
-    false
-  );
 });

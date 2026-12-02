@@ -12,44 +12,14 @@ import type {
   SmtpSettingsView,
 } from '../api';
 import { settingsApi } from '../api';
-import { t } from '../i18n';
-import { showToast } from '../ui';
-import { sessionGeneration } from './session';
 import type { SettingsDrafts } from './settings-store';
 import {
+  commitServiceCall,
   optionalText,
   runSave,
   setSettings,
   settings,
-  toastSettingsError,
 } from './settings-store';
-
-type ServiceToastKey =
-  | 'settings.browserlessSavedToast'
-  | 'settings.browserlessTokenDeletedToast'
-  | 'settings.browserlessDeletedToast'
-  | 'settings.smtpSavedToast'
-  | 'settings.smtpPasswordDeletedToast'
-  | 'settings.smtpDeletedToast';
-
-const commitServiceCall = async (
-  call: () => Promise<void>,
-  onSuccess: () => void,
-  toastKey: ServiceToastKey
-): Promise<boolean> => {
-  const startSession = sessionGeneration();
-  try {
-    await call();
-    if (sessionGeneration() !== startSession) return false;
-    onSuccess();
-    showToast(t(toastKey), 'success');
-    return true;
-  } catch (error) {
-    return sessionGeneration() === startSession
-      ? toastSettingsError(error)
-      : false;
-  }
-};
 
 /** `SET-VAL-3`: a blank token is omitted so the stored one is preserved. */
 const browserlessInputOf = (

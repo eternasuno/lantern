@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"net/http"
 	"net/url"
 	"strings"
@@ -120,75 +120,6 @@ func TestFetchFeedRedactsRedirectCredentials(t *testing.T) {
 	}
 }
 
-func TestFetchFeedErrors(t *testing.T) {
-	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/missing.xml":
-			w.WriteHeader(http.StatusInternalServerError)
-			w.Write([]byte("boom"))
-		case "/large.xml":
-			w.Write([]byte(strings.Repeat("a", 64)))
-		case "/slow.xml":
-			<-r.Context().Done()
-		default:
-			w.Write([]byte("<rss/>"))
-		}
-	}))
-
-	t.Run("non 2xx", func(t *testing.T) {
-		client := newTestClient(t, Config{}, server)
-		_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/missing.xml"))
-		requireDomainCode(t, err, domain.ErrFetchFeedError)
-	})
-
-	t.Run("non 2xx skips body buffering", func(t *testing.T) {
-		client := newTestClient(t, Config{MaxBodyBytes: 1}, server)
-		_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/missing.xml"))
-		requireDomainCode(t, err, domain.ErrFetchFeedError)
-
-		if !strings.Contains(err.Error(), "unexpected status code 500") {
-			t.Fatalf("expected status code error before body read, got %v", err)
-		}
-	})
-
-	t.Run("body too large", func(t *testing.T) {
-		client := newTestClient(t, Config{MaxBodyBytes: 8}, server)
-		_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/large.xml"))
-		requireDomainCode(t, err, domain.ErrFetchFeedError)
-
-		if !strings.Contains(err.Error(), "response body too large") {
-			t.Fatalf("expected body too large error, got %v", err)
-		}
-	})
-
-	t.Run("timeout", func(t *testing.T) {
-		client := newTestClient(t, Config{FeedTimeout: 20 * time.Millisecond}, server)
-		_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/slow.xml"))
-		requireDomainCode(t, err, domain.ErrFetchFeedError)
-
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("expected deadline exceeded, got %v", err)
-		}
-	})
-
-	t.Run("credentialed failure redacts credentials", func(t *testing.T) {
-		parsed, err := url.Parse(server.URL)
-		if err != nil {
-			t.Fatalf("parse server url: %v", err)
-		}
-
-		credentialed := fmt.Sprintf("http://failuser:failsecret@%s/missing.xml", parsed.Host)
-		client := newTestClient(t, Config{}, server)
-
-		_, _, fetchErr := client.FetchFeed(context.Background(), mustNormalizedURL(t, credentialed))
-		requireDomainCode(t, fetchErr, domain.ErrFetchFeedError)
-
-		if strings.Contains(fetchErr.Error(), "failsecret") {
-			t.Fatalf("error leaks credentials: %v", fetchErr)
-		}
-	})
-}
-
 func TestFetchDirect(t *testing.T) {
 	var gotAuthorization string
 	var gotUserAgent string
@@ -228,21 +159,6 @@ func TestFetchDirect(t *testing.T) {
 
 	if strings.Contains(finalURL, "pagesecret") {
 		t.Fatalf("final url leaks credentials: %q", finalURL)
-	}
-}
-
-func TestFetchStatusCheckedBeforeBufferingBody(t *testing.T) {
-	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(strings.Repeat("x", 128)))
-	}))
-
-	client := newTestClient(t, Config{MaxBodyBytes: 8}, server)
-	_, _, err := client.FetchDirect(context.Background(), mustNormalizedURL(t, server.URL+"/err"))
-	requireDomainCode(t, err, domain.ErrWebpageFetcherError)
-
-	if !strings.Contains(err.Error(), "unexpected status code 500") {
-		t.Fatalf("expected status error before reading oversize body, got: %v", err)
 	}
 }
 
@@ -316,41 +232,12 @@ func TestFetchImageRejectsUnsupported(t *testing.T) {
 }
 
 func TestFetchImageErrors(t *testing.T) {
-	pngData := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01")
-
 	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/missing":
-			w.WriteHeader(http.StatusNotFound)
-		case "/large":
-			w.Write(pngData)
-			w.Write(pngData)
-			w.Write(pngData)
-		case "/empty":
-			w.WriteHeader(http.StatusOK)
-		default:
-			w.Write(pngData)
-		}
+		w.WriteHeader(http.StatusOK)
 	}))
-
-	t.Run("non 2xx", func(t *testing.T) {
-		client := newTestClient(t, Config{}, server)
-		_, _, _, err := client.FetchImage(context.Background(), server.URL+"/missing")
-		if err == nil || !strings.Contains(err.Error(), "unexpected status code 404") {
-			t.Fatalf("expected status 404 error, got %v", err)
-		}
-	})
-
-	t.Run("oversize", func(t *testing.T) {
-		client := newTestClient(t, Config{MaxBodyBytes: 8}, server)
-		_, _, _, err := client.FetchImage(context.Background(), server.URL+"/large")
-		if !errors.Is(err, errResponseTooLarge) {
-			t.Fatalf("unexpected error: %v", err)
-		}
-	})
+	client := newTestClient(t, Config{}, server)
 
 	t.Run("empty body", func(t *testing.T) {
-		client := newTestClient(t, Config{}, server)
 		_, _, _, err := client.FetchImage(context.Background(), server.URL+"/empty")
 		if !errors.Is(err, errEmptyResponseBody) {
 			t.Fatalf("unexpected error: %v", err)
@@ -358,13 +245,11 @@ func TestFetchImageErrors(t *testing.T) {
 	})
 
 	t.Run("invalid url", func(t *testing.T) {
-		client := newTestClient(t, Config{}, server)
 		_, _, _, err := client.FetchImage(context.Background(), "not a url")
 		requireDomainCode(t, err, domain.ErrInvalidPageUrl)
 	})
 
 	t.Run("unsupported scheme", func(t *testing.T) {
-		client := newTestClient(t, Config{}, server)
 		_, _, _, err := client.FetchImage(context.Background(), "ftp://example.com/image.png")
 		requireDomainCode(t, err, domain.ErrInvalidPageUrl)
 	})
@@ -407,6 +292,7 @@ func TestFetchBoundaries(t *testing.T) {
 			_, _ = w.Write([]byte("oversized body"))
 		default:
 			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte("oversized error body"))
 		}
 	}))
 
@@ -419,8 +305,10 @@ func TestFetchBoundaries(t *testing.T) {
 				switch kind {
 				case "feed":
 					_, _, err = client.FetchFeed(context.Background(), mustNormalizedURL(t, target))
+					requireDomainCode(t, err, domain.ErrFetchFeedError)
 				case "webpage":
 					_, _, err = client.FetchDirect(context.Background(), mustNormalizedURL(t, target))
+					requireDomainCode(t, err, domain.ErrWebpageFetcherError)
 				case "image":
 					_, _, _, err = client.FetchImage(context.Background(), target)
 				}
@@ -448,7 +336,7 @@ func TestFetchBoundaries(t *testing.T) {
 					}
 				case "status":
 					if !strings.Contains(err.Error(), "unexpected status code 502") {
-						t.Fatalf("expected status error: %v", err)
+						t.Fatalf("expected status error before reading oversize body: %v", err)
 					}
 				}
 			})

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestWaitExtractionsTracksAbandonedCalls(t *testing.T) {
@@ -65,7 +65,7 @@ type countingExtractionRepo struct {
 	saves atomic.Int32
 }
 
-func (r *countingExtractionRepo) SaveExtractedContentIfEmpty(ctx context.Context, id, content string) (*domain.FeedItem, bool, error) {
+func (r *countingExtractionRepo) SaveExtractedContentIfEmpty(ctx context.Context, id, content string) (*domain.FeedItem, error) {
 	r.saves.Add(1)
 
 	return r.FeedItemRepository.SaveExtractedContentIfEmpty(ctx, id, content)

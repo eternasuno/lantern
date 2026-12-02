@@ -4,10 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 // PrepareSpoolDir ensures the instance spool directory exists with 0700
@@ -25,9 +26,9 @@ func PrepareSpoolDir(dir string) error {
 
 	defer func() { _ = root.Close() }()
 
-	entries, err := readRootDir(root)
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
-		return err
+		return fmt.Errorf("read epub spool dir: %s", domain.SanitizeErrorText(err.Error()))
 	}
 
 	for _, entry := range entries {
@@ -64,25 +65,9 @@ func ensurePrivateSpoolDir(dir string) (string, error) {
 	return cleanDir, nil
 }
 
-func readRootDir(root *os.Root) ([]os.DirEntry, error) {
-	dirFile, err := root.Open(".")
-	if err != nil {
-		return nil, fmt.Errorf("open epub spool dir: %s", domain.SanitizeErrorText(err.Error()))
-	}
-
-	defer func() { _ = dirFile.Close() }()
-
-	entries, err := dirFile.ReadDir(-1)
-	if err != nil {
-		return nil, fmt.Errorf("read epub spool dir: %s", domain.SanitizeErrorText(err.Error()))
-	}
-
-	return entries, nil
-}
-
 type spoolStore interface {
 	create() (spoolFile, error)
-	open(name string) (spoolReader, error)
+	open(name string) (io.ReadCloser, error)
 	remove(name string) error
 }
 
@@ -90,11 +75,6 @@ type spoolFile interface {
 	io.Writer
 	io.Closer
 	Name() string
-}
-
-type spoolReader interface {
-	io.ReaderAt
-	io.Closer
 }
 
 type dirSpool struct {
@@ -105,20 +85,20 @@ func (s dirSpool) create() (spoolFile, error) {
 	return os.CreateTemp(s.dir, "lantern-epub-*.spool")
 }
 
-func (s dirSpool) open(name string) (spoolReader, error) {
+func (s dirSpool) open(name string) (io.ReadCloser, error) {
 	root, err := os.OpenRoot(filepath.Dir(name))
 	if err != nil {
 		return nil, fmt.Errorf("open epub spool dir: %s", domain.SanitizeErrorText(err.Error()))
 	}
 
+	defer func() { _ = root.Close() }()
+
 	file, err := root.Open(filepath.Base(name))
 	if err != nil {
-		_ = root.Close()
-
 		return nil, fmt.Errorf("open epub spool: %s", domain.SanitizeErrorText(err.Error()))
 	}
 
-	return &dirSpoolReader{File: file, root: root}, nil
+	return file, nil
 }
 
 func (s dirSpool) remove(name string) error {
@@ -126,18 +106,6 @@ func (s dirSpool) remove(name string) error {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-
-	return err
-}
-
-type dirSpoolReader struct {
-	*os.File
-	root *os.Root
-}
-
-func (r *dirSpoolReader) Close() error {
-	err := r.File.Close()
-	_ = r.root.Close()
 
 	return err
 }
@@ -161,11 +129,8 @@ func (p *packer) appendSpooledEntries(book *draftBook, entries []compressedEntry
 			return fmt.Errorf("write epub spool: %s", domain.SanitizeErrorText(err.Error()))
 		}
 
-		meta := entry.spooled
-		meta.offset = book.spoolSize
-		book.spoolSize += int64(len(entry.data))
 		p.totalSpooledBytes += int64(len(entry.data))
-		book.entries = append(book.entries, meta)
+		book.entries = append(book.entries, entry.spooled)
 	}
 
 	return nil

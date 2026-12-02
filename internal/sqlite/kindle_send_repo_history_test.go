@@ -7,56 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
-
-func TestKindleSendRepoPrunesHistory(t *testing.T) {
-	t.Parallel()
-
-	store := newTestStore(t)
-	ctx := context.Background()
-	repo := store.KindleSends()
-	configureManualKindleForTest(t, store)
-
-	base := time.Date(2024, 5, 1, 8, 0, 0, 0, time.UTC)
-	ids := make([]string, 21)
-	for i := range ids {
-		startedAt := base.Add(time.Duration(i) * time.Minute)
-		claimed, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt)
-		if err != nil {
-			t.Fatalf("claim manual send %d: %v", i, err)
-		}
-
-		record := claimed.Record
-		ids[i] = record.ID
-
-		if err := repo.CompleteSend(ctx, record.ID, domain.KindleStatusSucceeded, nil, startedAt.Add(30*time.Second)); err != nil {
-			t.Fatalf("complete send %d: %v", i, err)
-		}
-	}
-
-	recent, err := repo.ListRecent(ctx)
-	if err != nil {
-		t.Fatalf("list recent sends: %v", err)
-	}
-
-	if len(recent) != 20 {
-		t.Fatalf("recent sends = %d, want %d", len(recent), 20)
-	}
-
-	if recent[0].ID != ids[20] || recent[len(recent)-1].ID != ids[1] {
-		t.Fatalf("recent sends range = %s..%s", recent[len(recent)-1].ID, recent[0].ID)
-	}
-
-	var stored int
-	if err := store.ReadDB().QueryRowContext(ctx, `SELECT COUNT(*) FROM kindle_send`).Scan(&stored); err != nil {
-		t.Fatalf("count kindle sends: %v", err)
-	}
-
-	if stored != 20 {
-		t.Fatalf("stored kindle sends = %d, want %d", stored, 20)
-	}
-}
 
 func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
 	t.Parallel()
@@ -80,14 +32,16 @@ func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
 	}
 
 	// Enough newer manual history to push every scheduled row out of the newest twenty.
-	for i := 1; i <= 25; i++ {
-		startedAt := day(2).Add(time.Duration(i) * time.Minute)
+	manualIDs := make([]string, 25)
+	for i := range manualIDs {
+		startedAt := day(2).Add(time.Duration(i+1) * time.Minute)
 		claimed, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt)
 		if err != nil {
 			t.Fatalf("claim manual send %d: %v", i, err)
 		}
 
-		if err := repo.CompleteSend(ctx, claimed.Record.ID, domain.KindleStatusSucceeded, nil, startedAt.Add(time.Second)); err != nil {
+		manualIDs[i] = claimed.Record.ID
+		if err := repo.CompleteSend(ctx, manualIDs[i], domain.KindleStatusSucceeded, nil, startedAt.Add(time.Second)); err != nil {
 			t.Fatalf("complete manual send %d: %v", i, err)
 		}
 	}
@@ -98,6 +52,20 @@ func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
 
 	if got := countRows(t, store, `SELECT COUNT(*) FROM kindle_send WHERE trigger = 'scheduled'`); got != 0 {
 		t.Fatalf("scheduled sends kept = %d, want none: no scheduled row is exempt from pruning", got)
+	}
+
+	recent, err := repo.ListRecent(ctx)
+	if err != nil {
+		t.Fatalf("list recent sends: %v", err)
+	}
+
+	if len(recent) != 20 {
+		t.Fatalf("recent sends = %d, want 20", len(recent))
+	}
+
+	wantNewest, wantOldest := manualIDs[24], manualIDs[5]
+	if newest, oldest := recent[0].ID, recent[len(recent)-1].ID; newest != wantNewest || oldest != wantOldest {
+		t.Fatalf("recent sends range = %s..%s, want %s..%s", newest, oldest, wantNewest, wantOldest)
 	}
 
 	// The next send time lives in kindle_schedule, so pruned history cannot make a fired occurrence due again.

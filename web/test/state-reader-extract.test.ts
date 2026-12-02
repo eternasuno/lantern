@@ -18,162 +18,154 @@ beforeEach(async () => {
   await ctx.reset();
 });
 
-describe('extraction failure', () => {
-  it('reverts to default and toasts when extraction fails', async () => {
-    const { state, solid, ui, i18n } = ctx;
-    await ctx.queueLoadedLibrary({
-      scope: { kind: 'feed', feedId: uuid(1001) },
-      items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
-      feeds: [makeFeed({ id: uuid(1001) })],
-    });
-    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
-      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
-    );
-    await state.openArticleByRoute(
-      { kind: 'feed', feedId: uuid(1001) },
-      uuid(1007)
-    );
-    solid.flush();
-
-    vi.mocked(ctx.api.feedItemsApi.extract).mockRejectedValueOnce(
-      new ctx.api.ApiError('ArticleEmptyContent', 422)
-    );
-    await state.toggleExtractedMode();
-    solid.flush();
-
-    expect(state.displayMode()).toBe('default');
-    expect(state.extracting()).toBe(false);
-    expect(ui.currentToast()?.message).toBe(
-      i18n.translateErrorCode('ArticleEmptyContent')
-    );
+it('reverts to default and toasts when extraction fails', async () => {
+  const { state, solid, ui, i18n } = ctx;
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'feed', feedId: uuid(1001) },
+    items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
+    feeds: [makeFeed({ id: uuid(1001) })],
   });
+  vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+    makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+  );
+  await state.openArticleByRoute(
+    { kind: 'feed', feedId: uuid(1001) },
+    uuid(1007)
+  );
+  solid.flush();
+
+  vi.mocked(ctx.api.feedItemsApi.extract).mockRejectedValueOnce(
+    new ctx.api.ApiError('ArticleEmptyContent', 422)
+  );
+  await state.toggleExtractedMode();
+  solid.flush();
+
+  expect(state.displayMode()).toBe('default');
+  expect(state.extracting()).toBe(false);
+  expect(ui.currentToast()?.message).toBe(
+    i18n.translateErrorCode('ArticleEmptyContent')
+  );
 });
 
-describe('extraction deduplication', () => {
-  it('does not start a second POST when toggling back to original and back', async () => {
-    const { state, solid } = ctx;
-    await ctx.queueLoadedLibrary({
-      scope: { kind: 'feed', feedId: uuid(1001) },
-      items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
-      feeds: [makeFeed({ id: uuid(1001) })],
-    });
-    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
-      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
-    );
-    await state.openArticleByRoute(
-      { kind: 'feed', feedId: uuid(1001) },
-      uuid(1007)
-    );
-    solid.flush();
-
-    const extractPending = deferResult(ctx.api.feedItemsApi.extract);
-    const first = state.toggleExtractedMode();
-    expect(ctx.api.feedItemsApi.extract).toHaveBeenCalledExactlyOnceWith(
-      uuid(1007)
-    );
-    expect(state.extracting()).toBe(true);
-    await state.toggleExtractedMode();
-    expect(state.displayMode()).toBe('default');
-
-    const second = state.toggleExtractedMode();
-    expect(state.displayMode()).toBe('extracted');
-    expect(ctx.api.feedItemsApi.extract).toHaveBeenCalledTimes(1);
-
-    const extractedItem = makeItem({
-      id: uuid(1007),
-      feedId: uuid(1001),
-      read: true,
-      extractedContent: '<p>extracted</p>',
-    });
-    extractPending.resolve(extractedItem);
-    await Promise.all([first, second]);
-    solid.flush();
-
-    expect(state.extracting()).toBe(false);
-    const opened = state.openArticle();
-    expect(opened?.kind === 'feed' ? opened.extractedContent : undefined).toBe(
-      '<p>extracted</p>'
-    );
+it('reader extraction: does not start a second POST when toggling back to original and back', async () => {
+  const { state, solid } = ctx;
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'feed', feedId: uuid(1001) },
+    items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
+    feeds: [makeFeed({ id: uuid(1001) })],
   });
+  vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+    makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+  );
+  await state.openArticleByRoute(
+    { kind: 'feed', feedId: uuid(1001) },
+    uuid(1007)
+  );
+  solid.flush();
+
+  const extractPending = deferResult(ctx.api.feedItemsApi.extract);
+  const first = state.toggleExtractedMode();
+  expect(ctx.api.feedItemsApi.extract).toHaveBeenCalledExactlyOnceWith(
+    uuid(1007)
+  );
+  expect(state.extracting()).toBe(true);
+  await state.toggleExtractedMode();
+  expect(state.displayMode()).toBe('default');
+
+  const second = state.toggleExtractedMode();
+  expect(state.displayMode()).toBe('extracted');
+  expect(ctx.api.feedItemsApi.extract).toHaveBeenCalledTimes(1);
+
+  const extractedItem = makeItem({
+    id: uuid(1007),
+    feedId: uuid(1001),
+    read: true,
+    extractedContent: '<p>extracted</p>',
+  });
+  extractPending.resolve(extractedItem);
+  await Promise.all([first, second]);
+  solid.flush();
+
+  expect(state.extracting()).toBe(false);
+  const opened = state.openArticle();
+  expect(opened?.kind === 'feed' ? opened.extractedContent : undefined).toBe(
+    '<p>extracted</p>'
+  );
 });
 
 const makeExtractedItem = (id: string, extractedContent: string) =>
   makeItem({ id, feedId: uuid(1001), read: true, extractedContent });
 
-describe('extraction stale request guard', () => {
-  it('does not let a stale extraction finally clear a newer extraction flag', async () => {
-    const { state, solid } = ctx;
-    const scope = { kind: 'feed', feedId: uuid(1001) } as const;
-    await ctx.queueLoadedLibrary({
-      scope,
-      items: [
-        makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
-        makeItem({ id: uuid(1008), feedId: uuid(1001), read: true }),
-      ],
-      feeds: [makeFeed({ id: uuid(1001) })],
-    });
-
-    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
-      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
-    );
-    await state.openArticleByRoute(scope, uuid(1007));
-    const extractA = deferResult(ctx.api.feedItemsApi.extract);
-    const runningA = state.toggleExtractedMode();
-    expect(state.extracting()).toBe(true);
-
-    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
-      makeItem({ id: uuid(1008), feedId: uuid(1001), read: true })
-    );
-    await state.openArticleByRoute(scope, uuid(1008));
-    const extractB = deferResult(ctx.api.feedItemsApi.extract);
-    const runningB = state.toggleExtractedMode();
-    expect(state.extracting()).toBe(true);
-
-    extractA.resolve(makeExtractedItem(uuid(1007), '<p>extracted A</p>'));
-    await runningA;
-    solid.flush();
-    expect(state.extracting()).toBe(true);
-    expect(state.openArticleId()).toBe(uuid(1008));
-    expect(state.displayMode()).toBe('extracted');
-
-    extractB.resolve(makeExtractedItem(uuid(1008), '<p>extracted B</p>'));
-    await runningB;
-    solid.flush();
-    expect(state.extracting()).toBe(false);
-    expect(state.openArticleId()).toBe(uuid(1008));
-    expect(state.displayMode()).toBe('extracted');
+it('does not let a stale extraction finally clear a newer extraction flag', async () => {
+  const { state, solid } = ctx;
+  const scope = { kind: 'feed', feedId: uuid(1001) } as const;
+  await ctx.queueLoadedLibrary({
+    scope,
+    items: [
+      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
+      makeItem({ id: uuid(1008), feedId: uuid(1001), read: true }),
+    ],
+    feeds: [makeFeed({ id: uuid(1001) })],
   });
+
+  vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+    makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+  );
+  await state.openArticleByRoute(scope, uuid(1007));
+  const extractA = deferResult(ctx.api.feedItemsApi.extract);
+  const runningA = state.toggleExtractedMode();
+  expect(state.extracting()).toBe(true);
+
+  vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+    makeItem({ id: uuid(1008), feedId: uuid(1001), read: true })
+  );
+  await state.openArticleByRoute(scope, uuid(1008));
+  const extractB = deferResult(ctx.api.feedItemsApi.extract);
+  const runningB = state.toggleExtractedMode();
+  expect(state.extracting()).toBe(true);
+
+  extractA.resolve(makeExtractedItem(uuid(1007), '<p>extracted A</p>'));
+  await runningA;
+  solid.flush();
+  expect(state.extracting()).toBe(true);
+  expect(state.openArticleId()).toBe(uuid(1008));
+  expect(state.displayMode()).toBe('extracted');
+
+  extractB.resolve(makeExtractedItem(uuid(1008), '<p>extracted B</p>'));
+  await runningB;
+  solid.flush();
+  expect(state.extracting()).toBe(false);
+  expect(state.openArticleId()).toBe(uuid(1008));
+  expect(state.displayMode()).toBe('extracted');
 });
 
-describe('adjacent articles', () => {
-  it('derives adjacent articles from the loaded list only', async () => {
-    const { state, solid } = ctx;
-    await ctx.queueLoadedLibrary({
-      scope: { kind: 'later' },
-      items: [
-        makePage({ id: uuid(1018), read: true }),
-        makePage({ id: uuid(1019), read: true }),
-        makePage({ id: uuid(1020), read: true }),
-      ],
-    });
-
-    vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
-      makePage({ id: uuid(1019), read: true })
-    );
-    await state.openArticleByRoute({ kind: 'later' }, uuid(1019));
-    solid.flush();
-    expect(state.adjacentArticleIds()).toEqual({
-      prevId: uuid(1018),
-      nextId: uuid(1020),
-    });
-
-    vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
-      makePage({ id: uuid(1021), read: true })
-    );
-    await state.openArticleByRoute({ kind: 'later' }, uuid(1021));
-    solid.flush();
-    expect(state.adjacentArticleIds()).toEqual({ prevId: null, nextId: null });
+it('derives adjacent articles from the loaded list only', async () => {
+  const { state, solid } = ctx;
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'later' },
+    items: [
+      makePage({ id: uuid(1018), read: true }),
+      makePage({ id: uuid(1019), read: true }),
+      makePage({ id: uuid(1020), read: true }),
+    ],
   });
+
+  vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
+    makePage({ id: uuid(1019), read: true })
+  );
+  await state.openArticleByRoute({ kind: 'later' }, uuid(1019));
+  solid.flush();
+  expect(state.adjacentArticleIds()).toEqual({
+    prevId: uuid(1018),
+    nextId: uuid(1020),
+  });
+
+  vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
+    makePage({ id: uuid(1021), read: true })
+  );
+  await state.openArticleByRoute({ kind: 'later' }, uuid(1021));
+  solid.flush();
+  expect(state.adjacentArticleIds()).toEqual({ prevId: null, nextId: null });
 });
 
 describe('record store sync and eviction', () => {

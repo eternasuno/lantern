@@ -1,14 +1,12 @@
 import type { JSX } from '@solidjs/web';
-import { type Accessor, createSignal, type Setter } from 'solid-js';
+import { createSignal, untrack } from 'solid-js';
 import { type Folder, foldersApi } from '../api';
 import { t } from '../i18n';
 import { errorText } from '../state';
 import { Dialog, Input, showToast } from '../ui';
-import { createOpenReset } from './createOpenReset';
 import { DialogActions } from './DialogActions';
 
 export interface FolderNameDialogProps {
-  open: boolean;
   mode: 'create' | 'rename';
   initialName?: string;
   folderId?: string;
@@ -16,128 +14,86 @@ export interface FolderNameDialogProps {
   onSaved: (folder?: Folder) => void;
 }
 
-interface FolderNameFormState {
-  name: Accessor<string>;
-  submitting: Accessor<boolean>;
-  setError: Setter<string | undefined>;
-  setSubmitting: Setter<boolean>;
-}
+const useFolderNameDialogForm = (props: FolderNameDialogProps) => {
+  const [name, setName] = createSignal(untrack(() => props.initialName ?? ''));
+  const [submitting, setSubmitting] = createSignal(false);
+  const [error, setError] = createSignal<string | undefined>(undefined);
+
+  const submit = async (event: SubmitEvent): Promise<void> => {
+    event.preventDefault();
+    if (submitting()) return;
+
+    const trimmedName = name().trim();
+    if (trimmedName.length === 0) {
+      setError(t('errors.InvalidFolderName'));
+
+      return;
+    }
+
+    if (props.mode === 'rename' && !props.folderId) {
+      setError(t('errors.FolderNotFound'));
+
+      return;
+    }
+
+    setSubmitting(true);
+    setError(undefined);
+
+    try {
+      await persistFolder(props, trimmedName);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return { name, setName, submitting, error, submit };
+};
 
 /**
  * `folders.md`: create / rename folder share one name dialog.
  */
 export function FolderNameDialog(props: FolderNameDialogProps): JSX.Element {
-  const [name, setName] = createSignal('');
-  const [submitting, setSubmitting] = createSignal(false);
-  const [error, setError] = createSignal<string | undefined>(undefined);
-  const form: FolderNameFormState = {
-    name,
-    submitting,
-    setError,
-    setSubmitting,
-  };
-
-  createOpenReset(
-    () => props.open,
-    () => {
-      setName(props.initialName ?? '');
-      setSubmitting(false);
-      setError(undefined);
-    }
-  );
-
-  const submit = (event: SubmitEvent): void => {
-    event.preventDefault();
-    void submitFolderName(props, form);
-  };
+  const form = useFolderNameDialogForm(props);
 
   return (
     <Dialog
-      open={props.open}
+      open={true}
       title={dialogTitle(props.mode)}
       closeLabel={t('common.close')}
-      busy={submitting()}
+      busy={form.submitting()}
       onClose={props.onClose}
     >
-      <FolderNameForm
-        name={name()}
-        error={error()}
-        busy={submitting()}
-        onName={setName}
-        onSubmit={submit}
-        onCancel={props.onClose}
-      />
+      <form
+        class="flex flex-col gap-4"
+        onSubmit={(event) => void form.submit(event)}
+      >
+        <Input
+          type="text"
+          required
+          label={t('folders.folderNameLabel')}
+          placeholder={t('folders.folderNamePlaceholder')}
+          value={form.name()}
+          disabled={form.submitting()}
+          error={form.error()}
+          onInput={(event) => form.setName(event.currentTarget.value)}
+        />
+        <DialogActions
+          busy={form.submitting()}
+          cancelLabel={t('common.cancel')}
+          submitLabel={t(
+            form.submitting() ? 'folders.savingFolder' : 'folders.saveFolder'
+          )}
+          onCancel={props.onClose}
+        />
+      </form>
     </Dialog>
   );
 }
 
 const dialogTitle = (mode: FolderNameDialogProps['mode']): string =>
   t(mode === 'create' ? 'folders.newFolderTitle' : 'folders.renameFolderTitle');
-
-interface FolderNameFormProps {
-  name: string;
-  error?: string;
-  busy: boolean;
-  onName: (value: string) => void;
-  onSubmit: (event: SubmitEvent) => void;
-  onCancel: () => void;
-}
-
-function FolderNameForm(props: FolderNameFormProps): JSX.Element {
-  return (
-    <form class="flex flex-col gap-4" onSubmit={props.onSubmit}>
-      <Input
-        type="text"
-        required
-        label={t('folders.folderNameLabel')}
-        placeholder={t('folders.folderNamePlaceholder')}
-        value={props.name}
-        disabled={props.busy}
-        error={props.error}
-        onInput={(event) => props.onName(event.currentTarget.value)}
-      />
-      <DialogActions
-        busy={props.busy}
-        cancelLabel={t('common.cancel')}
-        submitLabel={t(
-          props.busy ? 'folders.savingFolder' : 'folders.saveFolder'
-        )}
-        onCancel={props.onCancel}
-      />
-    </form>
-  );
-}
-
-const submitFolderName = async (
-  props: FolderNameDialogProps,
-  form: FolderNameFormState
-): Promise<void> => {
-  if (form.submitting()) return;
-
-  const trimmedName = form.name().trim();
-  if (trimmedName.length === 0) {
-    form.setError(t('errors.InvalidFolderName'));
-
-    return;
-  }
-
-  if (props.mode === 'rename' && !props.folderId) {
-    form.setError(t('errors.FolderNotFound'));
-
-    return;
-  }
-
-  form.setSubmitting(true);
-  form.setError(undefined);
-
-  try {
-    await persistFolder(props, trimmedName);
-  } catch (err) {
-    form.setError(errorText(err));
-  } finally {
-    form.setSubmitting(false);
-  }
-};
 
 const persistFolder = async (
   props: FolderNameDialogProps,

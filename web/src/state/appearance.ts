@@ -5,8 +5,8 @@
 import { createSignal, flush } from 'solid-js';
 import { getItem, removeItem, setItem } from './storage';
 
-export const APPEARANCE_STORAGE_KEY = 'reader.appearance';
-const THEME_STORAGE_KEY = 'reader.theme';
+export const APPEARANCE_STORAGE_KEY = 'lantern.appearance';
+const THEME_STORAGE_KEY = 'lantern.theme';
 
 export type ReaderTheme = 'auto' | 'light' | 'dark';
 export type ReaderFontSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -80,14 +80,6 @@ function loadAppearance(): ReaderAppearance {
   }
 }
 
-const persistAppearance = (next: ReaderAppearance): void => {
-  setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(next));
-};
-
-const removePersistedAppearance = (): void => {
-  removeItem(APPEARANCE_STORAGE_KEY);
-};
-
 const [readerAppearance, setReaderAppearance] = createSignal<ReaderAppearance>(
   loadAppearance()
 );
@@ -99,13 +91,13 @@ export const updateReaderAppearance = (
 ): void => {
   const next = normalizeAppearance(patch, readerAppearance());
   setReaderAppearance(next);
-  persistAppearance(next);
+  setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(next));
   flush();
 };
 
 export const resetReaderAppearance = (): void => {
   setReaderAppearance({ ...DEFAULT_APPEARANCE });
-  removePersistedAppearance();
+  removeItem(APPEARANCE_STORAGE_KEY);
   setReaderTheme('auto');
 };
 
@@ -123,10 +115,6 @@ const loadTheme = (): ReaderTheme => {
   return theme;
 };
 
-const persistTheme = (next: ReaderTheme): void => {
-  setItem(THEME_STORAGE_KEY, next);
-};
-
 const [readerTheme, setReaderThemeSignal] = createSignal<ReaderTheme>(
   loadTheme()
 );
@@ -135,7 +123,7 @@ export { readerTheme };
 
 export const setReaderTheme = (next: ReaderTheme): void => {
   setReaderThemeSignal(next);
-  persistTheme(next);
+  setItem(THEME_STORAGE_KEY, next);
   applyTheme(next);
   flush();
 };

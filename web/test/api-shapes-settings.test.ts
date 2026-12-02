@@ -105,13 +105,6 @@ const SHAPES: Array<Shape> = [
     'DELETE',
   ],
   [
-    'save SMTP',
-    () => settingsApi.saveSmtp(SMTP),
-    `${SERVICES}/smtp`,
-    'PUT',
-    SMTP,
-  ],
-  [
     'save SMTP with an undefined password',
     () => settingsApi.saveSmtp({ ...SMTP, password: undefined }),
     `${SERVICES}/smtp`,

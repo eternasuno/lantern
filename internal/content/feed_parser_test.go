@@ -3,7 +3,7 @@ package content
 import (
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestParseFeedStripsBOM(t *testing.T) {

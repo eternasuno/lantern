@@ -1,81 +1,89 @@
 import { expect, it, vi } from 'vitest';
-import { deferApiResult } from './support/library-api-mocks';
 import {
-  B,
-  callCount,
   ctx,
   expectReloaded,
   expectStopped,
   feedListCalls,
-  firstRefreshCalls,
   openEmptyScope,
   queueEmptyFeed,
-  queuePage,
   queueRefreshedReload,
-  refreshedFeed,
+  sidebarCalls,
+  snapshotCalls,
   startInFlightPoll,
   startWait,
   unmountLibrary,
 } from './support/library-first-refresh-mocks';
-import { makeFeed, makeItem, uuid } from './support/state-fixture';
+import { makeFeed, uuid } from './support/state-fixture';
 
 it('reloads the feed list once the feed finishes refreshing on the 2nd poll', async () => {
-  const before = await queueEmptyFeed(uuid(1001));
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
   vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([
     makeFeed({ id: uuid(1001) }),
   ]);
-  queueRefreshedReload(uuid(1001), uuid(1007));
+  const sidebar = queueRefreshedReload(uuid(1001), uuid(1007));
 
   const { poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
-  expect(callCount()).toBe(before + 1);
+  expect(feedListCalls()).toBe(feeds + 1);
+  expect(snapshotCalls()).toBe(snapshots);
 
   await vi.advanceTimersByTimeAsync(2000);
+  expect(feedListCalls()).toBe(feeds + 3);
+  expect(snapshotCalls()).toBe(snapshots);
+  sidebar.resolve();
   await poll;
   ctx.solid.flush();
 
-  expect(firstRefreshCalls()[before]?.method).toBe('listFeeds');
-  expect(firstRefreshCalls()[before + 1]?.method).toBe('listFeeds');
-  expectReloaded(before + 6, uuid(1001), uuid(1007));
+  expectReloaded(snapshots, uuid(1001), uuid(1007));
 });
 
 it('retries after a failed feedsApi.list request and reloads when the next succeeds', async () => {
-  const before = await queueEmptyFeed(uuid(1001));
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
   vi.mocked(ctx.api.feedsApi.list).mockRejectedValueOnce(
     new ctx.api.ApiError('NetworkError', 0)
   );
-  queueRefreshedReload(uuid(1001), uuid(1008));
+  const sidebar = queueRefreshedReload(uuid(1001), uuid(1008));
 
   const { poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
-  expect(callCount()).toBe(before + 1);
+  expect(feedListCalls()).toBe(feeds + 1);
+  expect(snapshotCalls()).toBe(snapshots);
 
   await vi.advanceTimersByTimeAsync(2000);
+  expect(feedListCalls()).toBe(feeds + 3);
+  expect(snapshotCalls()).toBe(snapshots);
+  sidebar.resolve();
   await poll;
   ctx.solid.flush();
 
-  expect(firstRefreshCalls()[before]?.method).toBe('listFeeds');
-  expect(firstRefreshCalls()[before + 1]?.method).toBe('listFeeds');
-  expectReloaded(before + 6, uuid(1001), uuid(1008));
+  expectReloaded(snapshots, uuid(1001), uuid(1008));
 });
 
 it('stops without further polling or reloading when aborted before the next tick', async () => {
-  const before = await queueEmptyFeed(uuid(1001));
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
   vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([
     makeFeed({ id: uuid(1001) }),
   ]);
+  const sidebar = sidebarCalls();
   queueRefreshedReload(uuid(1001), uuid(1009));
 
   const { controller, poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
-  expect(callCount()).toBe(before + 1);
+  expect(feedListCalls()).toBe(feeds + 1);
+  expect(snapshotCalls()).toBe(snapshots);
 
   controller.abort();
   await vi.advanceTimersByTimeAsync(2000);
   await poll;
   ctx.solid.flush();
 
-  expectStopped(before + 1);
+  expectStopped(feeds + 1, snapshots, sidebar);
 });
 
 it('stops without reloading when aborted while feedsApi.list is in flight', async () => {
@@ -85,37 +93,32 @@ it('stops without reloading when aborted while feedsApi.list is in flight', asyn
 });
 
 it('stops without reloading when aborted while refreshSidebar is in flight', async () => {
-  const before = await queueEmptyFeed(uuid(1001));
-  const refreshed = refreshedFeed(uuid(1001));
-  vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([refreshed]);
-  const sidebarRequest = deferApiResult(ctx.api.feedsApi.list);
-  vi.mocked(ctx.api.foldersApi.list).mockResolvedValueOnce([]);
-  vi.mocked(ctx.api.feedsApi.unreadCounts).mockResolvedValueOnce({
-    items: [],
-    boundary: B,
-  });
-  vi.mocked(ctx.api.savedPagesApi.unreadCount).mockResolvedValueOnce({
-    count: 0,
-    boundary: B,
-  });
-  queuePage([makeItem({ id: uuid(1010), feedId: uuid(1001) })]);
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
+  const sidebar = queueRefreshedReload(uuid(1001), uuid(1010));
 
   const { controller, poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
-  expect(callCount()).toBe(before + 5);
+  expect(feedListCalls()).toBe(feeds + 2);
+  expect(snapshotCalls()).toBe(snapshots);
 
+  const pendingSidebarCalls = sidebarCalls();
   controller.abort();
-  sidebarRequest.resolve([refreshed]);
+  sidebar.resolve();
   await poll;
   ctx.solid.flush();
-  expectStopped(before + 5);
+  expectStopped(feeds + 2, snapshots, pendingSidebarCalls);
 });
 
 it('stops without reloading when a successful list does not contain the feed', async () => {
-  const before = await queueEmptyFeed(uuid(1001));
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
   vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([
     makeFeed({ id: uuid(1016) }),
   ]);
+  const sidebar = sidebarCalls();
   queueRefreshedReload(uuid(1001), uuid(1060));
 
   const { poll } = startWait(uuid(1001));
@@ -124,12 +127,14 @@ it('stops without reloading when a successful list does not contain the feed', a
   await vi.advanceTimersByTimeAsync(2000);
   ctx.solid.flush();
 
-  expect(firstRefreshCalls()[before]?.method).toBe('listFeeds');
-  expectStopped(before + 1);
+  expectStopped(feeds + 1, snapshots, sidebar);
 });
 
 it('stops without polling feedsApi.list when the library unmounts before the tick', async () => {
-  const before = await queueEmptyFeed(uuid(1001));
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
+  const sidebar = sidebarCalls();
   queueRefreshedReload(uuid(1001), uuid(1070));
 
   const { isDone } = startWait(uuid(1001));
@@ -139,8 +144,7 @@ it('stops without polling feedsApi.list when the library unmounts before the tic
   ctx.solid.flush();
 
   expect(isDone()).toBe(true);
-  expect(feedListCalls(before)).toBe(0);
-  expectStopped(before);
+  expectStopped(feeds, snapshots, sidebar);
 });
 
 it('stops without refreshing sidebar or reloading when unmounted while feedsApi.list is in flight', async () => {
@@ -152,92 +156,106 @@ it('stops without refreshing sidebar or reloading when unmounted while feedsApi.
 it('skips ticks on another scope and polls once the empty feed opens', async () => {
   ctx.queueSidebar({ feeds: [makeFeed({ id: uuid(1001) })] });
   await ctx.state.refreshSidebar();
-  const beforeLater = await openEmptyScope({ kind: 'later' });
+  await openEmptyScope({ kind: 'later' });
+  const feeds = feedListCalls();
 
   const { poll, isDone } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(4000);
   expect(isDone()).toBe(false);
-  expect(feedListCalls(beforeLater)).toBe(0);
+  expect(feedListCalls()).toBe(feeds);
 
-  const afterOpen = await openEmptyScope({ kind: 'feed', feedId: uuid(1001) });
-  queueRefreshedReload(uuid(1001), uuid(1023));
+  await openEmptyScope({ kind: 'feed', feedId: uuid(1001) });
+  const snapshots = snapshotCalls();
+  const sidebar = queueRefreshedReload(uuid(1001), uuid(1023));
 
   await vi.advanceTimersByTimeAsync(2000);
+  expect(feedListCalls()).toBe(feeds + 2);
+  expect(snapshotCalls()).toBe(snapshots);
+  sidebar.resolve();
   await poll;
   ctx.solid.flush();
 
-  expect(feedListCalls(afterOpen)).toBe(2);
-  expect(firstRefreshCalls()[afterOpen]?.method).toBe('listFeeds');
-  expectReloaded(afterOpen + 5, uuid(1001), uuid(1023));
+  expectReloaded(snapshots, uuid(1001), uuid(1023));
 });
 
 it('stops polling once another scope opens after the feed was viewed', async () => {
-  const before = await queueEmptyFeed(uuid(1001));
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
   vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([
     makeFeed({ id: uuid(1001) }),
   ]);
 
   const { isDone } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
-  expect(feedListCalls(before)).toBe(1);
+  expect(feedListCalls()).toBe(feeds + 1);
+  expect(snapshotCalls()).toBe(snapshots);
 
-  const afterLeave = await openEmptyScope({ kind: 'later' });
+  await openEmptyScope({ kind: 'later' });
+  const laterSnapshots = snapshotCalls();
+  const sidebar = sidebarCalls();
   queueRefreshedReload(uuid(1001), uuid(1090));
 
   await vi.advanceTimersByTimeAsync(4000);
   ctx.solid.flush();
 
   expect(isDone()).toBe(true);
-  expect(feedListCalls(afterLeave)).toBe(0);
-  expectStopped(afterLeave);
+  expectStopped(feeds + 1, laterSnapshots, sidebar);
 });
 
 it('keeps polling after toggling unread on the same feed and reloads when refreshed', async () => {
-  const before = await queueEmptyFeed(uuid(1001));
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
   vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([
     makeFeed({ id: uuid(1001) }),
   ]);
 
   const { poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
-  expect(feedListCalls(before)).toBe(1);
+  expect(feedListCalls()).toBe(feeds + 1);
+  expect(snapshotCalls()).toBe(snapshots);
 
-  const afterToggle = await openEmptyScope(
-    { kind: 'feed', feedId: uuid(1001) },
-    true
-  );
-  queueRefreshedReload(uuid(1001), uuid(1024));
+  await openEmptyScope({ kind: 'feed', feedId: uuid(1001) }, true);
+  const unreadSnapshots = snapshotCalls();
+  const sidebar = queueRefreshedReload(uuid(1001), uuid(1024));
 
   await vi.advanceTimersByTimeAsync(2000);
+  expect(feedListCalls()).toBe(feeds + 3);
+  expect(snapshotCalls()).toBe(unreadSnapshots);
+  sidebar.resolve();
   await poll;
   ctx.solid.flush();
 
-  expect(feedListCalls(afterToggle)).toBe(2);
-  expect(firstRefreshCalls()[afterToggle]?.method).toBe('listFeeds');
-  expectReloaded(afterToggle + 5, uuid(1001), uuid(1024), true);
+  expectReloaded(unreadSnapshots, uuid(1001), uuid(1024), true);
 });
 
 it('aborts the earlier wait so only one poll stream runs', async () => {
-  const beforeA = await queueEmptyFeed(uuid(1005));
+  await queueEmptyFeed(uuid(1005));
+  const feeds = feedListCalls();
   ctx.state.startFirstRefreshWait(uuid(1005));
   ctx.state.startFirstRefreshWait(uuid(1006));
 
   await vi.advanceTimersByTimeAsync(2000);
-  expect(feedListCalls(beforeA)).toBe(0);
+  expect(feedListCalls()).toBe(feeds);
 
-  const afterOpenB = await openEmptyScope({ kind: 'feed', feedId: uuid(1006) });
+  await openEmptyScope({ kind: 'feed', feedId: uuid(1006) });
+  const snapshots = snapshotCalls();
   vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([
     makeFeed({ id: uuid(1006) }),
   ]);
-  queueRefreshedReload(uuid(1006), uuid(1025));
+  const sidebar = queueRefreshedReload(uuid(1006), uuid(1025));
 
   await vi.advanceTimersByTimeAsync(2000);
-  expect(feedListCalls(afterOpenB)).toBe(1);
+  expect(feedListCalls()).toBe(feeds + 1);
+  expect(snapshotCalls()).toBe(snapshots);
 
   await vi.advanceTimersByTimeAsync(2000);
-  await Promise.resolve();
+  expect(feedListCalls()).toBe(feeds + 3);
+  expect(snapshotCalls()).toBe(snapshots);
+  sidebar.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   ctx.solid.flush();
 
-  expect(feedListCalls(afterOpenB)).toBe(3);
-  expectReloaded(afterOpenB + 6, uuid(1006), uuid(1025));
+  expectReloaded(snapshots, uuid(1006), uuid(1025));
 });

@@ -113,131 +113,121 @@ describe('ArticleBody typography', () => {
   });
 });
 
-describe('ArticleBody image label', () => {
-  it('localizes the image label and only adds aria-label when alt is blank', () => {
-    const body = bodyOf(
-      mount(() => (
-        <ArticleBody
-          html={
-            '<img src="https://example.com/a.png">' +
-            '<img src="https://example.com/b.png" alt="Described">'
-          }
-        />
-      ))
+it('ArticleBody localizes the image label and only adds aria-label when alt is blank', () => {
+  const body = bodyOf(
+    mount(() => (
+      <ArticleBody
+        html={
+          '<img src="https://example.com/a.png">' +
+          '<img src="https://example.com/b.png" alt="Described">'
+        }
+      />
+    ))
+  );
+  const labels = () =>
+    Array.from(body.querySelectorAll('img')).map((img) =>
+      img.getAttribute('aria-label')
     );
-    const labels = () =>
-      Array.from(body.querySelectorAll('img')).map((img) =>
-        img.getAttribute('aria-label')
-      );
-    expect(labels()).toEqual(['图片预览', null]);
+  expect(labels()).toEqual(['图片预览', null]);
 
-    setLocale('en');
-    flush();
-    expect(labels()).toEqual(['Image preview', null]);
-  });
+  setLocale('en');
+  flush();
+  expect(labels()).toEqual(['Image preview', null]);
 });
 
-describe('ReaderStoredBody extraction', () => {
-  it('keeps the original body without a spinner while extraction is in flight', async () => {
-    vi.mocked(feedItemsApi.getById).mockResolvedValueOnce(
-      makeItem({ id: 'i1', feedId: 'f1', read: true })
-    );
-    await state.openArticleByRoute({ kind: 'feed', feedId: 'f1' }, 'i1');
-    const pending = Promise.withResolvers<FeedItem>();
-    vi.mocked(feedItemsApi.extract).mockReturnValueOnce(pending.promise);
+it('ReaderStoredBody keeps the original body without a spinner while extraction is in flight', async () => {
+  vi.mocked(feedItemsApi.getById).mockResolvedValueOnce(
+    makeItem({ id: 'i1', feedId: 'f1', read: true })
+  );
+  await state.openArticleByRoute({ kind: 'feed', feedId: 'f1' }, 'i1');
+  const pending = Promise.withResolvers<FeedItem>();
+  vi.mocked(feedItemsApi.extract).mockReturnValueOnce(pending.promise);
 
-    const container = mount(() => (
-      <ReaderStoredBody article={makeFeedArticle('i1')} />
-    ));
-    const running = state.toggleExtractedMode();
-    flush();
-    expect(state.extracting()).toBe(true);
-    expect(container.querySelector('[role="status"]')).toBeNull();
-    expect(bodyOf(container)).not.toBeNull();
-    expect(container.querySelector('iframe')).toBeNull();
+  const container = mount(() => (
+    <ReaderStoredBody article={makeFeedArticle('i1')} />
+  ));
+  const running = state.toggleExtractedMode();
+  flush();
+  expect(state.extracting()).toBe(true);
+  expect(container.querySelector('[role="status"]')).toBeNull();
+  expect(bodyOf(container)).not.toBeNull();
+  expect(container.querySelector('iframe')).toBeNull();
 
-    pending.resolve(
-      makeItem({
-        id: 'i1',
-        feedId: 'f1',
-        read: true,
-        extractedContent: '<p>Extracted</p>',
-      })
-    );
-    await running;
-  });
+  pending.resolve(
+    makeItem({
+      id: 'i1',
+      feedId: 'f1',
+      read: true,
+      extractedContent: '<p>Extracted</p>',
+    })
+  );
+  await running;
 });
 
-describe('shared Read-Later saving guard: button', () => {
-  it('deduplicates repeated ReaderPane button clicks', async () => {
-    const saveA = Promise.withResolvers<SavedPage>();
-    vi.mocked(feedItemsApi.getById).mockResolvedValueOnce(
-      makeItem({ id: 'i1', feedId: 'f1', read: true })
+it('The Read-Later saving guard deduplicates repeated ReaderPane button clicks', async () => {
+  const saveA = Promise.withResolvers<SavedPage>();
+  vi.mocked(feedItemsApi.getById).mockResolvedValueOnce(
+    makeItem({ id: 'i1', feedId: 'f1', read: true })
+  );
+  vi.mocked(savedPagesApi.saveFeedItem).mockReturnValueOnce(saveA.promise);
+
+  await state.openArticleByRoute({ kind: 'feed', feedId: 'f1' }, 'i1');
+  const container = mount(() => {
+    return (
+      <ReaderPane
+        scope={{ kind: 'feed', feedId: 'f1' }}
+        unreadOnly={false}
+        onNavigate={vi.fn()}
+      />
     );
-    vi.mocked(savedPagesApi.saveFeedItem).mockReturnValueOnce(saveA.promise);
-
-    await state.openArticleByRoute({ kind: 'feed', feedId: 'f1' }, 'i1');
-    const container = mount(() => {
-      return (
-        <ReaderPane
-          scope={{ kind: 'feed', feedId: 'f1' }}
-          unreadOnly={false}
-          onNavigate={vi.fn()}
-        />
-      );
-    });
-
-    const saveBtn = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="保存到稍后阅读"]'
-    );
-    saveBtn?.click();
-    saveBtn?.click();
-    expect(savedPagesApi.saveFeedItem).toHaveBeenCalledExactlyOnceWith('i1');
-
-    saveA.resolve(makePage({ id: 'p1' }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
   });
+
+  const saveBtn = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="保存到稍后阅读"]'
+  );
+  saveBtn?.click();
+  saveBtn?.click();
+  expect(savedPagesApi.saveFeedItem).toHaveBeenCalledExactlyOnceWith('i1');
+
+  saveA.resolve(makePage({ id: 'p1' }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
-describe('shared Read-Later saving guard: per-article isolation', () => {
-  it('does not let article A finally clear article B saving guard', async () => {
-    const saveA = Promise.withResolvers<SavedPage>();
-    const saveB = Promise.withResolvers<SavedPage>();
-    const save = vi.mocked(savedPagesApi.saveFeedItem);
-    save.mockReturnValueOnce(saveA.promise).mockReturnValueOnce(saveB.promise);
+it('The Read-Later saving guard for one article survives another article finishing', async () => {
+  const saveA = Promise.withResolvers<SavedPage>();
+  const saveB = Promise.withResolvers<SavedPage>();
+  const save = vi.mocked(savedPagesApi.saveFeedItem);
+  save.mockReturnValueOnce(saveA.promise).mockReturnValueOnce(saveB.promise);
 
-    const reqA = saveOpenArticle(makeFeedArticle('i1'));
-    const reqB1 = saveOpenArticle(makeFeedArticle('i2'));
-    const reqB2 = saveOpenArticle(makeFeedArticle('i2'));
-    expect(save.mock.calls).toEqual([['i1'], ['i2']]);
+  const reqA = saveOpenArticle(makeFeedArticle('i1'));
+  const reqB1 = saveOpenArticle(makeFeedArticle('i2'));
+  const reqB2 = saveOpenArticle(makeFeedArticle('i2'));
+  expect(save.mock.calls).toEqual([['i1'], ['i2']]);
 
-    saveA.resolve(makePage({ id: 'p1' }));
-    await reqA;
+  saveA.resolve(makePage({ id: 'p1' }));
+  await reqA;
 
-    const reqB3 = saveOpenArticle(makeFeedArticle('i2'));
-    expect(save.mock.calls).toEqual([['i1'], ['i2']]);
+  const reqB3 = saveOpenArticle(makeFeedArticle('i2'));
+  expect(save.mock.calls).toEqual([['i1'], ['i2']]);
 
-    saveB.resolve(makePage({ id: 'p2' }));
-    await Promise.all([reqB1, reqB2, reqB3]);
-  });
+  saveB.resolve(makePage({ id: 'p2' }));
+  await Promise.all([reqB1, reqB2, reqB3]);
 });
 
-describe('deleteOpenArticle navigation', () => {
-  it('sends DELETE and navigates to /later when mounted on the deleted article', async () => {
-    vi.stubGlobal('confirm', () => true);
-    const nav = makeNav();
-    const stopMount = state.trackLibraryMount();
-    vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(
-      makePage({ id: 'p1', read: true })
-    );
-    vi.mocked(savedPagesApi.remove).mockResolvedValueOnce(undefined);
-    await state.openArticleByRoute({ kind: 'later' }, 'p1');
-    await deleteOpenArticle(nav, makeSavedArticle('p1'));
-    stopMount();
+it('deleteOpenArticle sends DELETE and navigates to /later when mounted on the deleted article', async () => {
+  vi.stubGlobal('confirm', () => true);
+  const nav = makeNav();
+  const stopMount = state.trackLibraryMount();
+  vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(
+    makePage({ id: 'p1', read: true })
+  );
+  vi.mocked(savedPagesApi.remove).mockResolvedValueOnce(undefined);
+  await state.openArticleByRoute({ kind: 'later' }, 'p1');
+  await deleteOpenArticle(nav, makeSavedArticle('p1'));
+  stopMount();
 
-    expect(savedPagesApi.remove).toHaveBeenCalledWith('p1');
-    expect(nav.onNavigate).toHaveBeenCalledWith('/later');
-  });
+  expect(savedPagesApi.remove).toHaveBeenCalledWith('p1');
+  expect(nav.onNavigate).toHaveBeenCalledWith('/later');
 });
 
 describe('deleteOpenArticle guard', () => {

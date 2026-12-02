@@ -20,18 +20,14 @@ import type { ListRestore } from './virtual-list-scroll';
 export interface VirtualListProps {
   /** Stable row keys in list order; each key's row is rendered once and kept while it stays visible. */
   keys: ReadonlyArray<string>;
-  /** Estimated row height in pixels before real measurement, optionally by key. */
-  estimateSize?: number | ((key: string) => number);
-  /** Extra rows rendered above and below the viewport. */
-  overscan?: number;
+  /** Estimated row height in pixels for each key before real measurement. */
+  estimateSize: (key: string) => number;
   /** Reports the inclusive rendered and visible index ranges. An empty render has end < start. */
   onRangeChange?: (
     rendered: { start: number; end: number },
     visible: { first: number; last: number } | null
   ) => void;
   renderItem: (key: string) => JSX.Element;
-  header?: JSX.Element;
-  footer?: JSX.Element;
   /** Extra classes for the scroll container. */
   class?: string;
   /** Row index to scroll into view when `activeKey` changes or becomes available. */
@@ -205,7 +201,6 @@ const configureVirtualizer = (
     () => ({
       keys: [...props.keys],
       estimate: props.estimateSize,
-      overscan: props.overscan,
       activeKey: props.activeKey,
       activeIndex: props.activeIndex,
       element: list.element(),
@@ -225,7 +220,11 @@ const configureVirtualizer = (
 
 export function VirtualList(props: VirtualListProps): JSX.Element {
   const { sync, rows, totalSize } = useMeasurements(props);
-  const list = useVirtualList(sync, () => props.restore);
+  const list = useVirtualList(
+    sync,
+    () => props.estimateSize,
+    () => props.restore
+  );
   configureVirtualizer(props, list);
   if (untrack(() => props.restore) !== undefined) {
     onCleanup(() => props.onRangeChange?.({ start: 0, end: -1 }, null));
@@ -239,7 +238,6 @@ export function VirtualList(props: VirtualListProps): JSX.Element {
         props.class,
       ]}
     >
-      <Show when={props.header}>{props.header}</Show>
       <VirtualRows
         virtualizer={list.virtualizer}
         rows={rows()}
@@ -248,7 +246,6 @@ export function VirtualList(props: VirtualListProps): JSX.Element {
         render={props.renderItem}
         transitionName={props.rowTransitionName}
       />
-      <Show when={props.footer}>{props.footer}</Show>
     </div>
   );
 }

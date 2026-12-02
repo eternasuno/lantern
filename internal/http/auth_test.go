@@ -11,7 +11,7 @@ func TestNewServerValidatesConfig(t *testing.T) {
 	t.Parallel()
 
 	clock := func() time.Time { return time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC) }
-	for _, rawAppURL := range []string{testAppURL, "HTTP://EXAMPLE.COM", "HtTpS://reader.example.com:8443"} {
+	for _, rawAppURL := range []string{testAppURL, "HTTP://EXAMPLE.COM", "HtTpS://lantern.example.com:8443"} {
 		if _, err := NewServer(Config{
 			AppURL:        rawAppURL,
 			SessionSecret: []byte(testSessionSecret),
@@ -32,13 +32,13 @@ func TestNewServerValidatesConfig(t *testing.T) {
 	invalidAppURLs := []string{
 		"",
 		"   ",
-		"ftp://reader.example.com",
-		"ws://reader.example.com",
-		"javascript://reader.example.com",
-		"mailto:user@reader.example.com",
+		"ftp://lantern.example.com",
+		"ws://lantern.example.com",
+		"javascript://lantern.example.com",
+		"mailto:user@lantern.example.com",
 		"https://:443",
-		"https://reader.example.com:",
-		"https://user:topsecret@reader.example.com",
+		"https://lantern.example.com:",
+		"https://user:topsecret@lantern.example.com",
 	}
 
 	for _, rawAppURL := range invalidAppURLs {

@@ -2,7 +2,7 @@ package content
 
 import (
 	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"strings"
 	"testing"
 )
@@ -94,12 +94,17 @@ func TestParseJSONFeedAbortsEarlyOnItemLimit(t *testing.T) {
 	parser := NewFeedParser(NewSanitizer())
 	base := parseBaseURL("https://example.com/feed.json")
 
+	const header = `{"version":"https://jsonfeed.org/version/1.1","title":"Feed","items":[`
+	const item = `{"url":"https://example.com/item","title":"Item"}`
 	const totalItems = 100_000
+	body := header + item + strings.Repeat(","+item, totalItems-1) + `]}`
+
 	for _, maxItems := range []int{3, maxFeedItems} {
 		t.Run(fmt.Sprintf("maxItems_%d", maxItems), func(t *testing.T) {
 			t.Parallel()
 
-			reader := newStreamingJSONFeedReader(totalItems)
+			reader := strings.NewReader(body)
+			initialBytes := reader.Len()
 			limits := feedLimits{maxItems: maxItems, maxOutputBytes: maxFeedOutputBytes}
 
 			parsed, err := parser.parseJSONFeedReader(reader, base, limits)
@@ -109,12 +114,14 @@ func TestParseJSONFeedAbortsEarlyOnItemLimit(t *testing.T) {
 				t.Fatalf("expected zero partial entries on failure, got %d", len(parsed.Entries))
 			}
 
-			if reader.itemsEmitted > maxItems+64 {
-				t.Fatalf("expected streaming abort near limit %d, but reader emitted %d of %d items", maxItems, reader.itemsEmitted, totalItems)
+			bytesRead := initialBytes - reader.Len()
+			maxRead := len(header) + (maxItems+64)*(len(item)+1) - 1
+			if bytesRead > maxRead {
+				t.Fatalf("expected streaming abort near limit %d, read %d bytes (max %d)", maxItems, bytesRead, maxRead)
 			}
 
-			if reader.bytesRead >= 128*1024 {
-				t.Fatalf("expected bounded read before abort, read %d bytes", reader.bytesRead)
+			if bytesRead >= 128*1024 {
+				t.Fatalf("expected bounded read before abort, read %d bytes", bytesRead)
 			}
 		})
 	}

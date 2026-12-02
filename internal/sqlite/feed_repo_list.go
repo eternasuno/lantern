@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func (r *FeedRepo) List(ctx context.Context) ([]domain.Feed, error) {
@@ -60,14 +60,14 @@ func scanFeed(row interface{ Scan(...any) error }) (domain.Feed, error) {
 		id           string
 		rawURL       string
 		title        string
-		siteURL      sql.NullString
-		iconURL      sql.NullString
-		folderID     sql.NullString
+		siteURL      *string
+		iconURL      *string
+		folderID     *string
 		readerMode   string
 		sortOrder    string
 		updatedAt    sql.NullInt64
 		failureCount int64
-		lastError    sql.NullString
+		lastError    *string
 	)
 
 	err := row.Scan(&id, &rawURL, &title, &siteURL, &iconURL, &folderID, &readerMode, &sortOrder, &updatedAt, &failureCount, &lastError)
@@ -84,12 +84,12 @@ func scanFeed(row interface{ Scan(...any) error }) (domain.Feed, error) {
 		ID:           id,
 		URL:          parsedURL,
 		Title:        title,
-		SiteURL:      optionalText(siteURL),
-		IconURL:      optionalText(iconURL),
-		FolderID:     optionalText(folderID),
+		SiteURL:      siteURL,
+		IconURL:      iconURL,
+		FolderID:     folderID,
 		UpdatedAt:    optionalMillis(updatedAt),
 		FailureCount: int(failureCount),
-		LastError:    optionalText(lastError),
+		LastError:    lastError,
 		ReaderMode:   domain.ReaderMode(readerMode),
 		Order:        domain.SortOrder(sortOrder),
 	}, nil

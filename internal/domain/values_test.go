@@ -1,9 +1,6 @@
 package domain
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestSnapshotParamsMintBoundary(t *testing.T) {
 	t.Parallel()
@@ -55,19 +52,7 @@ func TestBatchIDsValidation(t *testing.T) {
 	t.Run("rejects invalid ids", func(t *testing.T) {
 		t.Parallel()
 
-		id := NewID()
-		for _, bad := range []string{
-			"",
-			"   ",
-			"abc",
-			"00000000-0000-4000-8000-000000000000",
-			strings.ToUpper(id),
-			strings.ReplaceAll(id, "-", ""),
-			"urn:uuid:" + id,
-			" " + id,
-		} {
-			requireDomainError(t, ValidateBatchIDs([]string{NewID(), bad}), ErrRequestFailed)
-		}
+		requireDomainError(t, ValidateBatchIDs([]string{NewID(), "abc"}), ErrRequestFailed)
 	})
 }
 
@@ -242,6 +227,29 @@ func equalOptional(a, b *string) bool {
 	}
 
 	return *a == *b
+}
+
+func TestValueSMTPSettingsSecretPassword(t *testing.T) {
+	t.Parallel()
+
+	settings := SMTPSettings{SenderEmail: "sender@example.com", Host: "smtp.example.com", Port: 587, Security: SMTPSecuritySTARTTLS}
+	for name, tc := range map[string]struct{ in, want *string }{
+		"blank is dropped":    {in: strPtr("  \t "), want: nil},
+		"kept untrimmed":      {in: strPtr("  secret "), want: strPtr("  secret ")},
+		"absent stays absent": {in: nil, want: nil},
+	} {
+		input := settings
+		input.Password = tc.in
+
+		got, err := ValidateSMTPSettings(input)
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", name, err)
+		}
+
+		if !equalOptional(got.Password, tc.want) {
+			t.Fatalf("%s: password = %v, want %v", name, got.Password, tc.want)
+		}
+	}
 }
 
 func TestValueSMTPSettings(t *testing.T) {

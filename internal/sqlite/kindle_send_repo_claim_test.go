@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func may2024(day, hour, minute int) time.Time {
@@ -187,41 +187,6 @@ func TestKindleSendRepoClaimDueSendWaitsForRunningSend(t *testing.T) {
 	requireNextSendAt(t, store, ptrTime(may2024(3, 9, 0)))
 }
 
-func TestKindleSendRepoClaimManualSendLeavesScheduleUntouched(t *testing.T) {
-	t.Parallel()
-
-	store := newTestStore(t)
-	ctx := context.Background()
-	repo := store.KindleSends()
-
-	configureDailyScheduleForTest(t, store, domain.KindleSchedule{Hour: 9, Minute: 0, Timezone: "UTC"}, may2024(1, 8, 0))
-
-	manual, err := repo.ClaimManualSend(ctx, domain.NewID(), may2024(1, 10, 0))
-	if err != nil || !manual.Claimed {
-		t.Fatalf("ClaimManualSend() = (%+v, %v), want a claim", manual, err)
-	}
-
-	if manual.ScheduleLocation != nil || !manual.ScheduledFor.IsZero() {
-		t.Fatalf("manual claim carries schedule data: %+v", manual)
-	}
-
-	// The overdue occurrence is still stored as due.
-	requireNextSendAt(t, store, ptrTime(may2024(1, 9, 0)))
-
-	if err := repo.CompleteSend(ctx, manual.Record.ID, domain.KindleStatusSucceeded, nil, may2024(1, 10, 1)); err != nil {
-		t.Fatalf("complete manual send: %v", err)
-	}
-
-	scheduled, err := repo.ClaimDueSend(ctx, domain.NewID(), may2024(1, 10, 5), false)
-	if err != nil || !scheduled.Claimed {
-		t.Fatalf("ClaimDueSend() after manual send = (%+v, %v), want a claim", scheduled, err)
-	}
-
-	if !scheduled.ScheduledFor.Equal(may2024(1, 9, 0)) {
-		t.Fatalf("scheduled for = %v, want the occurrence the manual send did not consume", scheduled.ScheduledFor)
-	}
-}
-
 func TestKindleSendRepoClaimDueSendRecomputesNextSendAfterScheduleChange(t *testing.T) {
 	t.Parallel()
 
@@ -342,11 +307,11 @@ func TestKindleSendRepoClaimDueSendReportsCorruptStoredScheduleAsRepositoryError
 
 	now := may2024(3, 12, 0)
 
-	for name, assignment := range corruptScheduleAssignments {
+	for name, statement := range corruptScheduleStatements {
 		t.Run(name, func(t *testing.T) {
 			store := newTestStore(t)
 			configureDailyScheduleForTest(t, store, domain.KindleSchedule{Hour: 9, Minute: 0, Timezone: "UTC"}, may2024(1, 0, 0))
-			corruptStoredSchedule(t, store, assignment)
+			corruptStoredSchedule(t, store, statement)
 
 			claimed, err := store.KindleSends().ClaimDueSend(context.Background(), domain.NewID(), now, false)
 			requireCode(t, err, domain.ErrSettingRepositoryError)

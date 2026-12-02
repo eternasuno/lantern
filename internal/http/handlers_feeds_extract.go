@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func (s *server) handleFeedItemExtract(w http.ResponseWriter, r *http.Request) {
@@ -64,12 +64,7 @@ func (s *server) extractFeedItem(ctx context.Context, itemID string) (*domain.Fe
 		return nil, err
 	}
 
-	updated, _, err := s.cfg.FeedItems.SaveExtractedContentIfEmpty(ctx, latest.ID, article.Content)
-	if err != nil {
-		return nil, err
-	}
-
-	return updated, nil
+	return s.cfg.FeedItems.SaveExtractedContentIfEmpty(ctx, latest.ID, article.Content)
 }
 
 type extractCall struct {

@@ -42,86 +42,80 @@ describe('readerAppearance state', () => {
   });
 });
 
-describe('readerAppearance tiers', () => {
-  it('keeps the previous tier when a stored or patched value is unknown', async () => {
-    state.updateReaderAppearance({ fontSize: 'xl' });
-    state.updateReaderAppearance({
-      fontSize: 18,
-      lineHeight: 2,
-    } as unknown as Partial<ReaderAppearance>);
-    expect(state.readerAppearance()).toEqual({
-      ...state.DEFAULT_APPEARANCE,
-      fontSize: 'xl',
-    });
+it('reader appearance: keeps the previous tier when a stored or patched value is unknown', async () => {
+  state.updateReaderAppearance({ fontSize: 'xl' });
+  state.updateReaderAppearance({
+    fontSize: 18,
+    lineHeight: 2,
+  } as unknown as Partial<ReaderAppearance>);
+  expect(state.readerAppearance()).toEqual({
+    ...state.DEFAULT_APPEARANCE,
+    fontSize: 'xl',
+  });
 
-    localStorage.setItem(
-      state.APPEARANCE_STORAGE_KEY,
-      JSON.stringify({
-        fontSize: 22,
-        fontFamily: 'serif',
-        lineWidth: 'narrow',
-        lineHeight: 'loose',
-      })
-    );
-    vi.resetModules();
-    const reloaded = await import('../src/state');
-    expect(reloaded.readerAppearance()).toEqual({
-      ...reloaded.DEFAULT_APPEARANCE,
+  localStorage.setItem(
+    state.APPEARANCE_STORAGE_KEY,
+    JSON.stringify({
+      fontSize: 22,
       fontFamily: 'serif',
       lineWidth: 'narrow',
-    });
+      lineHeight: 'loose',
+    })
+  );
+  vi.resetModules();
+  const reloaded = await import('../src/state');
+  expect(reloaded.readerAppearance()).toEqual({
+    ...reloaded.DEFAULT_APPEARANCE,
+    fontFamily: 'serif',
+    lineWidth: 'narrow',
   });
 });
 
-describe('safe storage fallback', () => {
-  it('survives when window.localStorage throws on access', async () => {
-    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
-    Object.defineProperty(window, 'localStorage', {
-      configurable: true,
-      get() {
-        throw new DOMException('Blocked', 'SecurityError');
-      },
-    });
-    try {
-      vi.resetModules();
-      const isolated = await import('../src/state/appearance');
-      expect(isolated.readerAppearance()).toEqual(isolated.DEFAULT_APPEARANCE);
-      expect(isolated.readerTheme()).toBe('auto');
-      expect(() =>
-        isolated.updateReaderAppearance({ fontSize: 'xl' })
-      ).not.toThrow();
-      expect(isolated.readerAppearance().fontSize).toBe('xl');
-      expect(() => isolated.setReaderTheme('dark')).not.toThrow();
-      expect(isolated.readerTheme()).toBe('dark');
-      expect(() => isolated.resetReaderAppearance()).not.toThrow();
-    } finally {
-      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor);
-    }
+it('survives when window.localStorage throws on access', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new DOMException('Blocked', 'SecurityError');
+    },
   });
+  try {
+    vi.resetModules();
+    const isolated = await import('../src/state/appearance');
+    expect(isolated.readerAppearance()).toEqual(isolated.DEFAULT_APPEARANCE);
+    expect(isolated.readerTheme()).toBe('auto');
+    expect(() =>
+      isolated.updateReaderAppearance({ fontSize: 'xl' })
+    ).not.toThrow();
+    expect(isolated.readerAppearance().fontSize).toBe('xl');
+    expect(() => isolated.setReaderTheme('dark')).not.toThrow();
+    expect(isolated.readerTheme()).toBe('dark');
+    expect(() => isolated.resetReaderAppearance()).not.toThrow();
+  } finally {
+    if (descriptor) Object.defineProperty(window, 'localStorage', descriptor);
+  }
 });
 
-describe('sidebarCollapsed state', () => {
-  it('defaults to false and persists toggle and explicit updates', () => {
-    expect(state.sidebarCollapsed()).toBe(false);
+it('sidebar collapse: defaults to false and persists toggle and explicit updates', () => {
+  expect(state.sidebarCollapsed()).toBe(false);
 
-    state.toggleSidebarCollapse();
-    expect(state.sidebarCollapsed()).toBe(true);
-    expect(localStorage.getItem(state.SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
-      'true'
-    );
+  state.toggleSidebarCollapse();
+  expect(state.sidebarCollapsed()).toBe(true);
+  expect(localStorage.getItem(state.SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
+    'true'
+  );
 
-    state.toggleSidebarCollapse();
-    expect(state.sidebarCollapsed()).toBe(false);
-    expect(localStorage.getItem(state.SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
-      'false'
-    );
+  state.toggleSidebarCollapse();
+  expect(state.sidebarCollapsed()).toBe(false);
+  expect(localStorage.getItem(state.SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
+    'false'
+  );
 
-    state.setSidebarCollapsedState(true);
-    expect(state.sidebarCollapsed()).toBe(true);
-    expect(localStorage.getItem(state.SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
-      'true'
-    );
-  });
+  state.setSidebarCollapsedState(true);
+  expect(state.sidebarCollapsed()).toBe(true);
+  expect(localStorage.getItem(state.SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
+    'true'
+  );
 });
 
 describe('FONT_FAMILIES reader stacks', () => {

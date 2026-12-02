@@ -60,11 +60,9 @@ func (tracker *handlerTracker) ServeHTTP(w http.ResponseWriter, r *http.Request)
 
 func (tracker *handlerTracker) closeAdmission() {
 	tracker.mu.Lock()
-	if !tracker.closed {
-		tracker.closed = true
-		if tracker.active == 0 {
-			close(tracker.drained)
-		}
+	tracker.closed = true
+	if tracker.active == 0 {
+		close(tracker.drained)
 	}
 
 	tracker.mu.Unlock()

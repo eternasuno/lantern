@@ -21,11 +21,11 @@ import { consumeQuickSaveLocation } from '../state/saved-page-create';
 import { Button, Icon } from '../ui';
 import { AppSkeleton } from './AppSkeleton';
 
-export interface SessionGuardProps {
+interface SessionGuardProps {
   children?: JSX.Element;
 }
 
-export interface RedirectProps {
+interface RedirectProps {
   to: string;
 }
 

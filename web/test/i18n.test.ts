@@ -43,9 +43,7 @@ const RELATIVE_TIME_CASES: Array<[string, number, Locale, string]> = [
   ['past 2h en', -7_200_000, 'en', rel('en', -2, 'hour')],
   ['past 10d en', -864_000_000, 'en', rel('en', -10, 'day')],
   ['past 60d en', -60 * 86_400_000, 'en', absDate('en', NOW - 60 * 86_400_000)],
-  ['future <1m zh-CN', 30_000, 'zh-CN', '刚刚'],
   ['future <1m en', 30_000, 'en', 'just now'],
-  ['future 5m zh-CN', 300_000, 'zh-CN', rel('zh-CN', 5, 'minute')],
   ['future 5m en', 300_000, 'en', rel('en', 5, 'minute')],
   ['future 2h en', 7_200_000, 'en', rel('en', 2, 'hour')],
   ['future 10d en', 864_000_000, 'en', rel('en', 10, 'day')],
@@ -119,18 +117,18 @@ describe('locale switching', () => {
     setLocale('en');
     expect(locale()).toBe('en');
     expect(t('errors.InvalidCredentials')).toBe('Incorrect password.');
-    expect(localStorage.getItem('reader.locale')).toBe('en');
+    expect(localStorage.getItem('lantern.locale')).toBe('en');
     expect(document.documentElement.lang).toBe('en');
     toggleLocale();
     expect(locale()).toBe('zh-CN');
-    expect(localStorage.getItem('reader.locale')).toBe('zh-CN');
+    expect(localStorage.getItem('lantern.locale')).toBe('zh-CN');
     expect(document.documentElement.lang).toBe('zh-CN');
   });
 });
 
 describe('locale detection', () => {
   it('restores a persisted locale on a fresh module load', async () => {
-    localStorage.setItem('reader.locale', 'en');
+    localStorage.setItem('lantern.locale', 'en');
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('zh-CN');
     expect((await freshModule()).locale()).toBe('en');
     expect(document.documentElement.lang).toBe('en');

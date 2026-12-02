@@ -20,18 +20,6 @@ beforeEach(async () => {
 });
 
 describe('session checks', () => {
-  it('checks an authenticated session', async () => {
-    const { api, state, solid } = ctx;
-    vi.mocked(api.authApi.getSession).mockResolvedValueOnce({
-      authenticated: true,
-    });
-
-    await expect(state.checkSession()).resolves.toBe(true);
-    solid.flush();
-    expect(state.sessionStatus()).toBe('authenticated');
-    expect(api.authApi.getSession).toHaveBeenCalledWith();
-  });
-
   it('clears session only on false or 401', async () => {
     const { api, state } = ctx;
     const cleared = vi.fn();
@@ -64,7 +52,7 @@ describe('session checks', () => {
 
     const first = state.checkSession();
     const second = state.checkSession();
-    expect(api.authApi.getSession).toHaveBeenCalledTimes(1);
+    expect(api.authApi.getSession).toHaveBeenCalledExactlyOnceWith();
 
     session.resolve({ authenticated: true });
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
@@ -73,37 +61,35 @@ describe('session checks', () => {
   });
 });
 
-describe('session probe error handling', () => {
-  it('moves to error without clearing session on 500 or NetworkError and recovers on retry', async () => {
-    const { api, state } = ctx;
-    const cleared = vi.fn();
-    const unsub = state.onSessionCleared(cleared);
-    state.markAuthenticated();
+it('session checks: moves to error without clearing session on 500 or NetworkError and recovers on retry', async () => {
+  const { api, state } = ctx;
+  const cleared = vi.fn();
+  const unsub = state.onSessionCleared(cleared);
+  state.markAuthenticated();
 
-    vi.mocked(api.authApi.getSession).mockRejectedValueOnce(
-      new api.ApiError('RequestFailed', 500)
-    );
-    await expect(state.checkSession()).resolves.toBe(false);
-    expect(state.sessionStatus()).toBe('error');
-    expect(state.sessionErrorCode()).toBe('RequestFailed');
-    expect(cleared).not.toHaveBeenCalled();
+  vi.mocked(api.authApi.getSession).mockRejectedValueOnce(
+    new api.ApiError('RequestFailed', 500)
+  );
+  await expect(state.checkSession()).resolves.toBe(false);
+  expect(state.sessionStatus()).toBe('error');
+  expect(state.sessionErrorCode()).toBe('RequestFailed');
+  expect(cleared).not.toHaveBeenCalled();
 
-    vi.mocked(api.authApi.getSession).mockRejectedValueOnce(
-      new api.ApiError('NetworkError', 0)
-    );
-    await expect(state.checkSession()).resolves.toBe(false);
-    expect(state.sessionStatus()).toBe('error');
-    expect(state.sessionErrorCode()).toBe('NetworkError');
-    expect(cleared).not.toHaveBeenCalled();
+  vi.mocked(api.authApi.getSession).mockRejectedValueOnce(
+    new api.ApiError('NetworkError', 0)
+  );
+  await expect(state.checkSession()).resolves.toBe(false);
+  expect(state.sessionStatus()).toBe('error');
+  expect(state.sessionErrorCode()).toBe('NetworkError');
+  expect(cleared).not.toHaveBeenCalled();
 
-    vi.mocked(api.authApi.getSession).mockResolvedValueOnce({
-      authenticated: true,
-    });
-    await expect(state.checkSession()).resolves.toBe(true);
-    expect(state.sessionStatus()).toBe('authenticated');
-    expect(state.sessionErrorCode()).toBeNull();
-    unsub();
+  vi.mocked(api.authApi.getSession).mockResolvedValueOnce({
+    authenticated: true,
   });
+  await expect(state.checkSession()).resolves.toBe(true);
+  expect(state.sessionStatus()).toBe('authenticated');
+  expect(state.sessionErrorCode()).toBeNull();
+  unsub();
 });
 
 const seedSettings = async (): Promise<void> => {
@@ -117,27 +103,25 @@ const seedSettings = async (): Promise<void> => {
   solid.flush();
 };
 
-describe('session signOut', () => {
-  it('signs out and clears local session state', async () => {
-    const { api, state, solid } = ctx;
-    const cleared = vi.fn();
-    const unsub = state.onSessionCleared(cleared);
-    state.markAuthenticated();
-    await seedSettings();
-    expect(state.settings()).not.toBeNull();
-    expect(state.kindleRunning()).toBe(true);
+it('signs out and clears local session state', async () => {
+  const { api, state, solid } = ctx;
+  const cleared = vi.fn();
+  const unsub = state.onSessionCleared(cleared);
+  state.markAuthenticated();
+  await seedSettings();
+  expect(state.settings()).not.toBeNull();
+  expect(state.kindleRunning()).toBe(true);
 
-    vi.mocked(api.authApi.logout).mockResolvedValueOnce(undefined);
-    await state.signOut();
-    solid.flush();
+  vi.mocked(api.authApi.logout).mockResolvedValueOnce(undefined);
+  await state.signOut();
+  solid.flush();
 
-    expect(api.authApi.logout).toHaveBeenCalledWith();
-    expect(state.sessionStatus()).toBe('unauthenticated');
-    expect(cleared).toHaveBeenCalledTimes(1);
-    expect(state.settings()).toBeNull();
-    expect(state.kindleRunning()).toBe(false);
-    unsub();
-  });
+  expect(api.authApi.logout).toHaveBeenCalledWith();
+  expect(state.sessionStatus()).toBe('unauthenticated');
+  expect(cleared).toHaveBeenCalledTimes(1);
+  expect(state.settings()).toBeNull();
+  expect(state.kindleRunning()).toBe(false);
+  unsub();
 });
 
 describe('session 401 handling', () => {

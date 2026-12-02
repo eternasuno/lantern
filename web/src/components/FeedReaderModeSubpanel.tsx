@@ -3,7 +3,8 @@ import { For } from 'solid-js';
 import type { Feed, ReaderMode } from '../api';
 import { t } from '../i18n';
 import { changeFeedReaderMode, feeds } from '../state';
-import { Icon, MenuDivider, MenuRadio } from '../ui';
+import { MenuDivider, MenuRadio } from '../ui';
+import { BackHeader } from './BackHeader';
 
 const READER_MODES: ReadonlyArray<{
   mode: ReaderMode;
@@ -27,18 +28,7 @@ export function FeedReaderModeSubpanel(props: {
 
   return (
     <>
-      <button
-        type="button"
-        role="menuitem"
-        data-keep-open="true"
-        class="mx-2 flex min-h-10 w-[calc(100%-1rem)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm leading-5 text-base-content transition-colors hover:bg-base-300/70 focus-visible:bg-base-300/70 focus-visible:outline-none"
-        onClick={props.onBack}
-      >
-        <span class="flex size-5 shrink-0 items-center justify-center">
-          <Icon name="arrow-left" size={18} />
-        </span>
-        <span>{t('feeds.defaultDisplay')}</span>
-      </button>
+      <BackHeader label={t('feeds.defaultDisplay')} onBack={props.onBack} />
       <MenuDivider />
       <div data-keep-open="true">
         <For each={READER_MODES}>

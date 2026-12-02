@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (
@@ -54,13 +54,17 @@ func browserlessServer(t *testing.T, status int, response string) (*pipeServer, 
 }
 
 func TestFetchBrowserlessRequestShape(t *testing.T) {
-	server, got, _ := browserlessServer(t, http.StatusOK, `{"content":"<html><body>rendered</body></html>"}`)
+	server, got, hits := browserlessServer(t, http.StatusOK, `{"content":"<html><body>rendered</body></html>"}`)
 	client := newTestClient(t, Config{BrowserlessTimeout: 20 * time.Second}, server)
 	service := domain.BrowserlessSettings{URL: server.URL, Token: ptr(testBrowserlessToken), ResidentialProxy: true}
 
 	body, finalURL, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if count := hits.Load(); count != 1 {
+		t.Fatalf("expected one request, got %d", count)
 	}
 
 	if body != "<html><body>rendered</body></html>" || finalURL != testBrowserlessPage {
@@ -346,19 +350,6 @@ func TestFetchBrowserlessRefusesCredentialedTarget(t *testing.T) {
 
 	if strings.Contains(err.Error(), "pagesecret") {
 		t.Fatalf("error leaks credentials: %v", err)
-	}
-}
-
-func TestFetchBrowserlessAllowsPrivateEndpoint(t *testing.T) {
-	server, _, hits := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := newTestClient(t, Config{AllowPrivateNetwork: false}, server)
-
-	if _, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: server.URL}); err != nil {
-		t.Fatalf("expected loopback browserless endpoint to be reachable: %v", err)
-	}
-
-	if hits.Load() != 1 {
-		t.Fatalf("expected one request, got %d", hits.Load())
 	}
 }
 

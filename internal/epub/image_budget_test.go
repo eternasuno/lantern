@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"image"
 	"image/color"
 	"image/png"
@@ -45,6 +45,46 @@ func TestDecodeBudgetBoundsConcurrentDecodes(t *testing.T) {
 		if !<-secondDone {
 			t.Fatal("second acquire returned false after release")
 		}
+	})
+}
+
+func TestImageOptimizationHoldsDecodeBudgetUntilEncodingFinishes(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		data := encodeTestPNG(t, maxEPUBImageWidth+1, 8)
+		cfg, ok := validateImageConfig(data, pngFormat)
+		if !ok {
+			t.Fatal("invalid PNG fixture")
+		}
+
+		targetW, targetH := fitImageDimensions(cfg.Width, cfg.Height)
+		needed := estimateDecodeBytes(pngFormat, data, cfg, targetW, targetH)
+		budget := newDecodeBudget(needed)
+		acquired := make(chan bool, 1)
+		encode := func(src image.Image, width int, height int) ([]byte, bool) {
+			go func() {
+				acquired <- budget.acquire(t.Context(), 1)
+			}()
+
+			synctest.Wait()
+			if len(acquired) != 0 {
+				t.Error("competing acquisition returned before encoding finished")
+			}
+
+			return encodeDownscaledJPEG(src, width, height)
+		}
+
+		builder := newTestBuilder(Config{})
+		if img := builder.optimizeOrKeepImage(t.Context(), data, pngFormat, cfg, budget, encode); !img.valid() {
+			t.Fatal("image preparation returned no image")
+		}
+
+		if !<-acquired {
+			t.Fatal("competing acquisition failed after encoding finished")
+		}
+
+		budget.release(1)
 	})
 }
 

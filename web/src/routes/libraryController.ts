@@ -2,7 +2,6 @@ import { useLocation, useNavigate } from '@solidjs/router';
 import type { Accessor } from 'solid-js';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import type { Feed, Folder, SavedPage } from '../api';
-import { t } from '../i18n';
 import type { LibraryScope, RouteState } from '../state';
 import {
   buildLibraryUrl,
@@ -17,56 +16,17 @@ import {
   readerFullscreen,
   refreshSidebar,
   setRouteArticleId,
-  feeds as sidebarFeeds,
-  folders as sidebarFolders,
   startFirstRefreshWait,
 } from '../state';
 import { useOpmlImport } from './importOpml';
 
-export interface FolderDialogState {
+interface FolderDialogState {
   mode: 'create' | 'rename';
   folder: Folder | null;
   moveFeed?: Feed;
 }
 
-/**
- * Everything the library layout renders from. Accessors keep the layout reactive without passing
- * two dozen individual props through the panel components.
- */
-export interface LibraryController {
-  routeState: Accessor<RouteState | null>;
-  title: Accessor<string>;
-  scope: Accessor<LibraryScope>;
-  articleId: Accessor<string | null>;
-  listShown: Accessor<boolean>;
-  unreadOnly: Accessor<boolean>;
-  drawerOpen: Accessor<boolean>;
-  addLinkOpen: Accessor<boolean>;
-  addFeedOpen: Accessor<boolean>;
-  folderDialog: Accessor<FolderDialogState | null>;
-  toggleDrawer: () => void;
-  dismissDrawer: () => void;
-  closeDrawer: () => void;
-  onNavigate: (url: string) => void;
-  requestAddLink: () => void;
-  requestAddFeed: () => void;
-  requestNewFolder: (feed?: Feed) => void;
-  requestRenameFolder: (folder: Folder) => void;
-  requestImportOpml: () => void;
-  closeAddLink: () => void;
-  closeAddFeed: () => void;
-  closeFolderDialog: () => void;
-  handleSavedPage: (page: SavedPage) => void;
-  openExistingPage: (page: SavedPage) => void;
-  openFeed: (feed: Feed) => void;
-  openSubscribedFeed: (feed: Feed) => void;
-  handleMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
-  handleFolderSaved: (folder?: Folder, moveFeed?: Feed) => void;
-  navToggle: (element: HTMLButtonElement) => void;
-  opmlInput: (element: HTMLInputElement) => void;
-  handleOpmlChange: (event: Event) => void;
-  refreshSidebar: () => void;
-}
+export type LibraryController = ReturnType<typeof createLibraryController>;
 
 const scopeKey = (scope: LibraryScope): string => {
   switch (scope.kind) {
@@ -78,24 +38,6 @@ const scopeKey = (scope: LibraryScope): string => {
       return `feed:${scope.feedId}`;
     case 'folder':
       return `folder:${scope.folderId}`;
-  }
-};
-
-const scopeTitleOf = (scope: LibraryScope): string => {
-  switch (scope.kind) {
-    case 'later':
-      return t('library.laterScope');
-    case 'all':
-      return t('library.allFeedsScope');
-    case 'feed':
-      return (
-        sidebarFeeds().find((feed) => feed.id === scope.feedId)?.title ?? ''
-      );
-    case 'folder':
-      return (
-        sidebarFolders().find((folder) => folder.id === scope.folderId)?.name ??
-        ''
-      );
   }
 };
 
@@ -300,7 +242,7 @@ const useArticleActions = (
   };
 };
 
-export const createLibraryController = (): LibraryController => {
+export const createLibraryController = () => {
   const navigate = useNavigate();
   const route = useRouteScope();
   const drawer = useDrawer();
@@ -324,12 +266,10 @@ export const createLibraryController = (): LibraryController => {
     ...drawer,
     ...dialogs,
     ...articles,
-    title: () => scopeTitleOf(route.scope()),
     onNavigate,
     requestImportOpml: opml.openPicker,
     opmlInput: opml.inputRef,
     handleOpmlChange: opml.onChange,
     handleFolderSaved,
-    refreshSidebar: () => void invalidateSidebar(),
   };
 };

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const maxPreviewTitles = 3
@@ -21,12 +21,8 @@ type feedPreviewResponse struct {
 	Preview feedPreviewJSON `json:"preview"`
 }
 
-type feedRequest struct {
-	URL string `json:"url"`
-}
-
 func (s *server) handleFeedPreview(w http.ResponseWriter, r *http.Request) {
-	var req feedRequest
+	var req urlRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, err)
 

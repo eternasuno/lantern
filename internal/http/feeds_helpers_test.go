@@ -3,7 +3,7 @@ package httpserver
 import (
 	"context"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 type failingFeedItemRepo struct {

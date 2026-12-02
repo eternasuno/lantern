@@ -19,7 +19,7 @@ import type { LibraryController } from './libraryController';
 
 export type PanelName = 'sidebar' | 'list' | 'reader';
 
-export interface LibraryViewProps {
+interface LibraryViewProps {
   ctl: LibraryController;
   panelRef: (panel: PanelName, element: HTMLDivElement) => void;
 }
@@ -183,7 +183,7 @@ function ReaderPanel(props: LibraryViewProps): JSX.Element {
   );
 }
 
-function AddDialogs(props: LibraryViewProps): JSX.Element {
+function AddDialogs(props: Pick<LibraryViewProps, 'ctl'>): JSX.Element {
   return (
     <>
       <AddLinkDialog
@@ -204,12 +204,11 @@ function AddDialogs(props: LibraryViewProps): JSX.Element {
   );
 }
 
-function ManageDialogs(props: LibraryViewProps): JSX.Element {
+function ManageDialogs(props: Pick<LibraryViewProps, 'ctl'>): JSX.Element {
   return (
     <Show when={props.ctl.folderDialog()} keyed>
       {(dialog) => (
         <FolderNameDialog
-          open={true}
           mode={dialog.mode}
           initialName={dialog.folder?.name}
           folderId={dialog.folder?.id}
@@ -223,18 +222,6 @@ function ManageDialogs(props: LibraryViewProps): JSX.Element {
   );
 }
 
-function OpmlInput(props: LibraryViewProps): JSX.Element {
-  return (
-    <input
-      ref={props.ctl.opmlInput}
-      type="file"
-      accept=".opml,.xml"
-      class="hidden"
-      onChange={props.ctl.handleOpmlChange}
-    />
-  );
-}
-
 export function LibraryLayout(props: LibraryViewProps): JSX.Element {
   return (
     <div class="flex h-dvh min-h-dvh flex-col overflow-hidden bg-base-100 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
@@ -243,9 +230,15 @@ export function LibraryLayout(props: LibraryViewProps): JSX.Element {
         <ListPanel ctl={props.ctl} panelRef={props.panelRef} />
         <ReaderPanel ctl={props.ctl} panelRef={props.panelRef} />
       </div>
-      <OpmlInput ctl={props.ctl} panelRef={props.panelRef} />
-      <AddDialogs ctl={props.ctl} panelRef={props.panelRef} />
-      <ManageDialogs ctl={props.ctl} panelRef={props.panelRef} />
+      <input
+        ref={props.ctl.opmlInput}
+        type="file"
+        accept=".opml,.xml"
+        class="hidden"
+        onChange={props.ctl.handleOpmlChange}
+      />
+      <AddDialogs ctl={props.ctl} />
+      <ManageDialogs ctl={props.ctl} />
     </div>
   );
 }

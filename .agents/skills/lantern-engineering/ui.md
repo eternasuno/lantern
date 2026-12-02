@@ -1,6 +1,6 @@
 ---
-name: reader-ui
-description: Conditional file of reader-engineering. Read when modifying styling, layout, shared controls, focus handling, or article body rendering in web/.
+name: lantern-ui
+description: Conditional file of lantern-engineering. Read when modifying styling, layout, shared controls, focus handling, or article body rendering in web/.
 ---
 
 # UI (`web/`)

@@ -101,81 +101,46 @@ func validSMTPCode(code int) int {
 }
 
 func classifyNonAuthError(err error) string {
-	if label, ok := classifyLocalOrContextError(err); ok {
-		return label
-	}
+	var netErr net.Error
+	var sendErr *gomail.SendError
+	var tpErr *textproto.Error
 
-	if label, ok := classifyTransportError(err); ok {
-		return label
-	}
-
-	if label, ok := classifySMTPReplyError(err); ok {
-		return label
-	}
-
-	return "smtp failure"
-}
-
-func classifyLocalOrContextError(err error) (string, bool) {
 	switch {
 	case errors.Is(err, errSMTPReplyTooLarge):
-		return "smtp reply exceeded limit", true
+		return "smtp reply exceeded limit"
 	case errors.Is(err, errInvalidAddress):
-		return "invalid email address", true
+		return "invalid email address"
 	case errors.Is(err, context.DeadlineExceeded):
-		return "smtp timeout", true
+		return "smtp timeout"
 	case errors.Is(err, context.Canceled):
-		return "smtp canceled", true
-	default:
-		return "", false
-	}
-}
-
-func classifyTransportError(err error) (string, bool) {
-	if isTLSFailure(err) {
-		return "tls error", true
-	}
-
-	var netErr net.Error
-	if errors.As(err, &netErr) {
+		return "smtp canceled"
+	case isTLSFailure(err):
+		return "tls error"
+	case errors.As(err, &netErr):
 		if netErr.Timeout() {
-			return "network timeout", true
+			return "network timeout"
 		}
 
-		return "network error", true
-	}
-
-	if errors.Is(err, gomail.ErrNoActiveConnection) ||
-		errors.Is(err, gomail.ErrDeadlineExtendFailed) ||
-		errors.Is(err, io.EOF) ||
-		errors.Is(err, io.ErrUnexpectedEOF) {
-		return "connection closed", true
-	}
-
-	return "", false
-}
-
-func classifySMTPReplyError(err error) (string, bool) {
-	var sendErr *gomail.SendError
-	if errors.As(err, &sendErr) {
+		return "network error"
+	case errors.Is(err, gomail.ErrNoActiveConnection), errors.Is(err, gomail.ErrDeadlineExtendFailed),
+		errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "connection closed"
+	case errors.As(err, &sendErr):
 		label := sendReasonCategory(sendErr.Reason)
 		if code := validSMTPCode(sendErr.ErrorCode()); code > 0 {
-			return fmt.Sprintf("%s (%d)", label, code), true
+			return fmt.Sprintf("%s (%d)", label, code)
 		}
 
-		return label, true
-	}
-
-	var tpErr *textproto.Error
-	if errors.As(err, &tpErr) {
+		return label
+	case errors.As(err, &tpErr):
 		if code := validSMTPCode(tpErr.Code); code > 0 {
-			return fmt.Sprintf("smtp server error (%d)", code), true
+			return fmt.Sprintf("smtp server error (%d)", code)
 		}
 
-		return "smtp server error", true
+		return "smtp server error"
+	default:
+		return "smtp failure"
 	}
-
-	return "", false
 }
 
 func sendReasonCategory(reason gomail.SendErrReason) string {

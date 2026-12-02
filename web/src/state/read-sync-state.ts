@@ -32,7 +32,7 @@ export interface ReadBarrier {
   execute: () => Promise<BarrierOutcome>;
 }
 
-export interface RecordSnapshotToken {
+interface RecordSnapshotToken {
   seq: number;
   release: () => void;
 }
@@ -54,7 +54,7 @@ export interface ReadEntry {
   waiters: Array<(confirmed: boolean | null) => void>;
 }
 
-export interface IntentItem {
+interface IntentItem {
   type: 'intent';
   id: string;
   read: boolean;
@@ -66,7 +66,7 @@ export interface BarrierItem {
   resolve: (result: EnqueueBarrierResult) => void;
 }
 
-export type QueueItem = IntentItem | BarrierItem;
+type QueueItem = IntentItem | BarrierItem;
 
 /**
  * A successful barrier that settled while snapshots were in flight. Snapshots dispatched before

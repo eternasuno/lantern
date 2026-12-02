@@ -20,16 +20,16 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/eternasuno/reader/internal/app"
-	"github.com/eternasuno/reader/internal/content"
-	"github.com/eternasuno/reader/internal/domain"
-	"github.com/eternasuno/reader/internal/epub"
-	"github.com/eternasuno/reader/internal/fetcher"
-	httpserver "github.com/eternasuno/reader/internal/http"
-	"github.com/eternasuno/reader/internal/mail"
-	"github.com/eternasuno/reader/internal/sqlite"
-	"github.com/eternasuno/reader/internal/worker"
-	"github.com/eternasuno/reader/web"
+	"github.com/eternasuno/lantern/internal/app"
+	"github.com/eternasuno/lantern/internal/content"
+	"github.com/eternasuno/lantern/internal/domain"
+	"github.com/eternasuno/lantern/internal/epub"
+	"github.com/eternasuno/lantern/internal/fetcher"
+	httpserver "github.com/eternasuno/lantern/internal/http"
+	"github.com/eternasuno/lantern/internal/mail"
+	"github.com/eternasuno/lantern/internal/sqlite"
+	"github.com/eternasuno/lantern/internal/worker"
+	"github.com/eternasuno/lantern/web"
 )
 
 const (
@@ -38,7 +38,7 @@ const (
 	defaultDataDir        = ".data"
 	sessionSecretBytes    = 32
 	shutdownTimeout       = 3 * time.Second
-	databaseFileName      = "reader.db"
+	databaseFileName      = "lantern.db"
 	epubSpoolDirName      = "spool"
 	staticAssetsDirectory = "dist"
 )
@@ -170,11 +170,9 @@ func recoverStartupState(ctx context.Context, store *sqlite.Store, clock domain.
 func startWorkers(appCtx context.Context, cancelApp context.CancelFunc, deps appDependencies) func() {
 	var schedulerWG sync.WaitGroup
 	deps.refreshQueue.Start(appCtx)
-	schedulerWG.Add(1)
-	go func() {
-		defer schedulerWG.Done()
+	schedulerWG.Go(func() {
 		deps.kindleSender.StartScheduler(appCtx)
-	}()
+	})
 
 	return func() {
 		cancelApp()

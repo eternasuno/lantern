@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Button } from '../ui';
 
-export interface DialogActionsProps {
+interface DialogActionsProps {
   /** Disables both buttons while a request is in flight. */
   busy: boolean;
   cancelLabel: string;

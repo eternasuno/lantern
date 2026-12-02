@@ -60,6 +60,7 @@ const atomFixture = `<?xml version="1.0" encoding="utf-8"?>
     <link rel="enclosure" href="https://example.com/audio/one.mp3" type="audio/mpeg"/>
     <link rel="alternate" href="/entries/untyped"/>
     <link rel="alternate" type="text/html" href="/entries/typed"/>
+    <link rel="alternate" type="text/html" href="/entries/typed-later"/>
     <summary type="text">Tom &amp; Jerry &lt;b&gt;bold&lt;/b&gt;</summary>
     <content type="html">&lt;p&gt;Atom content &amp;amp; more&lt;/p&gt;</content>
     <published>2022-01-02T03:04:05Z</published>
@@ -68,7 +69,9 @@ const atomFixture = `<?xml version="1.0" encoding="utf-8"?>
   <entry>
     <title>Untyped alternate</title>
     <link rel="related" href="https://example.com/related/two"/>
+    <link rel="alternate" type="application/json" href="/entries/other-before-untyped"/>
     <link rel="alternate" href="/entries/two"/>
+    <link rel="alternate" href="/entries/untyped-later"/>
     <summary>Plain &amp; untyped summary</summary>
     <content type="html" src="https://example.com/external-content"/>
     <updated>2023-05-06T07:08:09Z</updated>
@@ -76,6 +79,7 @@ const atomFixture = `<?xml version="1.0" encoding="utf-8"?>
   <entry>
     <title>Other alternate</title>
     <link rel="alternate" type="application/json" href="https://example.com/entries/three"/>
+    <link rel="alternate" type="application/xml" href="/entries/other-later"/>
     <content type="text">Text &lt;i&gt;content&lt;/i&gt;</content>
   </entry>
 </feed>`

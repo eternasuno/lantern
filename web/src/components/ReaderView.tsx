@@ -11,7 +11,7 @@ import { ReaderArticleHeader, ReaderStoredBody } from './ReaderArticle';
 import { ReaderToolbar } from './ReaderToolbar';
 import type { ReaderNav } from './readerNav';
 
-export interface ReaderViewProps {
+interface ReaderViewProps {
   article: LibraryArticle;
   nav: ReaderNav;
   onSaveToLater: () => void;

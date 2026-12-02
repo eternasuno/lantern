@@ -2,7 +2,7 @@ package fetcher
 
 import (
 	"errors"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"testing"
 )
 
