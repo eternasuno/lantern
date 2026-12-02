@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { deferApiResult } from './support/library-api-mocks';
 import {
   becomeVisible,
   ctx,
@@ -11,7 +12,7 @@ import {
   liveBoundary,
   loadLater,
   mountLive,
-  orderCalls,
+  orderCount,
   queueIdle,
   second,
   setHidden,
@@ -22,29 +23,24 @@ import {
   unmountLive,
   untrackLibrary,
 } from './support/library-live-fixture';
-import {
-  feedOrder,
-  jsonResponse,
-  savedOrder,
-  uuid,
-} from './support/state-fixture';
+import { feedOrder, savedOrder, uuid } from './support/state-fixture';
 
 it('discards a live response while a newer list generation is still loading', async () => {
   await loadLater();
-  const pending = startLiveRequest();
+  const pending = startLiveRequest(ctx.api.savedPagesApi.order);
   const reloadBoundary = uuid(12);
-  const reload = ctx.pending();
+  const reload = deferApiResult(ctx.api.savedPagesApi.order);
   const revision = snapshot.listRevision();
   const loading = ctx.state.loadScopeFirstPage(later, true);
   expect(snapshot.listRevision()).toBe(revision);
 
-  pending.resolve(jsonResponse(savedOrder([third], liveBoundary)));
+  pending.resolve(savedOrder([third], liveBoundary));
   await settle();
 
   expect(ctx.state.listBoundary()).toBeNull();
   expect(ctx.state.rowIds()).toEqual([]);
 
-  reload.resolve(jsonResponse(savedOrder([first], reloadBoundary)));
+  reload.resolve(savedOrder([first], reloadBoundary));
   await loading;
   expect(ctx.state.listBoundary()).toBe(reloadBoundary);
   expect(ctx.state.rowIds()).toEqual([first.id]);
@@ -65,9 +61,9 @@ it.each([
   'discards a live response when a saved page was $change during the request',
   async ({ mutate, ids }) => {
     await loadLater();
-    const pending = startLiveRequest();
+    const pending = startLiveRequest(ctx.api.savedPagesApi.order);
     mutate();
-    pending.resolve(jsonResponse(savedOrder([second], liveBoundary)));
+    pending.resolve(savedOrder([second], liveBoundary));
     await settle();
 
     expect(ctx.state.listBoundary()).toBe(initialBoundary);
@@ -77,13 +73,11 @@ it.each([
 
 it('discards a live response containing a deleted saved page absent from the unread list', async () => {
   await loadLater(true);
-  const pending = startLiveRequest();
+  const pending = startLiveRequest(ctx.api.savedPagesApi.order);
   expect(ctx.state.rowIds()).not.toContain(third.id);
 
   ctx.state.removeSavedPageLocal(third.id);
-  pending.resolve(
-    jsonResponse(savedOrder([third, second, first], liveBoundary))
-  );
+  pending.resolve(savedOrder([third, second, first], liveBoundary));
   await settle();
 
   expect(ctx.state.rowIds()).toEqual([second.id, first.id]);
@@ -92,14 +86,14 @@ it('discards a live response containing a deleted saved page absent from the unr
 
 it('discards a live response when a read toggle enqueued during it has already drained', async () => {
   await loadLater();
-  const pending = startLiveRequest();
-  ctx.queueEmpty();
+  const pending = startLiveRequest(ctx.api.savedPagesApi.order);
+  vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
   ctx.queueSidebar();
   await ctx.state.toggleArticleRead(first.id, true);
   await settle();
   expect(queueIdle()).toBe(true);
 
-  pending.resolve(jsonResponse(savedOrder([third], liveBoundary)));
+  pending.resolve(savedOrder([third], liveBoundary));
   await settle();
   expect(ctx.state.listBoundary()).toBe(initialBoundary);
   expect(ctx.state.rowIds()).toEqual([second.id, first.id]);
@@ -119,9 +113,9 @@ it.each([
   },
 ])('discards a live response when $reason', async ({ invalidate }) => {
   await loadLater();
-  const pending = startLiveRequest();
+  const pending = startLiveRequest(ctx.api.savedPagesApi.order);
   invalidate();
-  pending.resolve(jsonResponse(savedOrder([third], liveBoundary)));
+  pending.resolve(savedOrder([third], liveBoundary));
   await settle();
 
   expect(ctx.state.listBoundary()).toBe(initialBoundary);
@@ -130,17 +124,17 @@ it.each([
 
 it('invalidates the in-flight result on session clear and resumes after remount', async () => {
   await loadLater();
-  const stale = startLiveRequest();
+  const stale = startLiveRequest(ctx.api.savedPagesApi.order);
   ctx.state.markUnauthenticated();
-  stale.resolve(jsonResponse(savedOrder([third], liveBoundary)));
+  stale.resolve(savedOrder([third], liveBoundary));
   await settle();
   expect(ctx.state.listBoundary()).toBeNull();
   expect(ctx.state.rowIds()).toEqual([]);
 
   await mountLive();
   await loadLater();
-  const fresh = startLiveRequest();
-  fresh.resolve(jsonResponse(savedOrder([third], liveBoundary)));
+  const fresh = startLiveRequest(ctx.api.savedPagesApi.order);
+  fresh.resolve(savedOrder([third], liveBoundary));
   await settle();
   expect(ctx.state.rowIds()).toEqual([third.id]);
 });
@@ -149,39 +143,41 @@ it('skips ticks before a snapshot is accepted and while loading', async () => {
   ctx.queueSidebar();
   becomeVisible();
   await settle();
-  expect(orderCalls()).toHaveLength(0);
+  expect(orderCount()).toBe(0);
 
-  const initial = ctx.pending();
+  const initial = deferApiResult(ctx.api.savedPagesApi.order);
   const load = ctx.state.loadScopeFirstPage(later, false);
   expect(ctx.state.snapshotLoading()).toBe(true);
   ctx.queueSidebar();
   becomeVisible();
   await settle();
-  expect(orderCalls()).toHaveLength(1);
+  expect(orderCount()).toBe(1);
 
-  initial.resolve(jsonResponse(savedOrder([first], initialBoundary)));
+  initial.resolve(savedOrder([first], initialBoundary));
   await load;
   expect(ctx.state.rowIds()).toEqual([first.id]);
 });
 
 it('skips a visibility tick while the read queue is busy', async () => {
   await loadLater();
-  const write = ctx.pending();
+  const write = deferApiResult(ctx.api.savedPagesApi.setRead);
   const toggle = ctx.state.toggleArticleRead(first.id, true);
   expect(queueIdle()).toBe(false);
   ctx.queueSidebar();
   becomeVisible();
   await settle();
-  expect(orderCalls()).toHaveLength(1);
+  expect(orderCount()).toBe(1);
 
   ctx.queueSidebar();
-  write.resolve(new Response(null, { status: 204 }));
+  write.resolve(undefined);
   await toggle;
   await settle();
 });
 
 it('skips ticks during a first-refresh wait and resumes after that wait settles', async () => {
-  ctx.queue(feedOrder([], initialBoundary));
+  vi.mocked(ctx.api.feedsApi.itemsOrder).mockResolvedValueOnce(
+    feedOrder([], initialBoundary)
+  );
   await ctx.state.loadScopeFirstPage({ kind: 'feed', feedId: feed.id }, false);
   const library = await import('../src/state/library');
   library.startFirstRefreshWait(feed.id);
@@ -189,13 +185,13 @@ it('skips ticks during a first-refresh wait and resumes after that wait settles'
   ctx.queueSidebar();
   becomeVisible();
   await settle();
-  expect(orderCalls()).toHaveLength(1);
+  expect(orderCount()).toBe(1);
 
-  ctx.queue({ items: [] });
+  vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([]);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(library.isFirstRefreshWaiting()).toBe(false);
-  const pending = startLiveRequest();
-  pending.resolve(jsonResponse(feedOrder([feedItem], liveBoundary)));
+  const pending = startLiveRequest(ctx.api.feedsApi.itemsOrder);
+  pending.resolve(feedOrder([feedItem], liveBoundary));
   await settle();
   expect(ctx.state.rowIds()).toEqual([feedItem.id]);
 });
@@ -204,16 +200,16 @@ it('drops visibility bursts while one live request is in flight and keeps the re
   await loadLater();
   const releaseExtraMount = live.mountLiveList();
   releaseExtraMount();
-  const pending = startLiveRequest();
+  const pending = startLiveRequest(ctx.api.savedPagesApi.order);
   becomeVisible();
   await settle();
   ctx.queueSidebar();
   becomeVisible();
   await settle();
-  expect(orderCalls()).toHaveLength(2);
+  expect(orderCount()).toBe(2);
 
-  pending.resolve(jsonResponse(savedOrder([third], liveBoundary)));
+  pending.resolve(savedOrder([third], liveBoundary));
   await settle();
   expect(ctx.state.rowIds()).toEqual([third.id]);
-  expect(orderCalls()).toHaveLength(2);
+  expect(orderCount()).toBe(2);
 });

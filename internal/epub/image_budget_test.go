@@ -10,48 +10,48 @@ import (
 	"image/png"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 )
 
 func TestDecodeBudgetBoundsConcurrentDecodes(t *testing.T) {
 	t.Parallel()
 
-	budget := newDecodeBudget(20 << 20)
-	if budget.acquire(context.Background(), 25<<20) {
-		t.Fatal("expected acquire exceeding limit to return false")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		budget := newDecodeBudget(20 << 20)
+		if budget.acquire(t.Context(), 25<<20) {
+			t.Fatal("expected acquire exceeding limit to return false")
+		}
 
-	if !budget.acquire(context.Background(), 12<<20) {
-		t.Fatal("expected first acquire to succeed")
-	}
+		if !budget.acquire(t.Context(), 12<<20) {
+			t.Fatal("expected first acquire to succeed")
+		}
 
-	secondDone := make(chan bool, 1)
-	go func() {
-		secondDone <- budget.acquire(context.Background(), 12<<20)
-	}()
+		secondDone := make(chan bool, 1)
+		go func() {
+			secondDone <- budget.acquire(t.Context(), 12<<20)
+		}()
 
-	select {
-	case got := <-secondDone:
-		t.Fatalf("second acquire returned %v before first released", got)
-	case <-time.After(20 * time.Millisecond):
-	}
+		synctest.Wait()
+		select {
+		case got := <-secondDone:
+			t.Errorf("second acquire returned %v before first released", got)
+			budget.release(12 << 20)
 
-	budget.release(12 << 20)
+			return
+		default:
+		}
 
-	select {
-	case got := <-secondDone:
-		if !got {
+		budget.release(12 << 20)
+		if !<-secondDone {
 			t.Fatal("second acquire returned false after release")
 		}
-	case <-time.After(time.Second):
-		t.Fatal("second acquire did not wake after release")
-	}
+	})
 }
 
 func TestEstimateDecodeBytesChargesSixteenBitPNGAtEightBytesPerPixel(t *testing.T) {
 	t.Parallel()
 
-	const side = 1000
+	const side = 24
 
 	pixels := int64(side) * int64(side)
 	dstBytes := pixels * bytesPerRGBAPixel
@@ -103,7 +103,7 @@ func TestEstimateDecodeBytesChargesSixteenBitPNGAtEightBytesPerPixel(t *testing.
 func TestEstimateDecodeBytesChargesProgressiveJPEGCoefficients(t *testing.T) {
 	t.Parallel()
 
-	const side = 1000
+	const side = 24
 
 	baseline := encodeTestJPEG(t, side, side)
 	progressive := progressiveTestJPEG(t, baseline)
@@ -180,7 +180,7 @@ func TestEstimateDecodeBytesChargesInterlacedPNGAdam7Pass(t *testing.T) {
 		t.Fatalf("maxAdam7PassPixels(1000, 1000) = %d, want 500000", got)
 	}
 
-	const side = 1000
+	const side = 24
 	pixels := int64(side) * int64(side)
 	passPixels := maxAdam7PassPixels(side, side)
 	dstBytes := pixels * bytesPerRGBAPixel
@@ -223,7 +223,7 @@ func TestEstimateDecodeBytesChargesInterlacedPNGAdam7Pass(t *testing.T) {
 
 func TestBuildBooksChargesInterlacedPNGAgainstDecodeBudget(t *testing.T) {
 	t.Parallel()
-	const side = 1000
+	const side = 192
 	eight := image.NewNRGBA(image.Rect(0, 0, side, side))
 	sixteen := image.NewNRGBA64(image.Rect(0, 0, side, side))
 	for _, pix := range [][]byte{eight.Pix, sixteen.Pix} {
@@ -254,10 +254,10 @@ func TestBuildBooksChargesInterlacedPNGAgainstDecodeBudget(t *testing.T) {
 		sources []string
 		kept    []string
 	}{
-		{"plain sixteen bit", 10 << 20, []string{"plain8", "plain16"}, []string{"plain8"}},
-		{"9.5 MB", 9_500_000, []string{"plain8", "inter8", "inter16"}, []string{"plain8"}},
-		{"15 MiB", 15 << 20, []string{"plain8", "inter8", "inter16"}, []string{"plain8", "inter8"}},
-		{"18 MiB", 18 << 20, []string{"plain8", "inter8", "inter16"}, []string{"plain8", "inter8", "inter16"}},
+		{"plain sixteen bit", 900_000, []string{"plain8", "plain16"}, []string{"plain8"}},
+		{"rejects both interlaced images", 850_000, []string{"plain8", "inter8", "inter16"}, []string{"plain8"}},
+		{"accepts only eight-bit interlaced", 950_000, []string{"plain8", "inter8", "inter16"}, []string{"plain8", "inter8"}},
+		{"accepts both interlaced images", 1_200_000, []string{"plain8", "inter8", "inter16"}, []string{"plain8", "inter8", "inter16"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -294,9 +294,9 @@ func TestBuildBooksChargesInterlacedPNGAgainstDecodeBudget(t *testing.T) {
 func TestBuildBooksRejectsSmallJPEGExceedingDecodeBudget(t *testing.T) {
 	t.Parallel()
 
-	// 800x800 baseline YCbCr JPEG needs ~2.4 MiB decode memory (800*800*3 + 512 KiB)
+	// 256x256 baseline YCbCr JPEG needs 704 KiB of decode memory (256*256*3 + 512 KiB)
 	// even though the compressed file is small (<= 128 KiB).
-	smallFileBigDecodeJPG := encodeTestJPEG(t, 800, 800)
+	smallFileBigDecodeJPG := encodeTestJPEG(t, 256, 256)
 	if len(smallFileBigDecodeJPG) > imageReencodeMinBytes {
 		t.Fatalf("test JPEG len = %d, want <= %d", len(smallFileBigDecodeJPG), imageReencodeMinBytes)
 	}
@@ -316,7 +316,7 @@ func TestBuildBooksRejectsSmallJPEGExceedingDecodeBudget(t *testing.T) {
 
 	books, err := newTestBuilder(Config{
 		ImageFetcher:            fetcher,
-		ImageDecodeMemoryBudget: 1 << 20,
+		ImageDecodeMemoryBudget: 640 << 10,
 	}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
@@ -325,6 +325,6 @@ func TestBuildBooksRejectsSmallJPEGExceedingDecodeBudget(t *testing.T) {
 	reader := openArchive(t, books[0].Data)
 	chapter := string(entryBody(t, entryByName(t, reader, "OEBPS/chapters/chapter-0001.xhtml")))
 	if strings.Count(chapter, "<img") != 1 || !strings.Contains(chapter, `src="../images/img-0001.png"`) {
-		t.Fatalf("expected only tiny.png embedded within 1 MiB decode budget, got:\n%s", chapter)
+		t.Fatalf("expected only tiny.png embedded within the decode budget, got:\n%s", chapter)
 	}
 }

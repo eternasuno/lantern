@@ -42,7 +42,10 @@ func newTestBuilder(cfg Config) *Builder {
 		cfg.CoverImage = testCoverImage
 	}
 
-	return NewBuilder(cfg)
+	builder := NewBuilder(cfg)
+	builder.spool = &memSpool{files: make(map[string][]byte)}
+
+	return builder
 }
 
 type fakeImage struct {
@@ -118,9 +121,8 @@ func progressiveTestJPEG(t *testing.T, baseline []byte) []byte {
 type blockingImageFetcher struct {
 	fastURL  string
 	fastData []byte
-	slowURL  string
-	gate     <-chan struct{}
 	calls    atomic.Int64
+	timedOut atomic.Bool
 }
 
 func (f *blockingImageFetcher) FetchImage(ctx context.Context, rawURL string) ([]byte, string, string, error) {
@@ -130,12 +132,10 @@ func (f *blockingImageFetcher) FetchImage(ctx context.Context, rawURL string) ([
 		return f.fastData, "image/png", ".png", nil
 	}
 
-	select {
-	case <-ctx.Done():
-		return nil, "", "", ctx.Err()
-	case <-f.gate:
-		return f.fastData, "image/png", ".png", nil
-	}
+	<-ctx.Done()
+	f.timedOut.Store(errors.Is(ctx.Err(), context.DeadlineExceeded))
+
+	return nil, "", "", ctx.Err()
 }
 
 func encodeTestJPEG(t *testing.T, width int, height int) []byte {

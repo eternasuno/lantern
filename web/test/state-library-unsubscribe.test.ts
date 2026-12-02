@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   feedOrder,
-  jsonResponse as json,
   makeFeed,
   makeItem,
   uuid,
@@ -11,17 +11,11 @@ import {
 const B = '019363b8-0000-7000-8000-000000000001';
 
 const context = createStateTestContext();
-const {
-  queue,
-  queueEmpty,
-  pending,
-  requestUrl,
-  requestInit,
-  fetchCount,
-  queueLoadedLibrary,
-} = context;
+const { queueLoadedLibrary } = context;
 const queueItems = (items: Array<ReturnType<typeof makeItem>>): void => {
-  queue(feedOrder(items, B));
+  vi.mocked(context.api.feedItemsApi.order).mockResolvedValueOnce(
+    feedOrder(items, B)
+  );
 };
 
 let state: typeof context.state;
@@ -56,8 +50,7 @@ describe('unsubscribeFeed reload', () => {
       feeds: [feedA, feedB],
     });
 
-    const before = fetchCount();
-    queueEmpty();
+    vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
     queueItems([
       makeItem({ id: uuid(1013), feedId: uuid(1006) }),
       makeItem({ id: uuid(1014), feedId: uuid(1006) }),
@@ -66,10 +59,14 @@ describe('unsubscribeFeed reload', () => {
     await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
     solid.flush();
 
-    expect(fetchCount()).toBe(before + 2);
-    expect(requestInit(before).method).toBe('DELETE');
-    expect(requestUrl(before)).toBe(`/api/feeds/${uuid(1005)}`);
-    expect(requestUrl(before + 1)).toBe('/api/feed-items/order?unread=false');
+    const { feedsApi, feedItemsApi } = context.api;
+    expect(feedsApi.remove).toHaveBeenCalledExactlyOnceWith(feedA.id);
+    expect(feedItemsApi.order).toHaveBeenCalledTimes(2);
+    expect(feedItemsApi.order).toHaveBeenNthCalledWith(2, { unread: false });
+    expect(vi.mocked(feedsApi.remove).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(feedItemsApi.order).mock.invocationCallOrder[1]
+    );
+    expect(feedItemsApi.byIds).toHaveBeenCalledTimes(1);
     expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1006)]);
     expect(state.rowIds()).toEqual([uuid(1013), uuid(1014)]);
     expect(state.listBoundary()).toBe(B);
@@ -94,16 +91,19 @@ describe('unsubscribeFeed unmounted', () => {
     });
 
     unmountLibrary();
-    const before = fetchCount();
-    queueEmpty();
+    const batchesBefore = vi.mocked(context.api.feedItemsApi.byIds).mock.calls
+      .length;
+    vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
     queueItems([makeItem({ id: uuid(1013), feedId: uuid(1006) })]);
 
     await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
     solid.flush();
 
-    expect(fetchCount()).toBe(before + 1);
-    expect(requestInit(before).method).toBe('DELETE');
-    expect(requestUrl(before)).toBe(`/api/feeds/${uuid(1005)}`);
+    expect(context.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith(
+      feedA.id
+    );
+    expect(context.api.feedItemsApi.order).toHaveBeenCalledTimes(1);
+    expect(context.api.feedItemsApi.byIds).toHaveBeenCalledTimes(batchesBefore);
     expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1006)]);
     expect(state.rowIds()).toEqual([uuid(1011), uuid(1013)]);
     expect(ui.currentToast()).toMatchObject({
@@ -119,14 +119,16 @@ it('discards in-flight content requested before the feed was deleted', async () 
   const kept = makeItem({ id: uuid(1013), feedId: uuid(1006) });
   queueItems([stale, kept]);
   await state.loadScopeFirstPage({ kind: 'all' }, false);
-  const lateBatch = pending();
+  const { byIds } = context.api.feedItemsApi;
+  const lateBatch = deferResult(byIds);
   state.requestWindow({ start: 0, end: 0 });
-  const signal = requestInit(fetchCount() - 1).signal;
+  const signal = vi.mocked(byIds).mock.lastCall?.[1]?.signal;
 
-  queueEmpty();
+  vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
   queueItems([kept]);
   await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
-  lateBatch.resolve(json({ items: [stale] }));
+  lateBatch.resolve({ items: [stale] });
+  await lateBatch.promise;
 
   expect(signal?.aborted).toBe(true);
   expect(state.rowIds()).toEqual([kept.id]);
@@ -144,13 +146,20 @@ describe('unsubscribeFeed failure', () => {
       feeds: [feedA],
     });
 
-    const before = fetchCount();
-    queue({ error: 'FeedRepositoryError' }, 500);
+    const batchesBefore = vi.mocked(context.api.feedItemsApi.byIds).mock.calls
+      .length;
+    vi.mocked(context.api.feedsApi.remove).mockRejectedValueOnce(
+      new context.api.ApiError('FeedRepositoryError', 500)
+    );
 
     await expect(state.unsubscribeFeed(feedA)).resolves.toBe(false);
     solid.flush();
 
-    expect(fetchCount()).toBe(before + 1);
+    expect(context.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith(
+      feedA.id
+    );
+    expect(context.api.feedItemsApi.order).toHaveBeenCalledTimes(1);
+    expect(context.api.feedItemsApi.byIds).toHaveBeenCalledTimes(batchesBefore);
     expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1005)]);
     expect(state.rowIds()).toEqual([uuid(1011)]);
     expect(ui.currentToast()).toMatchObject({

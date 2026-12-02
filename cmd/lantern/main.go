@@ -85,30 +85,31 @@ func run() (err error) {
 		return err
 	}
 
-	defer func() {
-		if closeErr := lockFile.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("close data directory lock: %w", closeErr)
-		}
-	}()
+	defer closeOnExit(lockFile.Close, "close data directory lock", &err)
 
 	store, err := sqlite.Open(ctx, filepath.Join(cfg.DataDir, databaseFileName))
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
 
-	defer func() {
-		if closeErr := store.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("close database: %w", closeErr)
-		}
-	}()
+	defer closeOnExit(store.Close, "close database", &err)
 
 	clock := domain.Clock(time.Now)
-	spoolDir := filepath.Join(cfg.DataDir, epubSpoolDirName)
-	if err := recoverStartupState(ctx, store, spoolDir, clock); err != nil {
+	if err := recoverStartupState(ctx, store, clock); err != nil {
 		return err
 	}
 
+	if err := epub.PrepareSpoolDir(filepath.Join(cfg.DataDir, epubSpoolDirName)); err != nil {
+		return fmt.Errorf("prepare epub spool: %w", err)
+	}
+
 	return serveApp(ctx, cfg, store, clock)
+}
+
+func closeOnExit(closeResource func() error, operation string, exitErr *error) {
+	if err := closeResource(); err != nil && *exitErr == nil {
+		*exitErr = fmt.Errorf("%s: %w", operation, err)
+	}
 }
 
 func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store, clock domain.Clock) error {
@@ -148,7 +149,7 @@ func fatalExitError(runCtx context.Context, shutdownErr error) error {
 	return shutdownErr
 }
 
-func recoverStartupState(ctx context.Context, store *sqlite.Store, spoolDir string, clock domain.Clock) error {
+func recoverStartupState(ctx context.Context, store *sqlite.Store, clock domain.Clock) error {
 	now := clock().UTC()
 
 	// Mark leftover "running" Kindle sends as failed before workers start so a
@@ -161,10 +162,6 @@ func recoverStartupState(ctx context.Context, store *sqlite.Store, spoolDir stri
 	// feed from ever being claimed again.
 	if err := store.Feeds().RecoverRunningRefreshes(ctx, now); err != nil {
 		return fmt.Errorf("recover feed refreshes: %w", err)
-	}
-
-	if err := epub.PrepareSpoolDir(spoolDir); err != nil {
-		return fmt.Errorf("prepare epub spool: %w", err)
 	}
 
 	return nil

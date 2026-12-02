@@ -8,13 +8,17 @@ import {
   savedPagesApi,
   settingsApi,
 } from '../src/api';
+import { jsonResponse, noContentResponse } from './support/api-responses';
 import {
-  jsonResponse,
   makeFeed,
   makeFolder,
   makeItem,
   makePage,
 } from './support/state-fixture';
+
+vi.unmock(import('../src/api/client'));
+vi.unmock(import('../src/api/feeds'));
+vi.unmock(import('../src/api/settings'));
 
 const PAGE = 'https://example.com/a';
 const PAGE_OK = makePage({ id: 'p', url: PAGE });
@@ -31,9 +35,7 @@ const SAVED_PAGE = { ids: [B], boundary: B };
 const FEED_ORDER = { groups: [{ feedId: B, ids: [B] }], boundary: B };
 const ITEM_BATCH = { items: [{ ...ITEM_OK, id: B, feedId: B }] };
 const SAVED_BATCH = { items: [{ ...PAGE_OK, id: B }] };
-const SETTINGS_OK = {
-  retention: 100,
-};
+const SETTINGS_OK = { retention: 100 };
 const SEND_OK = {
   id: 's',
   trigger: 'manual',
@@ -280,7 +282,7 @@ describe('Kindle settings validation', () => {
 
 describe('empty or non-JSON bodies on JSON endpoints', () => {
   it.each([
-    ['204 no content', new Response(null, { status: 204 }), 204],
+    ['204 no content', noContentResponse(), 204],
     ['empty body', new Response('', { status: 200 }), 200],
     ['invalid JSON', new Response('{bad', { status: 200 }), 200],
   ])('rejects %s with InvalidResponse', async (_, response, status) => {
@@ -291,11 +293,8 @@ describe('empty or non-JSON bodies on JSON endpoints', () => {
     });
   });
 
-  it('accepts { item: null } for nullable item endpoints', async () => {
+  it.each([savedPagesApi, feedItemsApi])('accepts a null item', async (api) => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ item: null }));
-    await expect(savedPagesApi.getById('missing')).resolves.toBeNull();
-
-    fetchMock.mockResolvedValueOnce(jsonResponse({ item: null }));
-    await expect(feedItemsApi.getById('missing')).resolves.toBeNull();
+    await expect(api.getById('missing')).resolves.toBeNull();
   });
 });

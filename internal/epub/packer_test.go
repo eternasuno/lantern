@@ -130,7 +130,7 @@ func TestPackerOverLimitTrialAbortsEarly(t *testing.T) {
 	}
 }
 
-func TestPackerPacks5000TinyArticlesWithSublinearMeasurements(t *testing.T) {
+func TestPackerPacksTinyArticlesWithSublinearMeasurements(t *testing.T) {
 	const articleCount = 5000
 	articles := make([]domain.KindleArticle, articleCount)
 	for i := range articles {
@@ -180,7 +180,9 @@ func TestPackerPacks5000TinyArticlesWithSublinearMeasurements(t *testing.T) {
 	})
 
 	t.Run("multi-book split runs O(n/books) measurements", func(t *testing.T) {
-		const maxBytes = 256 * 1024
+		const maxBytes = 96 * 1024
+		articles := articles[:1500]
+		articleCount := len(articles)
 		rawPacker, err := newTestBuilder(Config{MaxEPUBBytes: maxBytes}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
 			t.Fatalf("NewPacker() error = %v", err)

@@ -1,52 +1,26 @@
 import { expect, it, vi } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import type { KindleSendRecord, KindleSends } from '../src/api';
+import { must, typeInto } from './support/a2-dom';
+import { kindleSettings, settingsWithBrowserless } from './support/a2-settings';
+import { createAppHarness } from './support/app-harness';
 
 vi.mock('../src/state/browserTimezone', () => ({
   browserTimezone: () => 'Asia/Shanghai',
 }));
 
 const harness = createAppHarness({ settleTimes: 1 });
-const { respond, settle, mountApp } = harness;
+const { settle, mountApp } = harness;
 harness.installHarnessLifecycle();
-
-type FetchHandler = (url: string, init: RequestInit) => Response | undefined;
-
-const requestUrls = (): Array<string> =>
-  harness.fetchMock.mock.calls.map((call) => String(call[0]));
-
-const must = <T extends Element>(root: ParentNode, selector: string): T => {
-  const found = root.querySelector<T>(selector);
-  if (found === null) throw new Error(`missing ${selector}`);
-
-  return found;
-};
 
 const inputValue = (root: ParentNode, selector: string): string =>
   must<HTMLInputElement>(root, selector).value;
-
-const typeInto = (root: ParentNode, selector: string, value: string): void => {
-  const input = must<HTMLInputElement>(root, selector);
-  input.value = value;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  harness.modules.solid.flush();
-};
 
 const click = (element: HTMLElement): void => {
   element.click();
   harness.modules.solid.flush();
 };
 
-const cfg = {
-  retention: 50,
-  browserless: {
-    url: 'https://browserless.example.com',
-    tokenConfigured: true,
-    residentialProxy: false,
-  },
-  smtp: { senderEmail: 'a@b', host: 'h', port: 465, security: 'tls' },
-  kindle: { kindleEmail: 'k@b', language: 'zh' },
-};
-const SENDS = [
+const SENDS: Array<KindleSendRecord> = [
   {
     id: 'send-1',
     startedAt: '2026-11-24T08:00:00Z',
@@ -65,25 +39,25 @@ const SENDS = [
     error: 'smtp: connection refused',
   },
 ];
+
 const mountSettings = async (
-  ov: FetchHandler = () => undefined,
-  body: unknown = cfg
+  settings = settingsWithBrowserless,
+  sends: KindleSends = { running: false, items: SENDS }
 ) => {
-  respond((u, i) => {
-    const c = ov(u, i);
-    if (c !== undefined) return c;
-    if (u === '/api/settings') return json(body);
-    if (u.includes('sends')) return json({ running: false, items: SENDS });
-  });
+  vi.mocked(harness.api.settingsApi.get).mockResolvedValue(settings);
+  vi.mocked(harness.api.kindleApi.listSends).mockResolvedValue(sends);
   const m = mountApp('/settings');
   await settle(4);
   return m;
 };
+
 const sec = (r: ParentNode, l: string) => must(r, `section[aria-label="${l}"]`);
+
 const tab = (r: ParentNode, i: number, l: string) => {
   click(must<HTMLButtonElement>(r, `nav button:nth-of-type(${i + 1})`));
   return sec(r, l);
 };
+
 const btn = (r: ParentNode, text: string) => {
   const b = Array.from(r.querySelectorAll('button')).find(
     (el) =>
@@ -92,8 +66,10 @@ const btn = (r: ParentNode, text: string) => {
   if (!b) throw new Error(`button ${text} missing`);
   return b;
 };
+
 const currentTab = (r: ParentNode) =>
   must(r, 'nav button[aria-current="page"]').textContent;
+
 const confirmPair = () =>
   vi
     .spyOn(window, 'confirm')
@@ -107,6 +83,7 @@ it('settings: mounts 3 sections, renders Kindle history, and guards edits', asyn
   expect(container.textContent).toContain('smtp: connection refused');
   expect(inputValue(container, 'input[name="retention"]')).toBe('50');
   typeInto(container, 'input[name="retention"]', '25');
+  harness.modules.solid.flush();
   tab(container, 1, 'Kindle');
   expect(confirm.mock.calls[0]?.[0]).toContain('当前分区有未保存的修改');
   click(btn(container, '返回阅读器'));
@@ -133,8 +110,8 @@ const MINUTE_STEPS = Array.from({ length: 12 }, (_, i) =>
   String(i * 5).padStart(2, '0')
 );
 
-const mountKindle = async (ov?: FetchHandler, body?: unknown) => {
-  const { container } = await mountSettings(ov, body);
+const mountKindle = async (settings = settingsWithBrowserless) => {
+  const { container } = await mountSettings(settings);
   const kindle = tab(container, 1, 'Kindle');
 
   return {
@@ -212,13 +189,9 @@ it('settings kindle: shows every other zone on demand without losing the selecti
 });
 
 it('settings kindle: toggling enables the selects and saves the timezone inside the schedule', async () => {
-  let saved: unknown;
-  const { kindle, toggle, hour, minute, zone } = await mountKindle((u, i) => {
-    if (u !== '/api/settings/kindle' || i.method !== 'PUT') return undefined;
-    saved = JSON.parse(String(i.body));
-
-    return new Response(null, { status: 204 });
-  });
+  const updateKindle = vi.mocked(harness.api.settingsApi.updateKindle);
+  updateKindle.mockResolvedValue(undefined);
+  const { kindle, toggle, hour, minute, zone } = await mountKindle();
 
   click(toggle);
   expect(toggle.checked).toBe(true);
@@ -234,7 +207,7 @@ it('settings kindle: toggling enables the selects and saves the timezone inside 
   click(btn(kindle, '保存 Kindle 设置'));
   await settle(4);
 
-  expect(saved).toEqual({
+  expect(updateKindle).toHaveBeenCalledExactlyOnceWith({
     kindleEmail: 'k@b',
     language: 'ja',
     schedule: { hour: 21, minute: 45, timezone: 'Asia/Tokyo' },
@@ -242,10 +215,10 @@ it('settings kindle: toggling enables the selects and saves the timezone inside 
 });
 
 it('settings kindle: shows the saved schedule and keeps an unlisted saved timezone selectable', async () => {
-  const { toggle, hour, minute, zone } = await mountKindle(undefined, {
-    ...cfg,
+  const { toggle, hour, minute, zone } = await mountKindle({
+    ...settingsWithBrowserless,
     kindle: {
-      ...cfg.kindle,
+      ...kindleSettings,
       schedule: { hour: 6, minute: 5, timezone: 'Legacy/Zone' },
       nextSendAt: '2026-11-25T06:05:00Z',
     },
@@ -262,6 +235,7 @@ it('settings sections: a declined switch keeps the draft and a confirmed switch 
   const confirm = confirmPair();
   const { container } = await mountSettings();
   typeInto(container, 'input[name="retention"]', '25');
+  harness.modules.solid.flush();
   tab(container, 1, 'Kindle');
   expect(confirm).toHaveBeenCalledTimes(1);
   expect(currentTab(container)).toContain('文章与订阅');
@@ -273,11 +247,15 @@ it('settings sections: a declined switch keeps the draft and a confirmed switch 
 });
 
 it('settings kindle: guards on SMTP, disables send while running, and imports OPML', async () => {
-  const run = await mountSettings((u) =>
-    u.includes('sends') ? json({ running: true, items: [] }) : undefined
-  );
+  const run = await mountSettings(settingsWithBrowserless, {
+    running: true,
+    items: [],
+  });
   expect(btn(run.container, '正在发送中…').disabled).toBe(true);
-  const ns = await mountSettings(undefined, { ...cfg, smtp: undefined });
+  const ns = await mountSettings({
+    ...settingsWithBrowserless,
+    smtp: undefined,
+  });
   const k = tab(ns.container, 1, 'Kindle');
   expect(must<HTMLFieldSetElement>(k, 'fieldset').disabled).toBe(true);
   expect(k.textContent).toContain('需要先在「外部服务」中配置 SMTP');
@@ -285,18 +263,19 @@ it('settings kindle: guards on SMTP, disables send while running, and imports OP
   click(btn(k, '前往外部服务'));
   expect(currentTab(ns.container)).toContain('外部服务');
   expect(sec(ns.container, '外部服务').textContent).toContain('Browserless');
-  const opml = await mountSettings((u, i) =>
-    u === '/api/opml' && i.method === 'POST'
-      ? json({ importedFeeds: 3, skippedFeeds: 1, createdFolders: 1 })
-      : undefined
-  );
-  const input = must<HTMLInputElement>(opml.container, 'input[type="file"]');
-  Object.defineProperty(input, 'files', {
-    value: [new File(['<opml/>'], 's.opml')],
+  const importOpml = vi.mocked(harness.api.feedsApi.importOpml);
+  importOpml.mockResolvedValue({
+    importedFeeds: 3,
+    skippedFeeds: 1,
+    createdFolders: 1,
   });
+  const opml = await mountSettings();
+  const input = must<HTMLInputElement>(opml.container, 'input[type="file"]');
+  const file = new File(['<opml/>'], 's.opml');
+  Object.defineProperty(input, 'files', { value: [file] });
   input.dispatchEvent(new Event('change', { bubbles: true }));
   await settle(4);
-  expect(requestUrls()).toContain('/api/opml');
+  expect(importOpml).toHaveBeenCalledExactlyOnceWith(file);
   expect(harness.modules.ui.currentToast()?.message).toBe(
     '已导入 3 个订阅源，跳过 1 个'
   );
@@ -304,12 +283,9 @@ it('settings kindle: guards on SMTP, disables send while running, and imports OP
 
 it('settings services: renders 2 cards and deletes SMTP only after confirmation', async () => {
   const confirm = confirmPair();
-  const url = '/api/settings/services/smtp';
-  const { container } = await mountSettings((u, i) =>
-    u === url && i.method === 'DELETE'
-      ? new Response(null, { status: 204 })
-      : undefined
-  );
+  const deleteSmtp = vi.mocked(harness.api.settingsApi.deleteSmtp);
+  deleteSmtp.mockResolvedValue(undefined);
+  const { container } = await mountSettings();
   const svc = tab(container, 2, '外部服务');
   expect(svc.querySelectorAll('form')).toHaveLength(2);
   expect(svc.textContent).toContain('Browserless：已保存');
@@ -317,9 +293,8 @@ it('settings services: renders 2 cards and deletes SMTP only after confirmation'
   click(btn(svc, '清除 SMTP 设置'));
   await settle(2);
   expect(confirm.mock.calls[0]?.[0]).toContain('清除 SMTP 设置？');
-  expect(requestUrls()).not.toContain(url);
+  expect(deleteSmtp).not.toHaveBeenCalled();
   click(btn(svc, '清除 SMTP 设置'));
   await settle(4);
-  const del = harness.fetchMock.mock.calls.find(([u]) => u === url);
-  expect((del?.[1] as RequestInit | undefined)?.method).toBe('DELETE');
+  expect(deleteSmtp).toHaveBeenCalledExactlyOnceWith();
 });

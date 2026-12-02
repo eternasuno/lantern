@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserlessSettingsView, Settings } from '../src/api';
 import type { SettingsDrafts } from '../src/state';
 import { createStateTestContext } from './support/state-fixture';
@@ -42,8 +42,11 @@ const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
 });
 
 const load = async (loaded: Settings = makeSettings()): Promise<void> => {
-  ctx.queue(loaded);
-  ctx.queue({ running: false, items: [] });
+  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
+  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+    running: false,
+    items: [],
+  });
   await ctx.state.loadSettings((next) => {
     setDrafts(() => ctx.state.draftsFromSettings(next));
   });
@@ -54,9 +57,6 @@ const patchDrafts = (patch: Partial<SettingsDrafts>): void => {
   setDrafts((d) => ({ ...d, ...patch }));
   ctx.solid.flush();
 };
-
-const requestMethod = (call = 0): string =>
-  String(ctx.requestInit(call).method);
 
 const toastIs = (message: string): void => {
   expect(ctx.ui.currentToast()?.message).toBe(message);
@@ -74,15 +74,15 @@ describe('saveBrowserless', () => {
       browserlessResidentialProxy: true,
     });
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.settingsApi.saveBrowserless).mockResolvedValueOnce(
+      undefined
+    );
     await expect(ctx.state.saveBrowserless(drafts, setDrafts)).resolves.toBe(
       true
     );
     ctx.solid.flush();
 
-    expect(ctx.requestUrl(2)).toBe('/api/settings/services/browserless');
-    expect(requestMethod(2)).toBe('PUT');
-    expect(ctx.requestBody(2)).toEqual({
+    expect(ctx.api.settingsApi.saveBrowserless).toHaveBeenCalledWith({
       url: BL_URL,
       token: ' bl-secret ',
       residentialProxy: true,
@@ -109,14 +109,22 @@ describe('saveBrowserless stored token', () => {
       browserlessResidentialProxy: true,
     });
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.settingsApi.saveBrowserless).mockResolvedValueOnce(
+      undefined
+    );
     await expect(ctx.state.saveBrowserless(drafts, setDrafts)).resolves.toBe(
       true
     );
     ctx.solid.flush();
 
-    expect(ctx.requestBody(2)).toEqual({ url: BL_URL, residentialProxy: true });
-    expect(ctx.requestBody(2)).not.toHaveProperty('token');
+    expect(ctx.api.settingsApi.saveBrowserless).toHaveBeenCalledWith({
+      url: BL_URL,
+      residentialProxy: true,
+      token: undefined,
+    });
+    expect(
+      vi.mocked(ctx.api.settingsApi.saveBrowserless).mock.calls[0]?.[0].token
+    ).toBeUndefined();
     expect(ctx.state.settings()?.browserless).toEqual({
       ...BL_VIEW,
       residentialProxy: true,
@@ -131,13 +139,19 @@ describe('saveBrowserless whitespace token', () => {
     await load();
     patchDrafts({ browserlessUrl: BL_URL, browserlessToken: '   ' });
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.settingsApi.saveBrowserless).mockResolvedValueOnce(
+      undefined
+    );
     await expect(ctx.state.saveBrowserless(drafts, setDrafts)).resolves.toBe(
       true
     );
     ctx.solid.flush();
 
-    expect(ctx.requestBody(2)).not.toHaveProperty('token');
+    expect(ctx.api.settingsApi.saveBrowserless).toHaveBeenCalledWith({
+      url: BL_URL,
+      residentialProxy: false,
+      token: undefined,
+    });
     expect(ctx.state.settings()?.browserless).toEqual({
       url: BL_URL,
       tokenConfigured: false,
@@ -152,7 +166,9 @@ describe('saveBrowserless failure', () => {
     await load(makeSettings({ browserless: BL_VIEW }));
     patchDrafts({ browserlessUrl: OTHER_URL });
 
-    ctx.queue({ error: 'SettingRepositoryError' }, 500);
+    vi.mocked(ctx.api.settingsApi.saveBrowserless).mockRejectedValueOnce(
+      new ctx.api.ApiError('SettingRepositoryError', 500)
+    );
     await expect(ctx.state.saveBrowserless(drafts, setDrafts)).resolves.toBe(
       false
     );
@@ -170,14 +186,15 @@ describe('removeBrowserlessToken', () => {
     await load(makeSettings({ browserless: BL_VIEW }));
     patchDrafts({ browserlessToken: 'typed-secret' });
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.settingsApi.deleteBrowserlessToken).mockResolvedValueOnce(
+      undefined
+    );
     await expect(ctx.state.removeBrowserlessToken(setDrafts)).resolves.toBe(
       true
     );
     ctx.solid.flush();
 
-    expect(ctx.requestUrl(2)).toBe('/api/settings/services/browserless/token');
-    expect(requestMethod(2)).toBe('DELETE');
+    expect(ctx.api.settingsApi.deleteBrowserlessToken).toHaveBeenCalledWith();
     expect(ctx.state.settings()?.browserless).toEqual({
       ...BL_VIEW,
       tokenConfigured: false,
@@ -193,7 +210,9 @@ describe('removeBrowserlessToken edge cases', () => {
   it('does not create Browserless settings when none are saved', async () => {
     await load();
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.settingsApi.deleteBrowserlessToken).mockResolvedValueOnce(
+      undefined
+    );
     await expect(ctx.state.removeBrowserlessToken(setDrafts)).resolves.toBe(
       true
     );
@@ -205,7 +224,9 @@ describe('removeBrowserlessToken edge cases', () => {
   it('shows an error toast and keeps the token flag on failure', async () => {
     await load(makeSettings({ browserless: BL_VIEW }));
 
-    ctx.queue({ error: 'SettingRepositoryError' }, 500);
+    vi.mocked(ctx.api.settingsApi.deleteBrowserlessToken).mockRejectedValueOnce(
+      new ctx.api.ApiError('SettingRepositoryError', 500)
+    );
     await expect(ctx.state.removeBrowserlessToken(setDrafts)).resolves.toBe(
       false
     );
@@ -223,12 +244,13 @@ describe('removeBrowserless', () => {
     );
     patchDrafts({ browserlessToken: 'typed-secret' });
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.settingsApi.deleteBrowserless).mockResolvedValueOnce(
+      undefined
+    );
     await expect(ctx.state.removeBrowserless(setDrafts)).resolves.toBe(true);
     ctx.solid.flush();
 
-    expect(ctx.requestUrl(2)).toBe('/api/settings/services/browserless');
-    expect(requestMethod(2)).toBe('DELETE');
+    expect(ctx.api.settingsApi.deleteBrowserless).toHaveBeenCalledWith();
     expect(ctx.state.settings()?.browserless).toBeUndefined();
     expect(drafts.browserlessUrl).toBe('');
     expect(drafts.browserlessToken).toBe('');
@@ -241,7 +263,9 @@ describe('removeBrowserless', () => {
 describe('removeBrowserless failure', () => {
   it('keeps settings and drafts and shows an error toast', async () => {
     await load(makeSettings({ browserless: BL_VIEW }));
-    ctx.queue({ error: 'SettingRepositoryError' }, 500);
+    vi.mocked(ctx.api.settingsApi.deleteBrowserless).mockRejectedValueOnce(
+      new ctx.api.ApiError('SettingRepositoryError', 500)
+    );
 
     await expect(ctx.state.removeBrowserless(setDrafts)).resolves.toBe(false);
     ctx.solid.flush();

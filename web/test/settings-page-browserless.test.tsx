@@ -1,41 +1,22 @@
 import { expect, it, vi } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import { must, typeInto } from './support/a2-dom';
+import {
+  browserlessUrl,
+  settingsWithBrowserless,
+  settingsWithoutBrowserless,
+} from './support/a2-settings';
+import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 1 });
-const { respond, settle, mountApp } = harness;
+const { settle, mountApp } = harness;
 harness.installHarnessLifecycle();
 
-type FetchHandler = (url: string, init: RequestInit) => Response | undefined;
-
-const BL_URL = 'https://browserless.example.com';
-const BL_API = '/api/settings/services/browserless';
 const SAVE = '保存 Browserless 设置';
 const CLEAR = '清除 Browserless 设置';
 const DELETE_TOKEN = '删除 Token';
 
-const cfg = {
-  retention: 50,
-  browserless: { url: BL_URL, tokenConfigured: true, residentialProxy: false },
-  smtp: { senderEmail: 'a@b', host: 'h', port: 465, security: 'tls' },
-  kindle: { kindleEmail: 'k@b', language: 'zh' },
-};
-
-const must = <T extends Element>(root: ParentNode, selector: string): T => {
-  const found = root.querySelector<T>(selector);
-  if (found === null) throw new Error(`missing ${selector}`);
-
-  return found;
-};
-
 const click = (element: HTMLElement): void => {
   element.click();
-  harness.modules.solid.flush();
-};
-
-const typeInto = (root: ParentNode, selector: string, value: string): void => {
-  const input = must<HTMLInputElement>(root, selector);
-  input.value = value;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
   harness.modules.solid.flush();
 };
 
@@ -56,16 +37,8 @@ const buttonTexts = (root: ParentNode): Array<string> =>
 const toastMessage = (): string | undefined =>
   harness.modules.ui.currentToast()?.message;
 
-const mountBrowserless = async (
-  body: unknown = cfg,
-  override: FetchHandler = () => undefined
-) => {
-  respond((url, init) => {
-    const handled = override(url, init);
-    if (handled !== undefined) return handled;
-    if (url === '/api/settings') return json(body);
-    if (url.includes('sends')) return json({ running: false, items: [] });
-  });
+const mountBrowserless = async (settings = settingsWithBrowserless) => {
+  vi.mocked(harness.api.settingsApi.get).mockResolvedValue(settings);
   const { container } = mountApp('/settings');
   await settle(4);
   click(must<HTMLButtonElement>(container, 'nav button:nth-of-type(3)'));
@@ -75,22 +48,6 @@ const mountBrowserless = async (
   );
 
   return { container, card };
-};
-
-const recordRequests = (
-  method: string,
-  prefix: string,
-  sink: Array<[string, unknown]>
-): FetchHandler => {
-  return (url, init) => {
-    if (init.method !== method || !url.startsWith(prefix)) return undefined;
-    sink.push([
-      url,
-      typeof init.body === 'string' ? JSON.parse(init.body) : null,
-    ]);
-
-    return new Response(null, { status: 204 });
-  };
 };
 
 it('settings browserless: renders the saved settings as the first services card', async () => {
@@ -106,7 +63,7 @@ it('settings browserless: renders the saved settings as the first services card'
 
   const url = must<HTMLInputElement>(card, 'input[type="url"]');
   expect([url.value, url.required, url.placeholder]).toEqual([
-    BL_URL,
+    browserlessUrl,
     true,
     'https://production-sfo.browserless.io',
   ]);
@@ -129,7 +86,7 @@ it('settings browserless: renders the saved settings as the first services card'
 });
 
 it('settings browserless: shows delete-token and clear buttons only when they apply', async () => {
-  const none = await mountBrowserless({ ...cfg, browserless: undefined });
+  const none = await mountBrowserless(settingsWithoutBrowserless);
   expect(none.card.textContent).toContain('Browserless：未保存');
   expect(must<HTMLInputElement>(none.card, 'input[type="url"]').value).toBe('');
   expect(
@@ -138,9 +95,9 @@ it('settings browserless: shows delete-token and clear buttons only when they ap
   expect(buttonTexts(none.card)).toEqual([SAVE]);
 
   const tokenless = await mountBrowserless({
-    ...cfg,
+    ...settingsWithBrowserless,
     browserless: {
-      url: BL_URL,
+      url: browserlessUrl,
       tokenConfigured: false,
       residentialProxy: true,
     },
@@ -153,59 +110,62 @@ it('settings browserless: shows delete-token and clear buttons only when they ap
 });
 
 it('settings browserless: saves the typed URL, token and proxy flag', async () => {
-  const puts: Array<[string, unknown]> = [];
-  const { card } = await mountBrowserless(
-    { ...cfg, browserless: undefined },
-    recordRequests('PUT', BL_API, puts)
-  );
+  const saveBrowserless = vi.mocked(harness.api.settingsApi.saveBrowserless);
+  saveBrowserless.mockResolvedValue(undefined);
+  const { card } = await mountBrowserless(settingsWithoutBrowserless);
 
-  typeInto(card, 'input[type="url"]', BL_URL);
+  typeInto(card, 'input[type="url"]', browserlessUrl);
+  harness.modules.solid.flush();
   typeInto(card, 'input[type="password"]', 'bl-secret');
+  harness.modules.solid.flush();
   click(must<HTMLInputElement>(card, 'input[type="checkbox"]'));
   click(btn(card, SAVE));
   await settle(4);
 
-  expect(puts).toEqual([
-    [BL_API, { url: BL_URL, token: 'bl-secret', residentialProxy: true }],
+  expect(saveBrowserless.mock.calls).toStrictEqual([
+    [{ url: browserlessUrl, token: 'bl-secret', residentialProxy: true }],
   ]);
   expect(must<HTMLInputElement>(card, 'input[type="password"]').value).toBe('');
-  expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(BL_URL);
+  expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(
+    browserlessUrl
+  );
   expect(card.textContent).toContain('Browserless：已保存');
   expect(buttonTexts(card)).toEqual([DELETE_TOKEN, CLEAR, SAVE]);
   expect(toastMessage()).toBe('Browserless 设置已保存');
 });
 
 it('settings browserless: omits a blank token so the stored one is kept', async () => {
-  const puts: Array<[string, unknown]> = [];
-  const { card } = await mountBrowserless(
-    cfg,
-    recordRequests('PUT', BL_API, puts)
-  );
+  const saveBrowserless = vi.mocked(harness.api.settingsApi.saveBrowserless);
+  saveBrowserless.mockResolvedValue(undefined);
+  const { card } = await mountBrowserless();
 
   click(must<HTMLInputElement>(card, 'input[type="checkbox"]'));
   click(btn(card, SAVE));
   await settle(4);
 
-  expect(puts).toEqual([[BL_API, { url: BL_URL, residentialProxy: true }]]);
+  expect(saveBrowserless.mock.calls).toStrictEqual([
+    [{ url: browserlessUrl, token: undefined, residentialProxy: true }],
+  ]);
   expect(buttonTexts(card)).toEqual([DELETE_TOKEN, CLEAR, SAVE]);
 });
 
 it('settings browserless: deletes only the token, without confirmation', async () => {
   const confirm = vi.spyOn(window, 'confirm');
-  const deletes: Array<[string, unknown]> = [];
-  const { card } = await mountBrowserless(
-    cfg,
-    recordRequests('DELETE', BL_API, deletes)
-  );
+  const { deleteBrowserlessToken, deleteBrowserless } = harness.api.settingsApi;
+  vi.mocked(deleteBrowserlessToken).mockResolvedValue(undefined);
+  const { card } = await mountBrowserless();
 
   click(btn(card, DELETE_TOKEN));
   await settle(4);
 
-  expect(deletes).toEqual([[`${BL_API}/token`, null]]);
+  expect(deleteBrowserlessToken).toHaveBeenCalledExactlyOnceWith();
+  expect(deleteBrowserless).not.toHaveBeenCalled();
   expect(confirm).not.toHaveBeenCalled();
   expect(buttonTexts(card)).toEqual([CLEAR, SAVE]);
   expect(card.textContent).toContain('Browserless：已保存');
-  expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(BL_URL);
+  expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(
+    browserlessUrl
+  );
   expect(toastMessage()).toBe('Browserless Token 已删除');
 });
 
@@ -214,21 +174,21 @@ it('settings browserless: clears the settings only after confirmation', async ()
     .spyOn(window, 'confirm')
     .mockReturnValueOnce(false)
     .mockReturnValueOnce(true);
-  const deletes: Array<[string, unknown]> = [];
-  const { card } = await mountBrowserless(
-    cfg,
-    recordRequests('DELETE', BL_API, deletes)
-  );
+  const { deleteBrowserlessToken, deleteBrowserless } = harness.api.settingsApi;
+  vi.mocked(deleteBrowserless).mockResolvedValue(undefined);
+  const { card } = await mountBrowserless();
 
   click(btn(card, CLEAR));
   await settle(2);
   expect(confirm.mock.calls[0]?.[0]).toContain('清除 Browserless 设置？');
-  expect(deletes).toEqual([]);
+  expect(deleteBrowserless).not.toHaveBeenCalled();
+  expect(deleteBrowserlessToken).not.toHaveBeenCalled();
   expect(card.textContent).toContain('Browserless：已保存');
 
   click(btn(card, CLEAR));
   await settle(4);
-  expect(deletes).toEqual([[BL_API, null]]);
+  expect(deleteBrowserless).toHaveBeenCalledExactlyOnceWith();
+  expect(deleteBrowserlessToken).not.toHaveBeenCalled();
   expect(card.textContent).toContain('Browserless：未保存');
   expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe('');
   expect(must<HTMLInputElement>(card, 'input[type="checkbox"]').checked).toBe(
@@ -243,7 +203,9 @@ it('settings browserless: leaving the section discards unsaved edits', async () 
   const { container, card } = await mountBrowserless();
 
   typeInto(card, 'input[type="url"]', 'https://other.example.com');
+  harness.modules.solid.flush();
   typeInto(card, 'input[type="password"]', 'typed-secret');
+  harness.modules.solid.flush();
   click(must<HTMLInputElement>(card, 'input[type="checkbox"]'));
   click(must<HTMLButtonElement>(container, 'nav button:nth-of-type(1)'));
   expect(confirm).toHaveBeenCalledTimes(1);
@@ -252,7 +214,9 @@ it('settings browserless: leaving the section discards unsaved edits', async () 
   ).toContain('文章与订阅');
 
   click(must<HTMLButtonElement>(container, 'nav button:nth-of-type(3)'));
-  expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(BL_URL);
+  expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(
+    browserlessUrl
+  );
   expect(must<HTMLInputElement>(card, 'input[type="password"]').value).toBe('');
   expect(must<HTMLInputElement>(card, 'input[type="checkbox"]').checked).toBe(
     false

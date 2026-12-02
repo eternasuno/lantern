@@ -1,38 +1,46 @@
 import { render } from '@solidjs/web';
 import { createSignal, flush } from 'solid-js';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { FeedItem } from '../src/api';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  type Feed,
+  type FeedItem,
+  feedItemsApi,
+  feedsApi,
+  foldersApi,
+  type SavedPage,
+  savedPagesApi,
+} from '../src/api';
 import { ArticleListBody } from '../src/components/ArticleListBody';
 import * as state from '../src/state';
 import {
-  jsonResponse,
+  feedOrder,
   makeFeed,
+  makeItem,
   makePage,
+  savedOrder,
   uuid,
 } from './support/state-fixture';
 import { installResizeObserver, sizeScroller } from './support/virtual-helpers';
 
 let dispose: (() => void) | null = null;
-let fetchMock: ReturnType<typeof vi.fn>;
 
 const BOUNDARY = '019363b8-0000-7000-8000-000000000000';
 
-const item = (id: string): FeedItem => ({
-  id,
-  feedId: uuid(1001),
-  url: `https://example.com/${id}`,
-  title: `Item ${id}`,
-  description: '<p>summary</p>',
-  read: false,
-});
+const item = (id: string) =>
+  makeItem({ id, feedId: uuid(1001), content: undefined });
 
-const respond = (body: unknown): void => {
-  fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })
-  );
+const mockSidebar = (feed: Feed): void => {
+  vi.mocked(feedsApi.list).mockResolvedValueOnce([feed]);
+  vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
+  vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
+    items: [],
+    boundary: BOUNDARY,
+  });
+  vi.mocked(savedPagesApi.unreadCount).mockResolvedValueOnce({
+    count: 0,
+    boundary: BOUNDARY,
+  });
 };
 
 const mountList = (
@@ -69,11 +77,6 @@ const rowRoot = (scroller: HTMLElement, id: string): HTMLElement | null =>
     .querySelector(`a[href$="/${id}?all"]`)
     ?.closest<HTMLElement>('[class*="group/row"]') ?? null;
 
-beforeEach(() => {
-  fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
-});
-
 afterEach(() => {
   dispose?.();
   dispose = null;
@@ -87,11 +90,13 @@ it('renders the group label inside the first available row and updates it when t
   const second = uuid(22);
   const missing = uuid(20);
   const feedId = item(first).feedId;
-  respond({
+  vi.mocked(feedItemsApi.order).mockResolvedValueOnce({
     groups: [{ feedId, ids: [missing, first, second] }],
     boundary: BOUNDARY,
   });
-  respond({ items: [item(first), item(second)] });
+  vi.mocked(feedItemsApi.byIds).mockResolvedValueOnce({
+    items: [item(first), item(second)],
+  });
   await state.loadScopeFirstPage({ kind: 'all' }, false);
   const scroller = mountList(() => null);
   await vi.waitFor(() => expect(rowRoot(scroller, first)).not.toBeNull());
@@ -100,10 +105,7 @@ it('renders the group label inside the first available row and updates it when t
   const firstRow = rowRoot(scroller, first);
   expect(firstRow?.previousElementSibling).toBeNull();
 
-  respond({ items: [makeFeed({ id: feedId, title: 'Late title' })] });
-  respond({ items: [] });
-  respond({ items: [], boundary: BOUNDARY });
-  respond({ count: 0, boundary: BOUNDARY });
+  mockSidebar(makeFeed({ id: feedId, title: 'Late title' }));
   await state.refreshSidebar();
   flush();
   expect(rowRoot(scroller, first)).toBe(firstRow);
@@ -127,18 +129,15 @@ it.each(['all', 'folder'] as const)(
       title: 'Sidebar feed',
       siteUrl: 'https://example.com/',
     });
-    respond({ items: [feed] });
-    respond({ items: [] });
-    respond({ items: [], boundary: BOUNDARY });
-    respond({ count: 0, boundary: BOUNDARY });
+    mockSidebar(feed);
     await state.refreshSidebar();
-    respond({
-      groups: [{ feedId: feed.id, ids: [first.id, second.id] }],
-      boundary: BOUNDARY,
-    });
+    const order = kind === 'all' ? feedItemsApi.order : foldersApi.itemsOrder;
+    vi.mocked(order).mockResolvedValueOnce(
+      feedOrder([first, second], BOUNDARY)
+    );
     await state.loadScopeFirstPage(scope, false);
-    const batch = Promise.withResolvers<Response>();
-    fetchMock.mockReturnValueOnce(batch.promise);
+    const batch = Promise.withResolvers<{ items: Array<FeedItem> }>();
+    vi.mocked(feedItemsApi.byIds).mockReturnValueOnce(batch.promise);
 
     const scroller = mountList(() => null, scope);
     const wrapper = scroller.querySelector('[data-index="0"]');
@@ -152,7 +151,7 @@ it.each(['all', 'folder'] as const)(
     ).not.toBeNull();
     expect(scroller.querySelector('[data-index="1"]')?.textContent).toBe('');
 
-    batch.resolve(jsonResponse({ items: [first, second] }));
+    batch.resolve({ items: [first, second] });
     await vi.waitFor(() => expect(rowRoot(scroller, first.id)).not.toBeNull());
     expect(wrapper?.firstElementChild).toBe(separator);
     expect(wrapper?.querySelector('[aria-busy="true"]')).toBeNull();
@@ -163,18 +162,14 @@ it('reserves the combined skeleton and separator height with a coarse-pointer ro
   const first = item(uuid(21));
   const second = item(uuid(22));
   const feed = makeFeed({ id: first.feedId, title: 'Sidebar feed' });
-  respond({ items: [feed] });
-  respond({ items: [] });
-  respond({ items: [], boundary: BOUNDARY });
-  respond({ count: 0, boundary: BOUNDARY });
+  mockSidebar(feed);
   await state.refreshSidebar();
-  respond({
-    groups: [{ feedId: feed.id, ids: [first.id, second.id] }],
-    boundary: BOUNDARY,
-  });
+  vi.mocked(feedItemsApi.order).mockResolvedValueOnce(
+    feedOrder([first, second], BOUNDARY)
+  );
   await state.loadScopeFirstPage({ kind: 'all' }, false);
-  const pending = Promise.withResolvers<Response>();
-  fetchMock.mockReturnValueOnce(pending.promise);
+  const pending = Promise.withResolvers<{ items: Array<FeedItem> }>();
+  vi.mocked(feedItemsApi.byIds).mockReturnValueOnce(pending.promise);
   document.documentElement.style.fontSize = '18px';
 
   try {
@@ -202,7 +197,7 @@ it('reserves the combined skeleton and separator height with a coarse-pointer ro
     dispose?.();
     dispose = null;
     document.documentElement.style.removeProperty('font-size');
-    pending.resolve(jsonResponse({ items: [first, second] }));
+    pending.resolve({ items: [first, second] });
   }
 });
 
@@ -212,41 +207,40 @@ it('fetches restored folder rows after a move rolls back', async () => {
   const sibling = item(uuid(21));
   const movedFeed = makeFeed({ id: uuid(1002), folderId });
   const restored = { ...item(uuid(22)), feedId: movedFeed.id };
-  respond({
-    boundary: BOUNDARY,
-    groups: [
-      { feedId: sibling.feedId, ids: [sibling.id] },
-      { feedId: restored.feedId, ids: [restored.id] },
-    ],
-  });
+  vi.mocked(foldersApi.itemsOrder).mockResolvedValueOnce(
+    feedOrder([sibling, restored], BOUNDARY)
+  );
   await state.loadScopeFirstPage(scope, false);
 
-  const move = Promise.withResolvers<Response>();
-  fetchMock.mockReturnValueOnce(move.promise);
+  const move = Promise.withResolvers<void>();
+  vi.mocked(feedsApi.moveToFolder).mockReturnValueOnce(move.promise);
+  const byIds = vi.mocked(feedItemsApi.byIds);
   const moving = state.moveFeedToFolder(movedFeed, null);
-  respond({ items: [sibling] });
+  byIds.mockResolvedValueOnce({ items: [sibling] });
   const scroller = mountList(() => null, scope);
   await vi.waitFor(() => expect(rowRoot(scroller, sibling.id)).not.toBeNull());
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(foldersApi.itemsOrder).toHaveBeenCalledTimes(1);
+  expect(feedsApi.moveToFolder).toHaveBeenCalledExactlyOnceWith(
+    movedFeed.id,
+    null
+  );
+  expect(byIds.mock.calls.map(([ids]) => ids)).toEqual([[sibling.id]]);
 
-  respond({ items: [restored] });
-  move.resolve(jsonResponse({ error: 'RequestFailed' }, 500));
+  byIds.mockResolvedValueOnce({ items: [restored] });
+  move.reject(new ApiError('RequestFailed', 500));
   expect(await moving).toBe(false);
 
   await vi.waitFor(() => expect(rowRoot(scroller, restored.id)).not.toBeNull());
-  expect(fetchMock).toHaveBeenCalledTimes(4);
-  expect(fetchMock.mock.calls[3]?.[0]).toBe(
-    `/api/feed-items?ids=${restored.id}`
-  );
+  expect(byIds).toHaveBeenCalledTimes(2);
+  expect(byIds).toHaveBeenNthCalledWith(2, [restored.id], expect.anything());
 });
 
 it('preserves the feed row DOM node when extracted content is patched', async () => {
   const article = item(uuid(21));
-  respond({
-    groups: [{ feedId: article.feedId, ids: [article.id] }],
-    boundary: BOUNDARY,
-  });
-  respond({ items: [article] });
+  vi.mocked(feedItemsApi.order).mockResolvedValueOnce(
+    feedOrder([article], BOUNDARY)
+  );
+  vi.mocked(feedItemsApi.byIds).mockResolvedValueOnce({ items: [article] });
   await state.loadScopeFirstPage({ kind: 'all' }, false);
   const scroller = mountList(() => null);
   await vi.waitFor(() => expect(rowRoot(scroller, article.id)).not.toBeNull());
@@ -263,21 +257,26 @@ it('preserves the feed row DOM node when extracted content is patched', async ()
 it('shows skeletons until content arrives and keeps keyed rows across read and prepend updates', async () => {
   const scope = { kind: 'later' } as const;
   const page = makePage({ id: uuid(1007) });
-  respond({ ids: [page.id], boundary: BOUNDARY });
+  vi.mocked(savedPagesApi.order).mockResolvedValueOnce(
+    savedOrder([page], BOUNDARY)
+  );
   await state.loadScopeFirstPage(scope, false);
-  const batch = Promise.withResolvers<Response>();
-  fetchMock.mockReturnValueOnce(batch.promise);
+  const batch = Promise.withResolvers<{ items: Array<SavedPage> }>();
+  vi.mocked(savedPagesApi.byIds).mockReturnValueOnce(batch.promise);
   const [openId, setOpenId] = createSignal<string | null>(null);
   const scroller = mountList(openId, scope);
   const wrapper = scroller.querySelector('[data-index="0"]');
   expect(wrapper?.querySelector('.skeleton')).not.toBeNull();
-  batch.resolve(jsonResponse({ items: [page] }));
+  batch.resolve({ items: [page] });
   await vi.waitFor(() => expect(rowRoot(scroller, page.id)).not.toBeNull());
   const row = rowRoot(scroller, page.id);
   expect(row?.closest('[data-index]')).toBe(wrapper);
   expect(row?.hasAttribute('data-read')).toBe(false);
 
-  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.mocked(savedPagesApi.setRead).mockResolvedValueOnce(undefined);
+  vi.mocked(savedPagesApi.byIds).mockResolvedValueOnce({
+    items: [{ ...page, read: true }],
+  });
   await state.toggleArticleRead(page.id, true);
   flush();
   expect(rowRoot(scroller, page.id)).toBe(row);

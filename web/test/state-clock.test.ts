@@ -2,7 +2,8 @@ import { flush } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountClock, now } from '../src/state/clock';
 import { markUnauthenticated } from '../src/state/session';
-import { createAppHarness, json } from './support/app-harness';
+import { createAppHarness } from './support/app-harness';
+import { makePage, savedOrder, uuid } from './support/state-fixture';
 import { installResizeObserver, sizeScroller } from './support/virtual-helpers';
 
 const minuteStart = Date.UTC(2026, 10, 27, 12, 0);
@@ -134,28 +135,17 @@ describe('library row publish time', () => {
   it('updates an existing row at the minute boundary', async () => {
     setupClockTest();
     const notifyResize = installResizeObserver();
-    const id = '019363b8-0000-7000-8000-000000000001';
-    const publishedAt = new Date(minuteStart - 180_000).toISOString();
-    harness.respond((url) => {
-      if (url.startsWith('/api/saved-pages/order?')) {
-        return json({ ids: [id], boundary: id });
-      }
-
-      if (url === `/api/saved-pages?ids=${id}`) {
-        return json({
-          items: [
-            {
-              id,
-              url: 'https://example.com/article',
-              title: 'Saved article',
-              content: '<p>Article content</p>',
-              publishedAt,
-              read: false,
-            },
-          ],
-        });
-      }
+    const id = uuid(1);
+    const page = makePage({
+      id,
+      url: 'https://example.com/article',
+      title: 'Saved article',
+      content: '<p>Article content</p>',
+      publishedAt: new Date(minuteStart - 180_000).toISOString(),
     });
+    const { savedPagesApi } = harness.api;
+    vi.mocked(savedPagesApi.order).mockResolvedValue(savedOrder([page], id));
+    vi.mocked(savedPagesApi.byIds).mockResolvedValue({ items: [page] });
 
     const { container } = harness.mountApp('/later');
     await vi.advanceTimersByTimeAsync(10);
@@ -171,6 +161,10 @@ describe('library row publish time', () => {
     harness.modules.solid.flush();
     const time = scroller.querySelector('time');
     expect(time?.textContent).toBe('3分钟前');
+    expect(savedPagesApi.byIds).toHaveBeenCalledWith(
+      [id],
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
 
     await vi.advanceTimersByTimeAsync(34_990);
     harness.modules.solid.flush();

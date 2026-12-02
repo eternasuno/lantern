@@ -3,8 +3,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -25,11 +23,7 @@ func TestSnapshotLimitMigration(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := sql.Open("sqlite", sqliteDSN(filepath.Join(t.TempDir(), "v3.db"), true))
-			if err != nil {
-				t.Fatalf("open v3 db: %v", err)
-			}
-			defer db.Close()
+			db := openRawMemoryDB(t, testDatabaseName(t))
 
 			if err := applyGoMigrations(ctx, db, migrations.All()[:3]...); err != nil {
 				t.Fatalf("apply v1 through v3: %v", err)
@@ -42,7 +36,7 @@ func TestSnapshotLimitMigration(t *testing.T) {
 			seedFeedItemRows(t, db, "feed", test.feedItems)
 			seedSavedPageRows(t, db, test.saved)
 
-			err = applyGoMigrations(ctx, db, migrations.All()[:4]...)
+			err := applyGoMigrations(ctx, db, migrations.All()[:4]...)
 			if test.overflow == "" {
 				if err != nil {
 					t.Fatalf("apply v4: %v", err)
@@ -82,11 +76,7 @@ func TestFeedItemBudgetMigration(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := sql.Open("sqlite", sqliteDSN(filepath.Join(t.TempDir(), "v4.db"), true))
-			if err != nil {
-				t.Fatalf("open v4 db: %v", err)
-			}
-			defer db.Close()
+			db := openRawMemoryDB(t, testDatabaseName(t))
 
 			if err := applyGoMigrations(ctx, db, migrations.All()[:4]...); err != nil {
 				t.Fatalf("apply v1 through v4: %v", err)
@@ -98,7 +88,7 @@ func TestFeedItemBudgetMigration(t *testing.T) {
 				t.Fatalf("seed retention: %v", err)
 			}
 
-			err = applyGoMigrations(ctx, db, migrations.All()...)
+			err := applyGoMigrations(ctx, db, migrations.All()...)
 			if test.wantError == "" {
 				if err != nil {
 					t.Fatalf("apply v5: %v", err)
@@ -141,28 +131,14 @@ func requireSnapshotRowCount(t *testing.T, db *sql.DB, table string, want int) {
 func seedBudgetMigrationFeeds(ctx context.Context, t *testing.T, db *sql.DB, stored []int) {
 	t.Helper()
 
-	next := uint64(1)
+	next := 1
 	for _, n := range stored {
 		feedID := domain.NewID()
 		if _, err := db.ExecContext(ctx, `INSERT INTO feed (id, url, title) VALUES (?, ?, 'Feed')`, feedID, "https://example.com/"+feedID); err != nil {
 			t.Fatalf("seed feed: %v", err)
 		}
 
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			t.Fatalf("begin seed: %v", err)
-		}
-
-		for range n {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO feed_item (id, feed_id, url, title) VALUES (?, ?, ?, 'Item')`, fixedTestID(next), feedID, fmt.Sprintf("https://example.com/item/%d", next)); err != nil {
-				t.Fatalf("seed feed item: %v", err)
-			}
-
-			next++
-		}
-
-		if err := tx.Commit(); err != nil {
-			t.Fatalf("commit seed: %v", err)
-		}
+		seedFeedItemRange(t, db, feedID, next, n)
+		next += n
 	}
 }

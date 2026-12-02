@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-const testWaitTimeout = 3 * time.Second
-
 func ptrTo[T any](value T) *T {
 	return &value
 }
@@ -24,21 +22,6 @@ func testURL(t *testing.T, raw string) domain.NormalizedURL {
 	}
 
 	return normalized
-}
-
-func waitFor(t *testing.T, condition func() bool, message string) {
-	t.Helper()
-
-	deadline := time.Now().Add(testWaitTimeout)
-	for time.Now().Before(deadline) {
-		if condition() {
-			return
-		}
-
-		time.Sleep(2 * time.Millisecond)
-	}
-
-	t.Fatalf("timed out waiting for %s", message)
 }
 
 func requireErrorCode(t *testing.T, err error, code domain.ErrorCode) {
@@ -55,13 +38,18 @@ func requireErrorCode(t *testing.T, err error, code domain.ErrorCode) {
 }
 
 type fatalRecorder struct {
-	mu   sync.Mutex
-	errs []error
+	mu    sync.Mutex
+	errs  []error
+	first chan struct{}
 }
 
 func (r *fatalRecorder) Record(err error) {
 	r.mu.Lock()
 	r.errs = append(r.errs, err)
+	if r.first != nil && len(r.errs) == 1 {
+		close(r.first)
+	}
+
 	r.mu.Unlock()
 }
 
@@ -96,7 +84,14 @@ func newTestKindleSender(t *testing.T, cfg KindleConfig) *KindleSender {
 		}
 	}
 
-	return NewKindleSender(cfg)
+	sender := NewKindleSender(cfg)
+	sender.waitBackoff = skipBackoff
+
+	return sender
+}
+
+func skipBackoff(ctx context.Context, _ time.Duration) bool {
+	return ctx.Err() == nil
 }
 
 func newTestRefreshQueue(t *testing.T, cfg RefreshConfig) *RefreshQueue {

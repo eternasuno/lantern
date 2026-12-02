@@ -8,6 +8,7 @@ import (
 	"image"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eternasuno/reader/internal/domain"
@@ -175,7 +176,7 @@ func TestBuildBooksStripsImagesWithoutFetcher(t *testing.T) {
 func TestBuildBooksDownscalesAndCompressesLargeImages(t *testing.T) {
 	t.Parallel()
 
-	rawPNG := encodeTestPNG(t, 2400, 1800)
+	rawPNG := encodeTestPNG(t, 1600, 400)
 	fetcher := newFakeImageFetcher(map[string]fakeImage{
 		"https://example.com/photo.png": {data: rawPNG, mediaType: "image/png"},
 	})
@@ -202,8 +203,8 @@ func TestBuildBooksDownscalesAndCompressesLargeImages(t *testing.T) {
 		t.Fatalf("DecodeConfig() error = %v", err)
 	}
 
-	if format != "jpeg" || cfg.Width != 1200 || cfg.Height != 900 {
-		t.Fatalf("decoded format=%q size=%dx%d, want jpeg 1200x900", format, cfg.Width, cfg.Height)
+	if format != "jpeg" || cfg.Width != 1200 || cfg.Height != 300 {
+		t.Fatalf("decoded format=%q size=%dx%d, want jpeg 1200x300", format, cfg.Width, cfg.Height)
 	}
 }
 
@@ -258,36 +259,37 @@ func TestBuildBooksStripsMalformedAndOverDimensionImages(t *testing.T) {
 func TestBuildBooksImagePrepDeadlineFallsBackWithoutFailingBook(t *testing.T) {
 	t.Parallel()
 
-	gate := make(chan struct{})
-	defer close(gate)
+	synctest.Test(t, func(t *testing.T) {
+		fetcher := &blockingImageFetcher{
+			fastURL:  "https://example.com/fast.png",
+			fastData: encodeTestPNG(t, 16, 16),
+		}
 
-	fetcher := &blockingImageFetcher{
-		fastURL:  "https://example.com/fast.png",
-		fastData: encodeTestPNG(t, 16, 16),
-		slowURL:  "https://example.com/slow.png",
-		gate:     gate,
-	}
+		articles := []domain.KindleArticle{{
+			ID:       "article-1",
+			URL:      "https://example.com/posts/1",
+			Title:    "超时回退",
+			HTMLBody: `<p>正文</p><img src="https://example.com/fast.png"><img src="https://example.com/slow.png">`,
+		}}
 
-	articles := []domain.KindleArticle{{
-		ID:       "article-1",
-		URL:      "https://example.com/posts/1",
-		Title:    "超时回退",
-		HTMLBody: `<p>正文</p><img src="https://example.com/fast.png"><img src="https://example.com/slow.png">`,
-	}}
+		books, err := newTestBuilder(Config{
+			ImageFetcher:     fetcher,
+			ImagePrepTimeout: time.Minute,
+		}).BuildBooks(context.Background(), "2026-03-15", articles)
+		if err != nil {
+			t.Fatalf("BuildBooks() error = %v, want fallback without error", err)
+		}
 
-	books, err := newTestBuilder(Config{
-		ImageFetcher:     fetcher,
-		ImagePrepTimeout: 30 * time.Millisecond,
-	}).BuildBooks(context.Background(), "2026-03-15", articles)
-	if err != nil {
-		t.Fatalf("BuildBooks() error = %v, want fallback without error", err)
-	}
+		if !fetcher.timedOut.Load() {
+			t.Fatal("slow image fetch did not observe the image preparation deadline")
+		}
 
-	reader := openArchive(t, books[0].Data)
-	chapter := string(entryBody(t, entryByName(t, reader, "OEBPS/chapters/chapter-0001.xhtml")))
-	if strings.Count(chapter, "<img") != 1 || !strings.Contains(chapter, `src="../images/img-0001.png"`) {
-		t.Fatalf("expected fast.png kept and slow.png stripped, got:\n%s", chapter)
-	}
+		reader := openArchive(t, books[0].Data)
+		chapter := string(entryBody(t, entryByName(t, reader, "OEBPS/chapters/chapter-0001.xhtml")))
+		if strings.Count(chapter, "<img") != 1 || !strings.Contains(chapter, `src="../images/img-0001.png"`) {
+			t.Fatalf("expected fast.png kept and slow.png stripped, got:\n%s", chapter)
+		}
+	})
 }
 
 func TestBuildBooksValidatesAndBoundsGIFs(t *testing.T) {
