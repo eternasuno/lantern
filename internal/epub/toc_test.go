@@ -17,7 +17,7 @@ import (
 func TestNewBuilderDefaultsToEmbeddedCover(t *testing.T) {
 	t.Parallel()
 
-	builder := NewBuilder(Config{})
+	builder := NewBuilder(Config{Now: fixedEPUBTime})
 	if !bytes.Equal(builder.coverImage, coverJPEG) {
 		t.Fatal("NewBuilder() cover image is not the embedded cover")
 	}

@@ -22,6 +22,7 @@ import (
 
 	"reader/internal/app"
 	"reader/internal/content"
+	"reader/internal/domain"
 	"reader/internal/epub"
 	"reader/internal/fetcher"
 	httpserver "reader/internal/http"
@@ -101,15 +102,16 @@ func run() (err error) {
 		}
 	}()
 
+	clock := domain.Clock(time.Now)
 	spoolDir := filepath.Join(cfg.DataDir, epubSpoolDirName)
-	if err := recoverStartupState(ctx, store, spoolDir, time.Now().UTC()); err != nil {
+	if err := recoverStartupState(ctx, store, spoolDir, clock); err != nil {
 		return err
 	}
 
-	return serveApp(ctx, cfg, store)
+	return serveApp(ctx, cfg, store, clock)
 }
 
-func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store) error {
+func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store, clock domain.Clock) error {
 	runCtx, cancelRun := context.WithCancelCause(ctx)
 	defer cancelRun(nil)
 
@@ -118,11 +120,11 @@ func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store) error {
 	appCtx, cancelApp := context.WithCancel(context.Background())
 	defer cancelApp()
 
-	deps := buildAppDependencies(appCtx, cfg, store, func(err error) {
+	deps := buildAppDependencies(appCtx, cfg, store, clock, func(err error) {
 		slog.Error("fatal error; shutting down", "error", err)
 		cancelRun(err)
 	})
-	handler, err := buildAppHandler(cfg, store, deps)
+	handler, err := buildAppHandler(cfg, store, deps, clock)
 	if err != nil {
 		return err
 	}
@@ -146,7 +148,9 @@ func fatalExitError(runCtx context.Context, shutdownErr error) error {
 	return shutdownErr
 }
 
-func recoverStartupState(ctx context.Context, store *sqlite.Store, spoolDir string, now time.Time) error {
+func recoverStartupState(ctx context.Context, store *sqlite.Store, spoolDir string, clock domain.Clock) error {
+	now := clock().UTC()
+
 	// Mark leftover "running" Kindle sends as failed before workers start so a
 	// crash cannot leave an in-progress job blocking future deliveries.
 	if err := store.KindleSends().RecoverRunningOnStartup(ctx, now); err != nil {
@@ -183,7 +187,7 @@ func startWorkers(appCtx context.Context, cancelApp context.CancelFunc, deps app
 	}
 }
 
-func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.Store, onFatal func(error)) appDependencies {
+func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.Store, clock domain.Clock, onFatal func(error)) appDependencies {
 	sanitizer := content.NewSanitizer()
 	feedParser := content.NewFeedParser(sanitizer)
 	settings := store.Settings()
@@ -198,6 +202,7 @@ func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.S
 			Feeds:   store.Feeds(),
 			Fetcher: fetchClient,
 			Parser:  feedParser,
+			Now:     clock,
 			OnFatal: onFatal,
 		}),
 		kindleSender: worker.NewKindleSender(worker.KindleConfig{
@@ -207,15 +212,17 @@ func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.S
 			WebpageExtractor: webpageExtractor,
 			EPUBBuilder: epub.NewBuilder(epub.Config{
 				ImageFetcher: fetchClient,
+				Now:          clock,
 				SpoolDir:     filepath.Join(cfg.DataDir, epubSpoolDirName),
 			}),
 			MailSender: mail.NewSender(mail.Config{}),
+			Now:        clock,
 			OnFatal:    onFatal,
 		}),
 	}
 }
 
-func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies) (*httpserver.Server, error) {
+func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies, clock domain.Clock) (*httpserver.Server, error) {
 	staticFS, err := fs.Sub(web.DistFS, staticAssetsDirectory)
 	if err != nil {
 		return nil, fmt.Errorf("prepare static assets: %w", err)
@@ -225,7 +232,7 @@ func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies) (
 		AppPassword:      cfg.AppPassword,
 		AppURL:           cfg.AppURL,
 		SessionSecret:    cfg.SessionSecret,
-		Now:              time.Now,
+		Now:              clock,
 		HealthCheck:      func(ctx context.Context) error { return store.ReadDB().PingContext(ctx) },
 		StaticFS:         staticFS,
 		Folders:          store.Folders(),

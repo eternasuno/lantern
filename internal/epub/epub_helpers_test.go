@@ -22,13 +22,22 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // testCoverImage keeps the static cover entry tiny so size-limit tests stay
 // calibrated to their article payloads.
 var testCoverImage = []byte{0xff, 0xd8, 0xff, 0xd9}
 
+func fixedEPUBTime() time.Time {
+	return time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC)
+}
+
 func newTestBuilder(cfg Config) *Builder {
+	if cfg.Now == nil {
+		cfg.Now = fixedEPUBTime
+	}
+
 	if cfg.CoverImage == nil {
 		cfg.CoverImage = testCoverImage
 	}

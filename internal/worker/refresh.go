@@ -28,7 +28,7 @@ type RefreshConfig struct {
 	Concurrency int
 	// PollInterval is how often idle workers look for due feeds without a Wake.
 	PollInterval time.Duration
-	Now          func() time.Time
+	Now          domain.Clock
 	OnFatal      func(error)
 }
 
@@ -42,7 +42,7 @@ type RefreshQueue struct {
 	concurrency        int
 	pollInterval       time.Duration
 	releaseBaseBackoff time.Duration
-	now                func() time.Time
+	now                domain.Clock
 	onFatal            func(error)
 
 	// Consecutive database failures, counted per path: an empty claim by one
@@ -65,11 +65,6 @@ func NewRefreshQueue(cfg RefreshConfig) *RefreshQueue {
 		pollInterval = defaultRefreshPollInterval
 	}
 
-	now := cfg.Now
-	if now == nil {
-		now = time.Now
-	}
-
 	return &RefreshQueue{
 		feeds:              cfg.Feeds,
 		fetcher:            cfg.Fetcher,
@@ -77,7 +72,7 @@ func NewRefreshQueue(cfg RefreshConfig) *RefreshQueue {
 		concurrency:        concurrency,
 		pollInterval:       pollInterval,
 		releaseBaseBackoff: defaultReleaseBaseBackoff,
-		now:                now,
+		now:                cfg.Now,
 		onFatal:            cfg.OnFatal,
 		wake:               make(chan struct{}, 1),
 	}

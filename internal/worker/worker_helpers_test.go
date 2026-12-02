@@ -82,6 +82,10 @@ func (r *fatalRecorder) Errors() []error {
 func newTestKindleSender(t *testing.T, cfg KindleConfig) *KindleSender {
 	t.Helper()
 
+	if cfg.Now == nil {
+		cfg.Now = func() time.Time { return time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC) }
+	}
+
 	if cfg.BaseCtx == nil {
 		cfg.BaseCtx = context.Background()
 	}
@@ -133,7 +137,7 @@ func configuredDeliverySettings() domain.Settings {
 }
 
 // sequenceClock returns each time in order, then repeats the last one.
-func sequenceClock(times ...time.Time) func() time.Time {
+func sequenceClock(times ...time.Time) domain.Clock {
 	var (
 		mu   sync.Mutex
 		next int

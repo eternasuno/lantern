@@ -24,7 +24,7 @@ func (b *Builder) prepareChapterImages(
 	failed map[string]struct{},
 	prepared map[string]preparedImage,
 ) error {
-	if b.imageFetcher == nil || remainingBudget <= 0 || !time.Now().Before(deadline) {
+	if b.imageFetcher == nil || remainingBudget <= 0 {
 		return ctx.Err()
 	}
 
@@ -33,7 +33,12 @@ func (b *Builder) prepareChapterImages(
 		return ctx.Err()
 	}
 
-	prepCtx, cancelPrep := context.WithDeadline(ctx, deadline)
+	remainingTime := deadline.Sub(b.now())
+	if remainingTime <= 0 {
+		return ctx.Err()
+	}
+
+	prepCtx, cancelPrep := context.WithTimeout(ctx, remainingTime)
 	defer cancelPrep()
 
 	results, attempted := b.fetchAndPrepareImages(prepCtx, pending, remainingBudget)

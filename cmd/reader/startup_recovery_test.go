@@ -68,7 +68,8 @@ func TestRecoverStartupStateCleansSpoolAndRecoversRunningWork(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	if err := recoverStartupState(ctx, store, spoolDir, startedAt.Add(time.Minute)); err != nil {
+	recoveredAt := startedAt.Add(time.Minute)
+	if err := recoverStartupState(ctx, store, spoolDir, func() time.Time { return recoveredAt }); err != nil {
 		t.Fatalf("recoverStartupState() error = %v", err)
 	}
 
@@ -80,8 +81,12 @@ func TestRecoverStartupStateCleansSpoolAndRecoversRunningWork(t *testing.T) {
 		t.Fatalf("recent sends after recovery = %+v, want 1 failed row", recent)
 	}
 
+	if recent[0].FinishedAt == nil || !recent[0].FinishedAt.Equal(recoveredAt) {
+		t.Fatalf("recovered send finishedAt = %v, want %v", recent[0].FinishedAt, recoveredAt)
+	}
+
 	// The interrupted attempt no longer blocks the feed, which is still due.
-	if claimed, err := store.Feeds().ClaimDueRefresh(ctx, domain.NewID(), startedAt.Add(time.Minute)); err != nil || claimed == nil || claimed.ID != feed.ID {
+	if claimed, err := store.Feeds().ClaimDueRefresh(ctx, domain.NewID(), recoveredAt); err != nil || claimed == nil || claimed.ID != feed.ID {
 		t.Fatalf("ClaimDueRefresh() after recovery = %+v, %v; want the interrupted feed claimable again", claimed, err)
 	}
 

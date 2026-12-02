@@ -64,7 +64,7 @@ func TestBuildBooksSerializesChapterBodiesAsXML(t *testing.T) {
 func TestChapterNavOpfUncompressedBytesMatchesRenderedDelta(t *testing.T) {
 	t.Parallel()
 
-	identity := newBookIdentity()
+	identity := newBookIdentity(fixedEPUBTime())
 	meta := archiveMeta{
 		title:    "Lantern 2026-03-15 (987654/987654)",
 		locale:   bookLocales[domain.KindleLanguageChinese],

@@ -31,7 +31,7 @@ type KindleConfig struct {
 	EPUBBuilder      domain.EPUBBuilder
 	MailSender       domain.MailSender
 	TickInterval     time.Duration
-	Now              func() time.Time
+	Now              domain.Clock
 	OnFatal          func(error)
 }
 
@@ -45,7 +45,7 @@ type KindleSender struct {
 	epubBuilder         domain.EPUBBuilder
 	mailSender          domain.MailSender
 	tickInterval        time.Duration
-	now                 func() time.Time
+	now                 domain.Clock
 	onFatal             func(error)
 	completeBaseBackoff time.Duration
 	completeRetryBudget time.Duration
@@ -63,11 +63,6 @@ func NewKindleSender(cfg KindleConfig) *KindleSender {
 		tickInterval = defaultKindleTickInterval
 	}
 
-	now := cfg.Now
-	if now == nil {
-		now = time.Now
-	}
-
 	return &KindleSender{
 		baseCtx:             cfg.BaseCtx,
 		kindleSends:         cfg.KindleSends,
@@ -76,7 +71,7 @@ func NewKindleSender(cfg KindleConfig) *KindleSender {
 		epubBuilder:         cfg.EPUBBuilder,
 		mailSender:          cfg.MailSender,
 		tickInterval:        tickInterval,
-		now:                 now,
+		now:                 cfg.Now,
 		onFatal:             cfg.OnFatal,
 		completeBaseBackoff: defaultCompleteBaseBackoff,
 		completeRetryBudget: defaultCompleteRetryBudget,

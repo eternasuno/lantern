@@ -69,7 +69,7 @@ func newPacker(builder *Builder, dateStr string, locale bookLocale) *packer {
 		measureTitle:  measureTitle,
 		failedImages:  make(map[string]struct{}),
 		removeFile:    os.Remove,
-		imageDeadline: time.Now().Add(builder.imagePrepTimeout),
+		imageDeadline: builder.now().Add(builder.imagePrepTimeout),
 	}
 }
 
@@ -214,7 +214,7 @@ func (p *packer) commitCandidate(
 func (p *packer) ensureCurrentBook() *draftBook {
 	if p.current == nil {
 		p.current = &draftBook{
-			identity:    newBookIdentity(),
+			identity:    newBookIdentity(p.builder.now()),
 			imgRewrites: make(map[string]string),
 		}
 	}

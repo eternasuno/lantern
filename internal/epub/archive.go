@@ -167,10 +167,10 @@ type bookIdentity struct {
 	modifiedAt time.Time
 }
 
-func newBookIdentity() bookIdentity {
+func newBookIdentity(now time.Time) bookIdentity {
 	return bookIdentity{
 		identifier: "urn:uuid:" + uuid.NewString(),
-		modifiedAt: time.Now().UTC(),
+		modifiedAt: now.UTC(),
 	}
 }
 

@@ -50,6 +50,7 @@ internal/domain   ──> Go stdlib + github.com/google/uuid only
 
 ## Backend Architecture & Security Rules
 
+- **Time**: Business code reads the current time only through an injected `domain.Clock`. `cmd/reader` binds `time.Now`. Shutdown deadlines and timers use real time.
 - **Auth & CSRF**:
   - `POST /api/auth/login` hashes both the submitted password and `APP_PASSWORD` with `crypto/sha256` before calling `crypto/subtle.ConstantTimeCompare` (preventing length timing leaks), protected by per-IP rate limiting. Sets an HMAC-SHA256 signed `HttpOnly` cookie (`SameSite=Lax`, `Secure` when `APP_URL` is `https://`).
   - All state-changing `/api/*` endpoints (`POST`, `PUT`, `PATCH`, `DELETE`) verify `Origin` (falling back to `Referer` **only** when `Origin` is absent; rejecting missing, `"null"`, or malformed headers with `403`). Parse the header and `APP_URL` with `net/url` and require exact equality of lowercase `Scheme`, lowercase `Hostname()`, and effective port (`80`/`443` defaults normalized).
