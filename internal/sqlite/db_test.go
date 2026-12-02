@@ -23,6 +23,8 @@ var (
 )
 
 func TestWithTxRollsBackOnPanic(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	store := newTestStore(t)
 
@@ -61,6 +63,8 @@ func TestWithTxRollsBackOnPanic(t *testing.T) {
 }
 
 func TestPragmasApplyToEveryPooledConnection(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -115,6 +119,8 @@ func TestPragmasApplyToEveryPooledConnection(t *testing.T) {
 }
 
 func TestOpenMemoryRejectsNULName(t *testing.T) {
+	t.Parallel()
+
 	if store, err := OpenMemory(t.Context(), "suite\x00other"); err == nil {
 		_ = store.Close()
 		t.Fatal("OpenMemory accepted a name containing NUL")

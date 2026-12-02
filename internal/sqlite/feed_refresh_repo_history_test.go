@@ -8,6 +8,8 @@ import (
 )
 
 func TestFeedRepoPrunesRefreshHistoryToNewestTen(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	failing := createFeed(t, store, "Failing", nil)
 	syncing := createFeed(t, store, "Syncing", nil)
@@ -40,6 +42,8 @@ func TestFeedRepoPrunesRefreshHistoryToNewestTen(t *testing.T) {
 }
 
 func TestFeedRepoPruneKeepsRunningAttempts(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	feed := createFeed(t, store, "Example", nil)
 	running := startRefresh(t, store, feed, refreshAt(0))
@@ -62,6 +66,8 @@ func TestFeedRepoPruneKeepsRunningAttempts(t *testing.T) {
 }
 
 func TestFeedRepoPruneDoesNotKeepNewestSucceededRefresh(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	feed := createFeed(t, store, "Example", nil)
 
@@ -82,6 +88,8 @@ func TestFeedRepoPruneDoesNotKeepNewestSucceededRefresh(t *testing.T) {
 }
 
 func TestFeedRepoDeleteCascadesRefreshState(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	deleted := createFeed(t, store, "Deleted", nil)
 	kept := createFeed(t, store, "Kept", nil)

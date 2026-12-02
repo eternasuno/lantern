@@ -39,6 +39,8 @@ func configureDailyScheduleForTest(t *testing.T, store *Store, schedule domain.K
 }
 
 func TestKindleSendRepoClaimDueSendNeverWritesWhileLocalSlotBusy(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -84,6 +86,8 @@ func TestKindleSendRepoClaimDueSendNeverWritesWhileLocalSlotBusy(t *testing.T) {
 }
 
 func TestKindleSendRepoClaimDueSendFiresEachOccurrenceOnce(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -138,6 +142,8 @@ func TestKindleSendRepoClaimDueSendFiresEachOccurrenceOnce(t *testing.T) {
 }
 
 func TestKindleSendRepoClaimDueSendWaitsForRunningSend(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -182,6 +188,8 @@ func TestKindleSendRepoClaimDueSendWaitsForRunningSend(t *testing.T) {
 }
 
 func TestKindleSendRepoClaimManualSendLeavesScheduleUntouched(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -215,6 +223,8 @@ func TestKindleSendRepoClaimManualSendLeavesScheduleUntouched(t *testing.T) {
 }
 
 func TestKindleSendRepoClaimDueSendRecomputesNextSendAfterScheduleChange(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -260,6 +270,8 @@ func TestKindleSendRepoClaimDueSendRecomputesNextSendAfterScheduleChange(t *test
 }
 
 func TestKindleSendRepoClaimDueSendUsesStoredTimezone(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -290,6 +302,8 @@ func TestKindleSendRepoClaimDueSendUsesStoredTimezone(t *testing.T) {
 }
 
 func TestKindleSendRepoClaimDueSendSkipsUnusableSettings(t *testing.T) {
+	t.Parallel()
+
 	now := may2024(3, 12, 0)
 
 	tests := []struct {
@@ -324,6 +338,8 @@ func TestKindleSendRepoClaimDueSendSkipsUnusableSettings(t *testing.T) {
 }
 
 func TestKindleSendRepoClaimDueSendReportsCorruptStoredScheduleAsRepositoryError(t *testing.T) {
+	t.Parallel()
+
 	now := may2024(3, 12, 0)
 
 	for name, assignment := range corruptScheduleAssignments {
@@ -345,6 +361,8 @@ func TestKindleSendRepoClaimDueSendReportsCorruptStoredScheduleAsRepositoryError
 }
 
 func TestKindleSendRepoClaimDueSendRaceWithSettingsUpdate(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -415,6 +433,8 @@ func TestKindleSendRepoClaimDueSendRaceWithSettingsUpdate(t *testing.T) {
 }
 
 func TestKindleSendRepoClaimSnapshotsDelivery(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 

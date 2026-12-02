@@ -9,6 +9,8 @@ import (
 )
 
 func TestFeedItemGetByIDs(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)
@@ -26,6 +28,8 @@ func TestFeedItemGetByIDs(t *testing.T) {
 }
 
 func TestFeedItemStoredRefsAndRetention(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)

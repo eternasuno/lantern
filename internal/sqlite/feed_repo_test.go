@@ -10,6 +10,8 @@ import (
 )
 
 func TestFeedRepoCreate(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	now := refreshAt(7)
@@ -69,6 +71,8 @@ func TestFeedRepoCreate(t *testing.T) {
 }
 
 func TestFeedRepoCreateAtBudgetCapacity(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	if err := store.Settings().UpdateRetention(ctx, domain.FeedItemBudget); err != nil {
@@ -100,6 +104,8 @@ func TestFeedRepoCreateAtBudgetCapacity(t *testing.T) {
 }
 
 func TestFeedRepoCreateCountsExcessStoredItems(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	if err := store.Settings().UpdateRetention(ctx, 2); err != nil {
@@ -129,6 +135,8 @@ func TestFeedRepoCreateCountsExcessStoredItems(t *testing.T) {
 }
 
 func TestFeedRepoCreateRollsBackFeedWhenScheduleFails(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -154,6 +162,8 @@ func TestFeedRepoCreateRollsBackFeedWhenScheduleFails(t *testing.T) {
 }
 
 func TestFeedRepoLookupAndList(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -207,6 +217,8 @@ func TestFeedRepoLookupAndList(t *testing.T) {
 }
 
 func TestFeedRepoMutations(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -260,6 +272,8 @@ func TestFeedRepoMutations(t *testing.T) {
 }
 
 func TestFeedRepoListRejectsStoredURLWithInvalidPort(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 

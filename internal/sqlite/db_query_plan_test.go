@@ -9,6 +9,8 @@ import (
 )
 
 func TestQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	boundary := fixedTestID(20)
 	checkSnapshotQueryPlans(t, store, boundary)
@@ -152,6 +154,8 @@ func checkKeepSnapshotQueryPlans(t *testing.T, store *Store, boundary string) {
 }
 
 func TestRetentionPruneUsesIndexes(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	plan := queryPlan(t, store, pruneFeedItemsQuery, 2)
 	if !slices.ContainsFunc(plan, func(detail string) bool {
@@ -168,6 +172,8 @@ func TestRetentionPruneUsesIndexes(t *testing.T) {
 }
 
 func TestPlanUsesIndexMatchesWholeIndexName(t *testing.T) {
+	t.Parallel()
+
 	longer := []string{"SEARCH feed_item USING INDEX feed_item_feed_id_url (feed_id=? AND id<?)"}
 	covering := []string{"SEARCH feed_item USING COVERING INDEX feed_item_feed_id (feed_id=?)"}
 

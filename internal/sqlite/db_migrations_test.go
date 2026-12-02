@@ -13,6 +13,8 @@ import (
 )
 
 func TestOpenMigratesDatabase(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	name := testDatabaseName(t)
 	holder := openRawMemoryDB(t, name)
@@ -89,6 +91,8 @@ func TestOpenMigratesDatabase(t *testing.T) {
 }
 
 func TestApplyGoMigrationsRollsBackFailedMigration(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db := openRawMemoryDB(t, testDatabaseName(t))
 
@@ -114,6 +118,8 @@ func TestApplyGoMigrationsRollsBackFailedMigration(t *testing.T) {
 }
 
 func TestOpenFailsAndRollsBackWhenInitMigrationFails(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	name := testDatabaseName(t)
 	rawDB := openRawMemoryDB(t, name)
@@ -146,6 +152,8 @@ func TestOpenFailsAndRollsBackWhenInitMigrationFails(t *testing.T) {
 }
 
 func TestKindleLanguageMigrationDefaultsExistingSettingsToChinese(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	name := testDatabaseName(t)
 	v1 := openRawMemoryDB(t, name)
@@ -176,6 +184,8 @@ func TestKindleLanguageMigrationDefaultsExistingSettingsToChinese(t *testing.T) 
 }
 
 func TestBrowserlessMigrationDropsExtractorColumnsAndKeepsOtherSettings(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	name := testDatabaseName(t)
 	v2 := openRawMemoryDB(t, name)
@@ -243,6 +253,8 @@ func requireMigratedV2Settings(t *testing.T, settings domain.Settings) {
 }
 
 func TestOpenFreshDatabaseRunsAllMigrations(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 
 	requireGooseVersions(t, store.ReadDB(), 0, 1, 2, 3, 4, 5)

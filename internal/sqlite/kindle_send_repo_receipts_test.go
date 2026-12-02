@@ -11,6 +11,8 @@ import (
 )
 
 func TestKindleSendRepoRecordBookAccepted(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -109,6 +111,8 @@ func TestKindleSendRepoRecordBookAccepted(t *testing.T) {
 }
 
 func TestKindleSendRepoRecordBookAcceptedIdempotentPerBookIndex(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -192,6 +196,8 @@ func TestKindleSendRepoRecordBookAcceptedIdempotentPerBookIndex(t *testing.T) {
 }
 
 func TestKindleSendRepoRecordBookAcceptedRequiresRunningSend(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -337,6 +343,8 @@ func (f receiptFixture) requireCounters(t *testing.T, stage string, wantArticles
 }
 
 func TestKindleSendRepoRecordBookAcceptedAfterRetentionPrune(t *testing.T) {
+	t.Parallel()
+
 	f := newReceiptFixture(t)
 	ctx := context.Background()
 	feed := domain.Feed{ID: f.item.FeedID, Title: "Example"}
@@ -365,6 +373,8 @@ func TestKindleSendRepoRecordBookAcceptedAfterRetentionPrune(t *testing.T) {
 }
 
 func TestKindleSendRepoRecordBookAcceptedReplayKeepsUserUnreadMarks(t *testing.T) {
+	t.Parallel()
+
 	f := newReceiptFixture(t)
 	ctx := context.Background()
 	repo := f.store.KindleSends()
@@ -393,6 +403,8 @@ func TestKindleSendRepoRecordBookAcceptedReplayKeepsUserUnreadMarks(t *testing.T
 }
 
 func TestKindleSendRepoRecordBookAcceptedRejectsSkippedBookIndex(t *testing.T) {
+	t.Parallel()
+
 	f := newReceiptFixture(t)
 	ctx := context.Background()
 	repo := f.store.KindleSends()

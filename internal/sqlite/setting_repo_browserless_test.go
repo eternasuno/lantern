@@ -37,6 +37,8 @@ func requireBrowserless(t *testing.T, repo *SettingRepo, want *domain.Browserles
 }
 
 func TestSettingRepoBrowserlessRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Settings()
@@ -63,6 +65,8 @@ func TestSettingRepoBrowserlessRoundTrip(t *testing.T) {
 }
 
 func TestSettingRepoBrowserlessWithoutTokenStoresNoToken(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	repo := store.Settings()
 
@@ -75,6 +79,8 @@ func TestSettingRepoBrowserlessWithoutTokenStoresNoToken(t *testing.T) {
 }
 
 func TestSettingRepoBrowserlessBlankTokenKeepsStoredToken(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Settings()
@@ -104,6 +110,8 @@ func TestSettingRepoBrowserlessBlankTokenKeepsStoredToken(t *testing.T) {
 }
 
 func TestSettingRepoDeleteBrowserlessToken(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Settings()
@@ -121,6 +129,8 @@ func TestSettingRepoDeleteBrowserlessToken(t *testing.T) {
 }
 
 func TestSettingRepoDeleteBrowserlessClearsEverythingElseStays(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Settings()

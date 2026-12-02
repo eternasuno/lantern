@@ -10,6 +10,8 @@ import (
 )
 
 func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		existing  *string
@@ -87,6 +89,8 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 }
 
 func TestFeedItemSaveExtractedContentIfEmptyConcurrentWritersAgree(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)

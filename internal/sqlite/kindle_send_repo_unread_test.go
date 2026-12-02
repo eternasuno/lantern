@@ -10,6 +10,8 @@ import (
 )
 
 func TestKindleSendRepoListUnreadForKindle(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -117,6 +119,8 @@ func TestKindleSendRepoListUnreadForKindle(t *testing.T) {
 }
 
 func TestKindleSendRepoListUnreadForKindleGroupsFoldersBeforeTopLevelFeeds(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 

@@ -11,6 +11,8 @@ import (
 )
 
 func TestSnapshotLimitMigration(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name      string
 		feedItems int
@@ -59,6 +61,8 @@ func TestSnapshotLimitMigration(t *testing.T) {
 }
 
 func TestFeedItemBudgetMigration(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name      string
 		stored    []int

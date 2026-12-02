@@ -9,6 +9,8 @@ import (
 )
 
 func TestFeedItemUnreadCountsAndMarking(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -105,6 +107,8 @@ func TestFeedItemUnreadCountsAndMarking(t *testing.T) {
 }
 
 func TestFeedItemReadMarkingBoundary(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 

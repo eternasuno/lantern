@@ -9,6 +9,8 @@ import (
 )
 
 func TestStoreExportOPML(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -59,6 +61,8 @@ func feedsByTitle(t *testing.T, store *Store) map[string]domain.Feed {
 }
 
 func TestStoreImportOPML(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	now := refreshAt(10)
@@ -155,6 +159,8 @@ func TestStoreImportOPML(t *testing.T) {
 }
 
 func TestImportOPMLDuplicateURLsCreateOneFeedAndSchedule(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	url := mustURL(t, "https://example.com/duplicate")
@@ -186,6 +192,8 @@ func TestImportOPMLDuplicateURLsCreateOneFeedAndSchedule(t *testing.T) {
 }
 
 func TestImportOPMLAtBudgetCapacity(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	if err := store.Settings().UpdateRetention(ctx, domain.FeedItemBudget); err != nil {
@@ -217,6 +225,8 @@ func TestImportOPMLAtBudgetCapacity(t *testing.T) {
 }
 
 func TestImportOPMLIsAtomic(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -256,6 +266,8 @@ func TestImportOPMLIsAtomic(t *testing.T) {
 }
 
 func TestImportOPMLNoFolders(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 

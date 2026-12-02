@@ -9,6 +9,8 @@ import (
 )
 
 func TestGroupedFeedItemSnapshots(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.FeedItems()
@@ -65,6 +67,8 @@ func TestGroupedFeedItemSnapshots(t *testing.T) {
 }
 
 func TestFeedItemSnapshotsKeepOnlyTheRequestedReadItem(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.FeedItems()
@@ -88,6 +92,8 @@ func TestFeedItemSnapshotsKeepOnlyTheRequestedReadItem(t *testing.T) {
 }
 
 func TestGroupedFeedItemSnapshotsOrderByTitleAndFeedID(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	folder := createFolder(t, store, "News")
@@ -112,6 +118,8 @@ func TestGroupedFeedItemSnapshotsOrderByTitleAndFeedID(t *testing.T) {
 }
 
 func TestSingleFeedItemSnapshot(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.FeedItems()
@@ -137,6 +145,8 @@ func TestSingleFeedItemSnapshot(t *testing.T) {
 }
 
 func TestFeedItemSnapshotOverflow(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	folder := createFolder(t, store, "News")

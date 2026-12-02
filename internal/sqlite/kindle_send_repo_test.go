@@ -9,6 +9,8 @@ import (
 )
 
 func TestKindleSendRepoCreateAndRecover(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()

@@ -11,6 +11,8 @@ import (
 )
 
 func TestFeedRepoClaimDueRefreshPicksOldestDue(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	late := createFeedDueAt(t, store, "Late", nil, refreshAt(3))
 	// Inserted in reverse ID order so only the feed_id tie-break, not insertion
@@ -32,6 +34,8 @@ func TestFeedRepoClaimDueRefreshPicksOldestDue(t *testing.T) {
 }
 
 func TestFeedRepoClaimDueRefreshSkipsNotDue(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 
 	requireNothingDue(t, store, refreshAt(10))
@@ -49,6 +53,8 @@ func TestFeedRepoClaimDueRefreshSkipsNotDue(t *testing.T) {
 }
 
 func TestFeedRepoClaimDueRefreshSkipsFeedsWithRunningAttempt(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	running := createFeedDueAt(t, store, "Running", nil, refreshAt(0))
 	waiting := createFeedDueAt(t, store, "Waiting", nil, refreshAt(1))
@@ -63,6 +69,8 @@ func TestFeedRepoClaimDueRefreshSkipsFeedsWithRunningAttempt(t *testing.T) {
 }
 
 func TestFeedRepoClaimDueRefreshRecordsRunningAttempt(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
 
@@ -83,6 +91,8 @@ func TestFeedRepoClaimDueRefreshRecordsRunningAttempt(t *testing.T) {
 }
 
 func TestFeedRepoClaimDueRefreshWaitsForScheduledTimeAfterFinish(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
 
@@ -101,6 +111,8 @@ func TestFeedRepoClaimDueRefreshWaitsForScheduledTimeAfterFinish(t *testing.T) {
 }
 
 func TestFeedRepoReleaseRefreshLeavesFeedDueAndAggregatesUnchanged(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
@@ -144,6 +156,8 @@ func TestFeedRepoReleaseRefreshLeavesFeedDueAndAggregatesUnchanged(t *testing.T)
 }
 
 func TestFeedRepoRecoverRunningRefreshes(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	full := createFeedDueAt(t, store, "Full", nil, refreshAt(0))
@@ -205,6 +219,8 @@ func requireRecoveredRefreshes(t *testing.T, store *Store, full, fresh domain.Fe
 }
 
 func TestFeedRepoRequestRefresh(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	now := refreshAt(5)

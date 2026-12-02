@@ -11,6 +11,8 @@ import (
 )
 
 func TestFeedRepoReadsRefreshStateFromSchedule(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)
@@ -48,6 +50,8 @@ func TestFeedRepoReadsRefreshStateFromSchedule(t *testing.T) {
 }
 
 func TestFeedRepoRefreshOutcomesUpdateAggregates(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name          string
 		history       []refreshOutcome
@@ -110,6 +114,8 @@ func TestFeedRepoRefreshOutcomesUpdateAggregates(t *testing.T) {
 }
 
 func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)
@@ -135,6 +141,8 @@ func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 }
 
 func TestFeedRepoFailRefreshCountsFailureAndKeepsLastSuccess(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)
@@ -157,6 +165,8 @@ func TestFeedRepoFailRefreshCountsFailureAndKeepsLastSuccess(t *testing.T) {
 }
 
 func TestFeedRepoFailRefreshSanitizesError(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	feed := createFeed(t, store, "Example", nil)
 
@@ -178,6 +188,8 @@ func TestFeedRepoFailRefreshSanitizesError(t *testing.T) {
 }
 
 func TestFeedRepoFinishForDeletedFeedIsIgnored(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeedDueAt(t, store, "Deleted", nil, refreshAt(0))
@@ -209,6 +221,8 @@ func TestFeedRepoFinishForDeletedFeedIsIgnored(t *testing.T) {
 }
 
 func TestFeedRepoFinishReplayHasNoSecondEffect(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
@@ -263,6 +277,8 @@ func TestFeedRepoFinishReplayHasNoSecondEffect(t *testing.T) {
 }
 
 func TestFeedRepoFinishRequiresTheRunningAttemptOfTheFeed(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	owner := createFeedDueAt(t, store, "Owner", nil, refreshAt(0))
@@ -286,6 +302,8 @@ func TestFeedRepoFinishRequiresTheRunningAttemptOfTheFeed(t *testing.T) {
 }
 
 func TestFeedRepoSucceedRefreshUsesRetentionAtCommit(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)
@@ -320,6 +338,8 @@ func TestFeedRepoSucceedRefreshUsesRetentionAtCommit(t *testing.T) {
 }
 
 func TestFeedRepoSucceedRefreshIsAtomic(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
@@ -358,6 +378,8 @@ func TestFeedRepoSucceedRefreshIsAtomic(t *testing.T) {
 }
 
 func TestFeedRepoSucceedRefresh(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)

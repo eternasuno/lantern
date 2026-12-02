@@ -9,6 +9,8 @@ import (
 )
 
 func TestSettingRepoKindle(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Settings()
@@ -92,6 +94,8 @@ func TestSettingRepoKindle(t *testing.T) {
 }
 
 func TestSettingRepoGetReportsCorruptStoredScheduleAsRepositoryError(t *testing.T) {
+	t.Parallel()
+
 	for name, assignment := range corruptScheduleAssignments {
 		t.Run(name, func(t *testing.T) {
 			store := newTestStore(t)
@@ -105,6 +109,8 @@ func TestSettingRepoGetReportsCorruptStoredScheduleAsRepositoryError(t *testing.
 }
 
 func TestSettingRepoKindleNextSendAt(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	configureManualKindleForTest(t, store)
@@ -158,6 +164,8 @@ func TestSettingRepoKindleNextSendAt(t *testing.T) {
 }
 
 func TestSettingRepoKindleNextSendAtSkipsSpringForwardGap(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	configureManualKindleForTest(t, store)
 
@@ -177,6 +185,8 @@ func TestSettingRepoKindleNextSendAtSkipsSpringForwardGap(t *testing.T) {
 }
 
 func TestSettingRepoKindleRejectsOutOfRangeScheduleWithoutHoldingTheWriter(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	configureManualKindleForTest(t, store)
 

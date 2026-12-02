@@ -10,6 +10,8 @@ import (
 )
 
 func TestSettingRepoRetention(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Settings()
@@ -38,6 +40,8 @@ func TestSettingRepoRetention(t *testing.T) {
 }
 
 func TestSettingRepoRetentionOverBudgetLeavesSettingsAndItems(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "First", nil)
@@ -58,6 +62,8 @@ func TestSettingRepoRetentionOverBudgetLeavesSettingsAndItems(t *testing.T) {
 }
 
 func TestSettingRepoLowerRetentionPrunesNewestByIDPerFeed(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	first := createFeed(t, store, "First", nil)
@@ -95,6 +101,8 @@ func TestSettingRepoLowerRetentionPrunesNewestByIDPerFeed(t *testing.T) {
 }
 
 func TestSettingRepoEqualOrHigherRetentionDoesNotPrune(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeed(t, store, "Feed", nil)
@@ -116,6 +124,8 @@ func TestSettingRepoEqualOrHigherRetentionDoesNotPrune(t *testing.T) {
 }
 
 func TestSettingRepoServices(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Settings()

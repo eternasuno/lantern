@@ -12,6 +12,8 @@ import (
 )
 
 func TestSavedPageRepoCreateAndLookup(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -90,6 +92,8 @@ func TestSavedPageRepoCreateAndLookup(t *testing.T) {
 }
 
 func TestSavedPageReadMarking(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
@@ -183,6 +187,8 @@ func TestSavedPageReadMarking(t *testing.T) {
 }
 
 func TestSavedPageCreateAtLimit(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.SavedPages()
@@ -221,6 +227,8 @@ func TestSavedPageCreateAtLimit(t *testing.T) {
 }
 
 func TestSavedPageSnapshotOverflow(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	seedSavedPageRows(t, store.WriteDB(), domain.ListSnapshotLimit+1)
 
@@ -238,6 +246,8 @@ func assertSavedPageSnapshot(t *testing.T, repo *SavedPageRepo, params domain.Sn
 }
 
 func TestSavedPageSnapshotAndReadBoundary(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 

@@ -11,6 +11,8 @@ import (
 )
 
 func TestKindleSendRepoPrunesHistory(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -57,6 +59,8 @@ func TestKindleSendRepoPrunesHistory(t *testing.T) {
 }
 
 func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -106,6 +110,8 @@ func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
 }
 
 func TestKindleSendRepoRecoverRunningOnStartupPrunesAndIsIdempotent(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
@@ -176,6 +182,8 @@ func TestKindleSendRepoRecoverRunningOnStartupPrunesAndIsIdempotent(t *testing.T
 }
 
 func TestKindleSendRepoPruneKeepsRunningSendWithNewerHistory(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.KindleSends()
