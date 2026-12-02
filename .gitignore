@@ -2,7 +2,7 @@
 .data/
 .devenv*
 .direnv
-/reader
+/lantern
 node_modules/
 web/dist/
 .maki

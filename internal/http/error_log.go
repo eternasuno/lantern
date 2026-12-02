@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const maxLogErrorRunes = 512

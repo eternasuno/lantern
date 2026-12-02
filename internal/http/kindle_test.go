@@ -2,8 +2,8 @@ package httpserver
 
 import (
 	"context"
+	"github.com/eternasuno/reader/internal/domain"
 	"net/http"
-	"reader/internal/domain"
 	"testing"
 	"time"
 )

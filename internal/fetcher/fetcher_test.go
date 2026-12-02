@@ -5,10 +5,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/eternasuno/reader/internal/domain"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
-	"reader/internal/domain"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +18,7 @@ func TestFetchFeedSuccess(t *testing.T) {
 	var gotAccept string
 	var gotAuthorization string
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotUserAgent = r.Header.Get("User-Agent")
 		gotAccept = r.Header.Get("Accept")
 		gotAuthorization = r.Header.Get("Authorization")
@@ -27,9 +26,8 @@ func TestFetchFeedSuccess(t *testing.T) {
 		w.Header().Set("Content-Type", "application/rss+xml")
 		w.Write([]byte("<rss><channel/></rss>"))
 	}))
-	defer server.Close()
 
-	client := New(Config{AllowPrivateNetwork: true})
+	client := newTestClient(t, Config{}, server)
 	body, finalURL, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/feed.xml"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -59,11 +57,10 @@ func TestFetchFeedSuccess(t *testing.T) {
 func TestFetchFeedBasicAuth(t *testing.T) {
 	var gotAuthorization string
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuthorization = r.Header.Get("Authorization")
 		w.Write([]byte("<rss/>"))
 	}))
-	defer server.Close()
 
 	parsed, err := url.Parse(server.URL)
 	if err != nil {
@@ -71,7 +68,7 @@ func TestFetchFeedBasicAuth(t *testing.T) {
 	}
 
 	credentialed := fmt.Sprintf("http://feeduser:feedsecret@%s/private.xml", parsed.Host)
-	client := New(Config{AllowPrivateNetwork: true})
+	client := newTestClient(t, Config{}, server)
 
 	body, finalURL, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, credentialed))
 	if err != nil {
@@ -93,9 +90,9 @@ func TestFetchFeedBasicAuth(t *testing.T) {
 }
 
 func TestFetchFeedRedactsRedirectCredentials(t *testing.T) {
-	var server *httptest.Server
+	var server *pipeServer
 
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server = serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/feed.xml" {
 			parsed, err := url.Parse(server.URL)
 			if err != nil {
@@ -111,9 +108,8 @@ func TestFetchFeedRedactsRedirectCredentials(t *testing.T) {
 
 		w.Write([]byte("<rss/>"))
 	}))
-	defer server.Close()
 
-	client := New(Config{AllowPrivateNetwork: true})
+	client := newTestClient(t, Config{}, server)
 	_, finalURL, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/feed.xml"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -125,7 +121,7 @@ func TestFetchFeedRedactsRedirectCredentials(t *testing.T) {
 }
 
 func TestFetchFeedErrors(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/missing.xml":
 			w.WriteHeader(http.StatusInternalServerError)
@@ -133,22 +129,20 @@ func TestFetchFeedErrors(t *testing.T) {
 		case "/large.xml":
 			w.Write([]byte(strings.Repeat("a", 64)))
 		case "/slow.xml":
-			time.Sleep(200 * time.Millisecond)
-			w.Write([]byte("<rss/>"))
+			<-r.Context().Done()
 		default:
 			w.Write([]byte("<rss/>"))
 		}
 	}))
-	defer server.Close()
 
 	t.Run("non 2xx", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true})
+		client := newTestClient(t, Config{}, server)
 		_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/missing.xml"))
 		requireDomainCode(t, err, domain.ErrFetchFeedError)
 	})
 
 	t.Run("non 2xx skips body buffering", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true, MaxBodyBytes: 1})
+		client := newTestClient(t, Config{MaxBodyBytes: 1}, server)
 		_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/missing.xml"))
 		requireDomainCode(t, err, domain.ErrFetchFeedError)
 
@@ -158,7 +152,7 @@ func TestFetchFeedErrors(t *testing.T) {
 	})
 
 	t.Run("body too large", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true, MaxBodyBytes: 8})
+		client := newTestClient(t, Config{MaxBodyBytes: 8}, server)
 		_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/large.xml"))
 		requireDomainCode(t, err, domain.ErrFetchFeedError)
 
@@ -168,7 +162,7 @@ func TestFetchFeedErrors(t *testing.T) {
 	})
 
 	t.Run("timeout", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true, FeedTimeout: 20 * time.Millisecond})
+		client := newTestClient(t, Config{FeedTimeout: 20 * time.Millisecond}, server)
 		_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/slow.xml"))
 		requireDomainCode(t, err, domain.ErrFetchFeedError)
 
@@ -184,7 +178,7 @@ func TestFetchFeedErrors(t *testing.T) {
 		}
 
 		credentialed := fmt.Sprintf("http://failuser:failsecret@%s/missing.xml", parsed.Host)
-		client := New(Config{AllowPrivateNetwork: true})
+		client := newTestClient(t, Config{}, server)
 
 		_, _, fetchErr := client.FetchFeed(context.Background(), mustNormalizedURL(t, credentialed))
 		requireDomainCode(t, fetchErr, domain.ErrFetchFeedError)
@@ -199,13 +193,12 @@ func TestFetchDirect(t *testing.T) {
 	var gotAuthorization string
 	var gotUserAgent string
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuthorization = r.Header.Get("Authorization")
 		gotUserAgent = r.Header.Get("User-Agent")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte("<html><body><p>direct</p></body></html>"))
 	}))
-	defer server.Close()
 
 	parsed, err := url.Parse(server.URL)
 	if err != nil {
@@ -213,7 +206,7 @@ func TestFetchDirect(t *testing.T) {
 	}
 
 	credentialed := fmt.Sprintf("http://pageuser:pagesecret@%s/page", parsed.Host)
-	client := New(Config{AllowPrivateNetwork: true})
+	client := newTestClient(t, Config{}, server)
 
 	body, finalURL, err := client.FetchDirect(context.Background(), mustNormalizedURL(t, credentialed))
 	if err != nil {
@@ -239,13 +232,12 @@ func TestFetchDirect(t *testing.T) {
 }
 
 func TestFetchStatusCheckedBeforeBufferingBody(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = w.Write([]byte(strings.Repeat("x", 128)))
 	}))
-	defer server.Close()
 
-	client := New(Config{AllowPrivateNetwork: true, MaxBodyBytes: 8})
+	client := newTestClient(t, Config{MaxBodyBytes: 8}, server)
 	_, _, err := client.FetchDirect(context.Background(), mustNormalizedURL(t, server.URL+"/err"))
 	requireDomainCode(t, err, domain.ErrWebpageFetcherError)
 
@@ -269,13 +261,12 @@ func TestFetchImageFormats(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/octet-stream")
 				w.Write(tc.data)
 			}))
-			defer server.Close()
 
-			client := New(Config{AllowPrivateNetwork: true})
+			client := newTestClient(t, Config{}, server)
 			data, mediaType, ext, err := client.FetchImage(context.Background(), server.URL+"/image")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -306,13 +297,12 @@ func TestFetchImageRejectsUnsupported(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "image/png")
 				w.Write(tc.data)
 			}))
-			defer server.Close()
 
-			client := New(Config{AllowPrivateNetwork: true})
+			client := newTestClient(t, Config{}, server)
 			_, _, _, err := client.FetchImage(context.Background(), server.URL+"/image")
 			if err == nil {
 				t.Fatal("expected unsupported image to fail")
@@ -328,7 +318,7 @@ func TestFetchImageRejectsUnsupported(t *testing.T) {
 func TestFetchImageErrors(t *testing.T) {
 	pngData := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01")
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/missing":
 			w.WriteHeader(http.StatusNotFound)
@@ -342,10 +332,9 @@ func TestFetchImageErrors(t *testing.T) {
 			w.Write(pngData)
 		}
 	}))
-	defer server.Close()
 
 	t.Run("non 2xx", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true})
+		client := newTestClient(t, Config{}, server)
 		_, _, _, err := client.FetchImage(context.Background(), server.URL+"/missing")
 		if err == nil || !strings.Contains(err.Error(), "unexpected status code 404") {
 			t.Fatalf("expected status 404 error, got %v", err)
@@ -353,7 +342,7 @@ func TestFetchImageErrors(t *testing.T) {
 	})
 
 	t.Run("oversize", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true, MaxBodyBytes: 8})
+		client := newTestClient(t, Config{MaxBodyBytes: 8}, server)
 		_, _, _, err := client.FetchImage(context.Background(), server.URL+"/large")
 		if !errors.Is(err, errResponseTooLarge) {
 			t.Fatalf("unexpected error: %v", err)
@@ -361,7 +350,7 @@ func TestFetchImageErrors(t *testing.T) {
 	})
 
 	t.Run("empty body", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true})
+		client := newTestClient(t, Config{}, server)
 		_, _, _, err := client.FetchImage(context.Background(), server.URL+"/empty")
 		if !errors.Is(err, errEmptyResponseBody) {
 			t.Fatalf("unexpected error: %v", err)
@@ -369,13 +358,13 @@ func TestFetchImageErrors(t *testing.T) {
 	})
 
 	t.Run("invalid url", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true})
+		client := newTestClient(t, Config{}, server)
 		_, _, _, err := client.FetchImage(context.Background(), "not a url")
 		requireDomainCode(t, err, domain.ErrInvalidPageUrl)
 	})
 
 	t.Run("unsupported scheme", func(t *testing.T) {
-		client := New(Config{AllowPrivateNetwork: true})
+		client := newTestClient(t, Config{}, server)
 		_, _, _, err := client.FetchImage(context.Background(), "ftp://example.com/image.png")
 		requireDomainCode(t, err, domain.ErrInvalidPageUrl)
 	})
@@ -384,11 +373,10 @@ func TestFetchImageErrors(t *testing.T) {
 func TestFetchImageBasicAuth(t *testing.T) {
 	var gotAuthorization string
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuthorization = r.Header.Get("Authorization")
 		w.Write([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"))
 	}))
-	defer server.Close()
 
 	parsed, err := url.Parse(server.URL)
 	if err != nil {
@@ -396,7 +384,7 @@ func TestFetchImageBasicAuth(t *testing.T) {
 	}
 
 	credentialed := fmt.Sprintf("http://imguser:imgsecret@%s/image.png", parsed.Host)
-	client := New(Config{AllowPrivateNetwork: true})
+	client := newTestClient(t, Config{}, server)
 
 	if _, _, _, err := client.FetchImage(context.Background(), credentialed); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -409,7 +397,7 @@ func TestFetchImageBasicAuth(t *testing.T) {
 }
 
 func TestFetchBoundaries(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/redirect":
 			http.Redirect(w, r, "/redirect", http.StatusFound)
@@ -421,12 +409,11 @@ func TestFetchBoundaries(t *testing.T) {
 			w.WriteHeader(http.StatusBadGateway)
 		}
 	}))
-	defer server.Close()
 
 	for _, kind := range []string{"feed", "webpage", "image"} {
 		for _, scenario := range []string{"redirect", "slow", "large", "status"} {
 			t.Run(kind+"/"+scenario, func(t *testing.T) {
-				client := New(Config{AllowPrivateNetwork: true, MaxBodyBytes: 4, FeedTimeout: 30 * time.Millisecond, WebpageTimeout: 30 * time.Millisecond, ImageTimeout: 30 * time.Millisecond})
+				client := newTestClient(t, Config{MaxBodyBytes: 4, FeedTimeout: 30 * time.Millisecond, WebpageTimeout: 30 * time.Millisecond, ImageTimeout: 30 * time.Millisecond}, server)
 				target := strings.Replace(server.URL, "http://", "http://user:secret@", 1) + "/" + scenario
 				var err error
 				switch kind {

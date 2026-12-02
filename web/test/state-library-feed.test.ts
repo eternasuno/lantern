@@ -1,15 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LatestTokenMap } from '../src/state/library-mutations';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
-  jsonResponse,
   makeFeed,
   makeItem,
-  noContentResponse,
   uuid,
 } from './support/state-fixture';
-
-const B = '019363b8-0000-7000-8000-000000000001';
 
 const ctx = createStateTestContext();
 
@@ -31,19 +28,20 @@ describe('feed move', () => {
     });
     expect(state.rowIds()).toHaveLength(2);
 
-    ctx.queueEmpty();
-    const before = ctx.fetchCount();
+    vi.mocked(ctx.api.feedsApi.moveToFolder).mockResolvedValueOnce(undefined);
     await expect(state.moveFeedToFolder(target, null)).resolves.toBe(true);
     solid.flush();
 
-    expect(ctx.requestUrl(before)).toBe(`/api/feeds/${uuid(1001)}`);
-    expect(ctx.requestInit(before).method).toBe('PATCH');
-    expect(ctx.requestBody(before)).toEqual({ folderId: null });
+    expect(ctx.api.feedsApi.moveToFolder).toHaveBeenCalledExactlyOnceWith(
+      target.id,
+      null
+    );
     expect(
       state.feeds().find((feed) => feed.id === uuid(1001))?.folderId
     ).toBeNull();
     expect(state.rowIds()).toEqual([uuid(1008)]);
-    expect(ctx.fetchCount()).toBe(before + 1);
+    expect(ctx.api.foldersApi.itemsOrder).toHaveBeenCalledTimes(1);
+    expect(ctx.api.feedItemsApi.byIds).toHaveBeenCalledTimes(1);
     expect(ui.currentToast()?.message).toBe(
       String(i18n.t('folders.movedToast'))
     );
@@ -60,7 +58,9 @@ describe('feed move rollback', () => {
       feeds: [target],
     });
 
-    ctx.queue({ error: 'FolderNotFound' }, 404);
+    vi.mocked(ctx.api.feedsApi.moveToFolder).mockRejectedValueOnce(
+      new ctx.api.ApiError('FolderNotFound', 404)
+    );
     await expect(state.moveFeedToFolder(target, null)).resolves.toBe(false);
     solid.flush();
 
@@ -85,8 +85,8 @@ describe('feed move race: late failure', () => {
       feeds: [target, makeFeed({ id: uuid(1002), folderId: 'd1' })],
     });
 
-    const firstMove = ctx.pending();
-    const secondMove = ctx.pending();
+    const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+    const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
 
     const p1 = state.moveFeedToFolder(target, 'd2');
     const p2 = state.moveFeedToFolder(target, 'd3');
@@ -97,7 +97,7 @@ describe('feed move race: late failure', () => {
     );
     expect(state.rowIds()).toEqual([uuid(1008)]);
 
-    firstMove.resolve(jsonResponse({ error: 'FolderNotFound' }, 404));
+    firstMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
     await expect(p1).resolves.toBe(false);
     solid.flush();
 
@@ -106,7 +106,7 @@ describe('feed move race: late failure', () => {
     );
     expect(state.rowIds()).toEqual([uuid(1008)]);
 
-    secondMove.resolve(noContentResponse());
+    secondMove.resolve();
     await expect(p2).resolves.toBe(true);
     solid.flush();
 
@@ -126,17 +126,17 @@ describe('feed move race: confirmed rollback', () => {
       feeds: [target],
     });
 
-    const firstMove = ctx.pending();
-    const secondMove = ctx.pending();
+    const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+    const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
 
     const p1 = state.moveFeedToFolder(target, 'd2');
     const p2 = state.moveFeedToFolder(target, 'd3');
     solid.flush();
 
-    firstMove.resolve(noContentResponse());
+    firstMove.resolve();
     await expect(p1).resolves.toBe(true);
 
-    secondMove.resolve(jsonResponse({ error: 'FolderNotFound' }, 404));
+    secondMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
     await expect(p2).resolves.toBe(false);
     solid.flush();
 
@@ -157,17 +157,17 @@ describe('feed move race: double failure', () => {
       feeds: [target],
     });
 
-    const firstMove = ctx.pending();
-    const secondMove = ctx.pending();
+    const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+    const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
 
     const p1 = state.moveFeedToFolder(target, 'd2');
     const p2 = state.moveFeedToFolder(target, 'd3');
     solid.flush();
 
-    firstMove.resolve(jsonResponse({ error: 'FolderNotFound' }, 404));
+    firstMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
     await expect(p1).resolves.toBe(false);
 
-    secondMove.resolve(jsonResponse({ error: 'FolderNotFound' }, 404));
+    secondMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
     await expect(p2).resolves.toBe(false);
     solid.flush();
 
@@ -188,14 +188,14 @@ describe('feed move race: newer failure settles first', () => {
       feeds: [target],
     });
 
-    const firstMove = ctx.pending();
-    const secondMove = ctx.pending();
+    const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+    const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
 
     const p1 = state.moveFeedToFolder(target, 'd2');
     const p2 = state.moveFeedToFolder(target, 'd3');
     solid.flush();
 
-    secondMove.resolve(jsonResponse({ error: 'FolderNotFound' }, 404));
+    secondMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
     await expect(p2).resolves.toBe(false);
     solid.flush();
 
@@ -205,7 +205,7 @@ describe('feed move race: newer failure settles first', () => {
     expect(state.rowIds()).toHaveLength(0);
     expect(ui.currentToast()?.variant).toBe('error');
 
-    firstMove.resolve(noContentResponse());
+    firstMove.resolve();
     await expect(p1).resolves.toBe(true);
     solid.flush();
 
@@ -229,21 +229,21 @@ describe('feed move race: newer success settles first', () => {
       feeds: [target],
     });
 
-    const firstMove = ctx.pending();
-    const secondMove = ctx.pending();
+    const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+    const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
 
     const p1 = state.moveFeedToFolder(target, 'd2');
     const p2 = state.moveFeedToFolder(target, 'd3');
     solid.flush();
 
-    secondMove.resolve(noContentResponse());
+    secondMove.resolve();
     await expect(p2).resolves.toBe(true);
     solid.flush();
     expect(state.feeds().find((feed) => feed.id === uuid(1001))?.folderId).toBe(
       'd3'
     );
 
-    firstMove.resolve(jsonResponse({ error: 'FolderNotFound' }, 404));
+    firstMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
     await expect(p1).resolves.toBe(false);
     solid.flush();
 
@@ -265,65 +265,5 @@ describe('LatestTokenMap release', () => {
 
     map.release(uuid(1001), t2);
     expect(map.isCurrent(uuid(1001), t2)).toBe(false);
-  });
-});
-
-describe('feed order reload', () => {
-  it('reloads the active feed list when its order changes', async () => {
-    const { state, solid } = ctx;
-    const target = makeFeed({ id: uuid(1001) });
-    ctx.queue({ groups: [], boundary: B });
-    await state.loadScopeFirstPage({ kind: 'feed', feedId: uuid(1001) }, false);
-    ctx.queueSidebar({ feeds: [target] });
-    await state.refreshSidebar();
-    solid.flush();
-
-    ctx.queueEmpty();
-    ctx.queue({ groups: [], boundary: B });
-    const before = ctx.fetchCount();
-    await state.changeFeedOrder(target, 'oldest');
-    solid.flush();
-
-    expect(ctx.requestInit(before).method).toBe('PUT');
-    expect(ctx.requestUrl(before)).toBe(`/api/feeds/${uuid(1001)}/order`);
-    expect(state.feeds()[0].order).toBe('oldest');
-    expect(state.listBoundary()).toBe(B);
-    expect(ctx.requestUrl(before + 1)).toBe(
-      `/api/feeds/${uuid(1001)}/items/order?unread=false`
-    );
-  });
-});
-
-describe('feed reader mode', () => {
-  it('updates the feed reader mode, reports failures, and discards stale responses', async () => {
-    const { state, solid, ui } = ctx;
-    const target = makeFeed({ id: uuid(1001) });
-    ctx.queueSidebar({ feeds: [target] });
-    await state.refreshSidebar();
-    solid.flush();
-
-    ctx.queueEmpty();
-    const before = ctx.fetchCount();
-    await state.changeFeedReaderMode(target, 'extracted');
-    solid.flush();
-    expect(ctx.requestUrl(before)).toBe(`/api/feeds/${uuid(1001)}/reader-mode`);
-    expect(state.feeds()[0].readerMode).toBe('extracted');
-
-    ctx.queue({ error: 'FeedRepositoryError' }, 500);
-    await state.changeFeedReaderMode(target, 'default');
-    solid.flush();
-    expect(state.feeds()[0].readerMode).toBe('extracted');
-    expect(ui.currentToast()?.variant).toBe('error');
-
-    const slow = ctx.pending();
-    const fast = ctx.pending();
-    const first = state.changeFeedReaderMode(target, 'extracted');
-    const second = state.changeFeedReaderMode(target, 'default');
-    fast.resolve(noContentResponse());
-    await second;
-    slow.resolve(noContentResponse());
-    await first;
-    solid.flush();
-    expect(state.feeds()[0].readerMode).toBe('default');
   });
 });

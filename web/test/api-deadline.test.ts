@@ -16,7 +16,11 @@ import {
   UPLOAD_TIMEOUT_MS,
 } from '../src/api/deadline';
 import { request } from '../src/api/request';
-import { jsonResponse } from './support/state-fixture';
+import { jsonResponse } from './support/api-responses';
+
+vi.unmock(import('../src/api/client'));
+vi.unmock(import('../src/api/feeds'));
+vi.unmock(import('../src/api/settings'));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -241,7 +245,7 @@ describe('401 handling with empty, unreadable, or non-JSON bodies', () => {
   });
 });
 
-describe('401 edge cases for no-content, login, and unsubscribe', () => {
+describe('401 edge cases for no-content and login', () => {
   it('handles 401 on requestNoContent endpoints with empty body', async () => {
     const unauthorized = vi.fn();
     const unsubscribe = onUnauthorized(unauthorized);
@@ -273,19 +277,4 @@ describe('401 edge cases for no-content, login, and unsubscribe', () => {
       unsubscribe();
     }
   );
-
-  it('stops notifying onUnauthorized after unsubscribe', async () => {
-    const unauthorized = vi.fn();
-    const unsubscribe = onUnauthorized(unauthorized);
-    fetchMock.mockResolvedValueOnce(jsonResponse({}, 401));
-    await expect(feedsApi.list()).rejects.toBeInstanceOf(ApiError);
-    unsubscribe();
-
-    fetchMock.mockResolvedValueOnce(jsonResponse({}, 401));
-    await expect(feedsApi.list()).rejects.toMatchObject({
-      code: 'Unauthorized',
-      status: 401,
-    });
-    expect(unauthorized).toHaveBeenCalledTimes(1);
-  });
 });

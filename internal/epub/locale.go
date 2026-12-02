@@ -3,7 +3,7 @@ package epub
 import (
 	"fmt"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 // bookLocale is the book's primary language and the fixed text written in it.

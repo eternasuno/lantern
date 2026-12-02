@@ -4,17 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
 
-	"reader/internal/sqlite"
+	"github.com/eternasuno/reader/internal/sqlite"
 )
 
 const (
@@ -70,10 +71,13 @@ func newHarness(t *testing.T) *harness {
 	return newHarnessWith(t, nil)
 }
 
+var harnessDBSequence atomic.Uint64
+
 func newHarnessWith(t *testing.T, configure func(*Config)) *harness {
 	t.Helper()
 
-	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "reader.db"))
+	name := fmt.Sprintf("%s-%d", t.Name(), harnessDBSequence.Add(1))
+	db, err := sqlite.OpenMemory(context.Background(), name)
 	if err != nil {
 		t.Fatalf("open sqlite store: %v", err)
 	}

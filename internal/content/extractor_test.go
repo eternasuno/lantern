@@ -1,7 +1,7 @@
 package content
 
 import (
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"testing"
 )
 

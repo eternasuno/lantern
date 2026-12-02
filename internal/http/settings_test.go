@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestSettingsRedaction(t *testing.T) {

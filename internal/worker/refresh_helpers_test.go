@@ -3,8 +3,8 @@ package worker
 import (
 	"bytes"
 	"context"
+	"github.com/eternasuno/reader/internal/domain"
 	"log/slog"
-	"reader/internal/domain"
 	"sync"
 	"testing"
 	"time"
@@ -16,25 +16,26 @@ type refreshFixture struct {
 	feeds   *fakeFeedRepository
 	fetcher *fakeFeedFetcher
 	parser  *fakeFeedParser
+	ticks   chan time.Time
 	fatals  fatalRecorder
 	cfg     RefreshConfig
 }
 
-// newRefreshFixture wires fakes where the given feeds are due. The poll
-// interval is an hour so wakes stay explicit; tests that need ticks shorten it.
+// newRefreshFixture wires fakes where the given feeds are due.
 func newRefreshFixture(due ...domain.Feed) *refreshFixture {
 	fx := &refreshFixture{
 		feeds:   newTestFeedRepository(due...),
 		fetcher: &fakeFeedFetcher{body: []byte("x"), finalURL: "https://example.com/feed.xml"},
 		parser:  &fakeFeedParser{},
+		ticks:   make(chan time.Time),
+		fatals:  fatalRecorder{first: make(chan struct{})},
 	}
 
 	fx.cfg = RefreshConfig{
-		Feeds:        fx.feeds,
-		Fetcher:      fx.fetcher,
-		Parser:       fx.parser,
-		PollInterval: time.Hour,
-		Now:          func() time.Time { return refreshTestNow },
+		Feeds:   fx.feeds,
+		Fetcher: fx.fetcher,
+		Parser:  fx.parser,
+		Now:     func() time.Time { return refreshTestNow },
 	}
 
 	return fx
@@ -46,7 +47,8 @@ func (fx *refreshFixture) start(t *testing.T) (queue *RefreshQueue, stop func())
 	t.Helper()
 
 	queue = newTestRefreshQueue(t, fx.cfg)
-	queue.releaseBaseBackoff = time.Millisecond
+	queue.startTicker = func(time.Duration) (<-chan time.Time, func()) { return fx.ticks, func() {} }
+	queue.waitBackoff = skipBackoff
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stop = func() {
@@ -70,9 +72,8 @@ func (fx *refreshFixture) recordedCount() int {
 	return len(fx.feeds.succeededList()) + len(fx.feeds.failedList())
 }
 
-// captureLogs routes the default logger into a buffer for the test and returns
-// a reader of what was logged.
-func captureLogs(t *testing.T) func() string {
+// captureLogs records logs and signals after the first message containing needle.
+func captureLogs(t *testing.T, needle string) (func() string, <-chan struct{}) {
 	t.Helper()
 
 	var (
@@ -80,8 +81,9 @@ func captureLogs(t *testing.T) func() string {
 		buf bytes.Buffer
 	)
 
+	matched := make(chan struct{})
 	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&lockedWriter{mu: &mu, buf: &buf}, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(&lockedWriter{mu: &mu, buf: &buf, needle: needle, matched: matched}, nil)))
 	t.Cleanup(func() {
 		slog.SetDefault(prev)
 	})
@@ -91,5 +93,5 @@ func captureLogs(t *testing.T) func() string {
 		defer mu.Unlock()
 
 		return buf.String()
-	}
+	}, matched
 }

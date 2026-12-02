@@ -3,10 +3,9 @@ package fetcher
 import (
 	"context"
 	"errors"
+	"github.com/eternasuno/reader/internal/domain"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
-	"reader/internal/domain"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -152,27 +151,16 @@ func TestRedirectPolicy(t *testing.T) {
 func TestRedirectToBlockedAddress(t *testing.T) {
 	var blockedHits atomic.Int32
 
-	blockedServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	blockedServer := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		blockedHits.Add(1)
 		w.WriteHeader(http.StatusOK)
 	}))
-	defer blockedServer.Close()
 
-	allowedServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	allowedServer := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, blockedServer.URL+"/secret", http.StatusFound)
 	}))
-	defer allowedServer.Close()
 
-	allowedAddress := allowedServer.Listener.Addr().String()
-
-	client := New(Config{})
-	client.httpClient = newHTTPClientWithDialCheck(func(address string) error {
-		if address == allowedAddress {
-			return nil
-		}
-
-		return checkDialAddress(address)
-	})
+	client := newTestClient(t, Config{}, allowedServer, blockedServer)
 
 	_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, allowedServer.URL+"/feed.xml"))
 	requireDomainCode(t, err, domain.ErrFetchFeedError)
@@ -189,31 +177,20 @@ func TestRedirectToBlockedAddress(t *testing.T) {
 func TestFetchDirectBlockedCredentialedRedirectMatchesSentinel(t *testing.T) {
 	var blockedHits atomic.Int32
 
-	blockedServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	blockedServer := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		blockedHits.Add(1)
 	}))
-	defer blockedServer.Close()
 
 	blockedURL, err := url.Parse(blockedServer.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	allowedServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	allowedServer := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://rediruser:redirsecret@"+blockedURL.Host+"/secret", http.StatusFound)
 	}))
-	defer allowedServer.Close()
 
-	allowedAddress := allowedServer.Listener.Addr().String()
-
-	client := New(Config{})
-	client.httpClient = newHTTPClientWithDialCheck(func(address string) error {
-		if address == allowedAddress {
-			return nil
-		}
-
-		return checkDialAddress(address)
-	})
+	client := newTestClient(t, Config{}, allowedServer, blockedServer)
 
 	_, _, err = client.FetchDirect(context.Background(), mustNormalizedURL(t, allowedServer.URL+"/page"))
 	requireDomainCode(t, err, domain.ErrWebpageFetcherError)

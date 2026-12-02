@@ -1,18 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import { createAppHarness } from './support/app-harness';
 import { feedOrder, uuid } from './support/state-fixture';
 
 const harness = createAppHarness({ settleTimes: 1 });
-const { respond, respondUnauthenticated, settle, mountApp: mount } = harness;
+const { settle, mountApp: mount } = harness;
 harness.installHarnessLifecycle();
 const mountApp = async (path: string) => {
   const result = mount(path);
   await settle(4);
   return result;
 };
-
-const requestUrls = (): Array<string> =>
-  harness.fetchMock.mock.calls.map((call) => String(call[0]));
 
 const must = <T extends Element>(root: ParentNode, selector: string): T => {
   const found = root.querySelector<T>(selector);
@@ -42,7 +39,9 @@ const submitLogin = async (root: ParentNode, password?: string) => {
 
 describe('app entry', () => {
   it('renders the login route into the #app root', async () => {
-    respondUnauthenticated();
+    vi.mocked(harness.api.authApi.getSession).mockResolvedValue({
+      authenticated: false,
+    });
     window.history.replaceState({}, '', '/login');
 
     const root = document.createElement('div');
@@ -65,15 +64,11 @@ describe('app entry', () => {
   });
 
   it('shows only a skeleton on /login until the session check resolves', async () => {
-    let release: (response: Response) => void = () => undefined;
-    const pending = new Promise<Response>((resolve) => {
-      release = resolve;
-    });
-    harness.fetchMock.mockImplementation((input: unknown) =>
-      String(input).includes('/api/auth/session')
-        ? pending
-        : Promise.resolve(json({ items: [], groups: [], item: null }))
-    );
+    const session =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof harness.api.authApi.getSession>>
+      >();
+    vi.mocked(harness.api.authApi.getSession).mockReturnValue(session.promise);
 
     const { container } = mount('/login');
     await settle(2);
@@ -85,7 +80,7 @@ describe('app entry', () => {
     ).not.toBeNull();
     expect(container.textContent).not.toContain('正在确认登录状态');
 
-    release(json({ authenticated: false }));
+    session.resolve({ authenticated: false });
     await settle(4);
     expect(container.querySelector('input[type="password"]')).not.toBeNull();
   });
@@ -124,36 +119,37 @@ describe('service worker registration', () => {
 
 describe('session guard redirect', () => {
   it('returns to /login when a request reports an expired session', async () => {
-    respond((url, init) =>
-      url.startsWith('/api/feed-items/') && init.method === 'PATCH'
-        ? json({ error: 'Unauthorized' }, 401)
-        : undefined
-    );
+    const { ApiError, feedItemsApi } = harness.api;
+    vi.mocked(feedItemsApi.setRead).mockImplementation(async () => {
+      harness.notifyUnauthorized();
+      throw new ApiError('Unauthorized', 401);
+    });
 
     const { history } = await mountApp('/all?all');
 
     await harness.modules.state.toggleArticleRead('item-1', true);
     await settle(4);
 
+    expect(feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith(
+      'item-1',
+      true
+    );
     expect(history.get()).toBe('/login?next=%2Fall%3Fall');
   });
 });
 
 /** The first attempt fails with `InvalidCredentials`, the second one succeeds. */
 const respondFailedThenSignedIn = (): void => {
-  let attempts = 0;
+  const { ApiError, authApi } = harness.api;
   let signedIn = false;
-  respond((url) => {
-    if (url.includes('/api/auth/session')) {
-      return json({ authenticated: signedIn });
-    }
-    if (!url.includes('/api/auth/login')) return undefined;
-
-    attempts += 1;
-    if (attempts === 1) return json({ error: 'InvalidCredentials' }, 401);
-    signedIn = true;
-    return new Response(null, { status: 204 });
-  });
+  vi.mocked(authApi.getSession).mockImplementation(async () => ({
+    authenticated: signedIn,
+  }));
+  vi.mocked(authApi.login)
+    .mockRejectedValueOnce(new ApiError('InvalidCredentials', 401))
+    .mockImplementation(async () => {
+      signedIn = true;
+    });
 };
 
 const panel = (root: ParentNode, name: string): HTMLElement =>
@@ -181,13 +177,11 @@ describe('session guard sign in', () => {
 });
 describe('session guard login errors', () => {
   it('reports a rate-limited login inline', async () => {
-    respond((url) => {
-      if (url.includes('/api/auth/login'))
-        return json({ error: 'TooManyRequests' }, 429);
-      return url.includes('/api/auth/session')
-        ? json({ authenticated: false })
-        : undefined;
-    });
+    const { ApiError, authApi } = harness.api;
+    vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: false });
+    vi.mocked(authApi.login).mockRejectedValue(
+      new ApiError('TooManyRequests', 429)
+    );
 
     const { container, history } = await mountApp('/login');
     await submitLogin(container, 'secret');
@@ -197,20 +191,17 @@ describe('session guard login errors', () => {
   });
 
   it('requires a password before submitting', async () => {
-    respondUnauthenticated();
+    vi.mocked(harness.api.authApi.getSession).mockResolvedValue({
+      authenticated: false,
+    });
 
     const { container } = await mountApp('/login');
     await submitLogin(container);
 
     expect(container.textContent).toContain('请输入密码。');
-    const sentLogin = requestUrls().some((u) => u.includes('/api/auth/login'));
-    expect(sentLogin).toBe(false);
+    expect(harness.api.authApi.login).not.toHaveBeenCalled();
   });
 });
-
-/** `LIB-RELOAD-1`: the first list page request for the active scope. */
-const listPages = (): ReadonlyArray<string> =>
-  requestUrls().filter((url) => url.startsWith('/api/feed-items/order?'));
 
 describe('library layout', () => {
   it('renders the responsive three-panel layout and loads the route scope', async () => {
@@ -221,12 +212,14 @@ describe('library layout', () => {
       must(container, '[aria-label="切换导航"]').closest('[data-panel="list"]')
     ).not.toBeNull();
 
-    const urls = requestUrls();
+    const { feedItemsApi, feedsApi, foldersApi } = harness.api;
     // A malformed article ID is never sent as `keep`, so the list still loads.
-    expect(listPages()).toEqual(['/api/feed-items/order?unread=true']);
-    expect(urls.some((u) => u.startsWith('/api/feed-items/item-1'))).toBe(true);
-    expect(urls).toContain('/api/feeds');
-    expect(urls).toContain('/api/folders');
+    expect(feedItemsApi.order).toHaveBeenCalledExactlyOnceWith({
+      unread: true,
+    });
+    expect(feedItemsApi.getById).toHaveBeenCalledWith('item-1');
+    expect(feedsApi.list).toHaveBeenCalledWith();
+    expect(foldersApi.list).toHaveBeenCalledWith();
   });
 });
 
@@ -249,10 +242,11 @@ describe('library panels', () => {
 describe('library reload', () => {
   it('does not reload the list when only the open article changes', async () => {
     const { history } = await mountApp('/all');
-    const before = listPages().length;
+    const order = vi.mocked(harness.api.feedItemsApi.order);
+    const before = order.mock.calls.length;
     history.set({ value: '/all/item-1' });
     await settle(4);
-    expect(listPages()).toHaveLength(before);
+    expect(order).toHaveBeenCalledTimes(before);
   });
 
   it('keeps the library shell mounted when switching scope', async () => {
@@ -282,16 +276,11 @@ describe('library reload', () => {
         id: uuid(index + 2),
       })),
     ];
-    respond((url) => {
-      if (url.startsWith('/api/feed-items/order?'))
-        return json(feedOrder(items));
-      if (url.startsWith('/api/feed-items?ids=')) return json({ items: items });
-      return undefined;
-    });
+    const { feedItemsApi } = harness.api;
+    vi.mocked(feedItemsApi.order).mockResolvedValue(feedOrder(items));
+    vi.mocked(feedItemsApi.byIds).mockResolvedValue({ items });
     await mountApp('/all');
-    expect(listPages()).toHaveLength(1);
-    expect(
-      requestUrls().filter((url) => url.startsWith('/api/feed-items?ids='))
-    ).toHaveLength(0);
+    expect(feedItemsApi.order).toHaveBeenCalledOnce();
+    expect(feedItemsApi.byIds).not.toHaveBeenCalled();
   });
 });

@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -35,7 +35,7 @@ type Builder struct {
 	maxEPUBBytes       int
 	maxBookImageBytes  int64
 	maxJobSpoolBytes   int64
-	spoolDir           string
+	spool              spoolStore
 	imageConcurrency   int
 	imagePrepTimeout   time.Duration
 	decodeMemoryBudget int64
@@ -54,7 +54,7 @@ func NewBuilder(cfg Config) *Builder {
 		maxEPUBBytes:       cmp.Or(cfg.MaxEPUBBytes, domain.MaxKindleEPUBBytes),
 		maxBookImageBytes:  cmp.Or(cfg.MaxBookImageBytes, defaultMaxBookImageBytes),
 		maxJobSpoolBytes:   cmp.Or(cfg.MaxJobSpoolBytes, defaultMaxJobSpoolBytes),
-		spoolDir:           cfg.SpoolDir,
+		spool:              dirSpool{dir: cfg.SpoolDir},
 		imageConcurrency:   cmp.Or(cfg.ImageConcurrency, defaultImageConcurrency),
 		imagePrepTimeout:   cmp.Or(cfg.ImagePrepTimeout, defaultImagePrepTimeout),
 		decodeMemoryBudget: cmp.Or(cfg.ImageDecodeMemoryBudget, defaultDecodeMemoryBudget),

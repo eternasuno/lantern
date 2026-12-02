@@ -1,3 +1,9 @@
+/**
+ * Sidebar ticks can replace a snapshot without changing the list generation. Recheck membership
+ * revision, queue epoch, and routed `keep` inside the deferred transition commit as well as before
+ * it. A local move, read intent, or navigation can invalidate the result while the transition waits.
+ */
+
 import { flush } from 'solid-js';
 import {
   fetchSnapshot,

@@ -1,3 +1,8 @@
+/**
+ * Read intents coalesce within segments separated by mark-all barriers. Finish every request in
+ * a segment before the next barrier or segment starts so writes for an article cannot race.
+ */
+
 import { flush } from 'solid-js';
 import { showToast } from '../ui';
 import { errorText } from './errorText';

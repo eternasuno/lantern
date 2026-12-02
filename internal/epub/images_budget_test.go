@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -90,81 +91,79 @@ func TestPackerSkipsImagesAfterInjectedDeadline(t *testing.T) {
 func TestPackerSharesSingleImagePrepDeadlineAcrossArticles(t *testing.T) {
 	t.Parallel()
 
-	const (
-		prepTimeout  = 80 * time.Millisecond
-		articleCount = 30
-	)
+	synctest.Test(t, func(t *testing.T) {
+		const (
+			prepTimeout  = time.Minute
+			articleCount = 30
+		)
 
-	gate := make(chan struct{})
-	defer close(gate)
-
-	fetcher := &blockingImageFetcher{
-		fastURL:  "https://example.com/fast.png",
-		fastData: encodeTestPNG(t, 16, 16),
-		gate:     gate,
-	}
-
-	articles := make([]domain.KindleArticle, articleCount)
-	for i := range articles {
-		body := fmt.Sprintf(`<p>article-%d</p><img src="https://example.com/slow-%d.png">`, i+1, i+1)
-		if i == 0 {
-			body = `<p>article-1</p><img src="https://example.com/fast.png"><img src="https://example.com/slow-1.png">`
+		fetcher := &blockingImageFetcher{
+			fastURL:  "https://example.com/fast.png",
+			fastData: encodeTestPNG(t, 16, 16),
 		}
 
-		articles[i] = domain.KindleArticle{
-			ID:       fmt.Sprintf("a-%d", i+1),
-			URL:      fmt.Sprintf("https://example.com/posts/%d", i+1),
-			Title:    fmt.Sprintf("文章 %d", i+1),
-			HTMLBody: body,
+		articles := make([]domain.KindleArticle, articleCount)
+		for i := range articles {
+			body := fmt.Sprintf(`<p>article-%d</p><img src="https://example.com/slow-%d.png">`, i+1, i+1)
+			if i == 0 {
+				body = `<p>article-1</p><img src="https://example.com/fast.png"><img src="https://example.com/slow-1.png">`
+			}
+
+			articles[i] = domain.KindleArticle{
+				ID:       fmt.Sprintf("a-%d", i+1),
+				URL:      fmt.Sprintf("https://example.com/posts/%d", i+1),
+				Title:    fmt.Sprintf("文章 %d", i+1),
+				HTMLBody: body,
+			}
 		}
-	}
 
-	start := time.Now()
-	books, err := newTestBuilder(Config{
-		Now:              time.Now,
-		ImageFetcher:     fetcher,
-		ImagePrepTimeout: prepTimeout,
-		MaxEPUBBytes:     64 * 1024,
-	}).BuildBooks(context.Background(), "2026-03-15", articles)
-	elapsed := time.Since(start)
-	if err != nil {
-		t.Fatalf("BuildBooks() error = %v", err)
-	}
+		start := fixedEPUBTime()
+		clock := func() time.Time {
+			if fetcher.timedOut.Load() {
+				return start.Add(prepTimeout)
+			}
 
-	// 30 articles with per-article timeouts would take >= 2.4s; one shared job
-	// budget completes well under half of that even under -race CPU contention.
-	if elapsed >= 10*prepTimeout {
-		t.Fatalf("BuildBooks() took %v, expected well below per-article timeout total (%v)", elapsed, time.Duration(articleCount)*prepTimeout)
-	}
+			return start
+		}
+		books, err := newTestBuilder(Config{
+			Now:              clock,
+			ImageFetcher:     fetcher,
+			ImagePrepTimeout: prepTimeout,
+			MaxEPUBBytes:     64 * 1024,
+		}).BuildBooks(context.Background(), "2026-03-15", articles)
+		if err != nil {
+			t.Fatalf("BuildBooks() error = %v", err)
+		}
 
-	if gotCalls := fetcher.calls.Load(); gotCalls > 2 {
-		t.Fatalf("FetchImage called %d times, expected <= 2 (fast + slow in article 1 before deadline expiry)", gotCalls)
-	}
+		if gotCalls := fetcher.calls.Load(); gotCalls != 2 {
+			t.Fatalf("FetchImage called %d times, want 2 (fast and slow in article 1)", gotCalls)
+		}
 
-	totalArticles := 0
-	for _, book := range books {
-		totalArticles += book.ArticleCount
-		reader := openArchive(t, book.Data)
-		for _, f := range reader.File {
-			if strings.HasPrefix(f.Name, "OEBPS/chapters/") {
-				ch := string(entryBody(t, f))
-				if f.Name == "OEBPS/chapters/chapter-0001.xhtml" && book.Filename == books[0].Filename {
-					if strings.Count(ch, "<img") != 1 || !strings.Contains(ch, `src="../images/img-0001.png"`) {
-						t.Fatalf("expected fast.png kept and slow-1 stripped in chapter 1, got:\n%s", ch)
+		totalArticles := 0
+		for _, book := range books {
+			totalArticles += book.ArticleCount
+			reader := openArchive(t, book.Data)
+			for _, f := range reader.File {
+				if strings.HasPrefix(f.Name, "OEBPS/chapters/") {
+					ch := string(entryBody(t, f))
+					if f.Name == "OEBPS/chapters/chapter-0001.xhtml" && book.Filename == books[0].Filename {
+						if strings.Count(ch, "<img") != 1 || !strings.Contains(ch, `src="../images/img-0001.png"`) {
+							t.Fatalf("expected fast.png kept and slow-1 stripped in chapter 1, got:\n%s", ch)
+						}
+						continue
 					}
-					continue
-				}
 
-				if strings.Contains(ch, "<img") {
-					t.Fatalf("expected slow image stripped after shared deadline in %s (%s), got:\n%s", book.Filename, f.Name, ch)
+					if strings.Contains(ch, "<img") {
+						t.Fatalf("expected slow image stripped after shared deadline in %s (%s), got:\n%s", book.Filename, f.Name, ch)
+					}
 				}
 			}
 		}
-	}
 
-	if totalArticles != articleCount {
-		t.Fatalf("total ArticleCount = %d, want %d", totalArticles, articleCount)
-	}
+		if totalArticles != articleCount {
+			t.Fatalf("total ArticleCount = %d, want %d", totalArticles, articleCount)
+		}
+	})
 }
 
 func TestPrepareImagesSkipsOversizedWithoutConsumingBookBudget(t *testing.T) {

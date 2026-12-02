@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { queueDeferredSidebar } from './support/e-sidebar-mocks';
 import {
   createStateTestContext,
   makeFeed,
   makeFolder,
   makePage,
-  noContentResponse,
   uuid,
 } from './support/state-fixture';
 
@@ -30,9 +30,6 @@ const queueFoldersOfFeeds = async (): Promise<void> => {
   await ctx.state.refreshSidebar();
   ctx.solid.flush();
 };
-
-const feedsListCallCount = (): number =>
-  ctx.fetchMock.mock.calls.filter(([url]) => url === '/api/feeds').length;
 
 const pageTarget = (id: string, read = false) => ({
   id,
@@ -126,16 +123,17 @@ describe('queue-busy count drop and drain refresh', () => {
   it('drops count GET dispatched while queue is busy, applies lists, and refreshes once on drain', async () => {
     const { state, solid } = ctx;
     await queueFoldersOfFeeds();
-    const write = ctx.pending();
+    const write = Promise.withResolvers<void>();
+    vi.mocked(ctx.api.savedPagesApi.setRead).mockReturnValueOnce(write.promise);
     void readSync.requestRead(pageTarget(uuid(1018), false), true);
     expect(state.savedUnreadCount()).toBe(1);
 
-    const stale = ctx.queueDeferredSidebar({
+    const stale = queueDeferredSidebar(ctx.api, {
       feeds: [makeFeed({ id: uuid(1001) }), makeFeed({ id: uuid(1004) })],
       counts: [{ feedId: uuid(1001), count: 9 }],
       saved: 9,
     });
-    const fresh = ctx.queueDeferredSidebar({
+    const fresh = queueDeferredSidebar(ctx.api, {
       feeds: [makeFeed({ id: uuid(1001) }), makeFeed({ id: uuid(1004) })],
       counts: [{ feedId: uuid(1001), count: 2 }],
       saved: 1,
@@ -148,14 +146,16 @@ describe('queue-busy count drop and drain refresh', () => {
     expect(state.feeds().map((f) => f.id)).toEqual([uuid(1001), uuid(1004)]);
     expect(state.savedUnreadCount()).toBe(1);
     expect(state.feedUnreadCount(uuid(1001))).toBe(2);
-    expect(feedsListCallCount()).toBe(2);
+    expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
 
-    write.resolve(noContentResponse());
-    await vi.waitFor(() => expect(feedsListCallCount()).toBe(3));
+    write.resolve();
+    await vi.waitFor(() =>
+      expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(3)
+    );
     fresh.resolve();
     await vi.waitFor(() => expect(readSync.queueIdle()).toBe(true));
     expect(state.savedUnreadCount()).toBe(1);
-    expect(feedsListCallCount()).toBe(3);
+    expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -164,10 +164,11 @@ describe('coalesced intent epoch drop', () => {
     const { state } = ctx;
     await queueFoldersOfFeeds();
 
-    const stale = ctx.queueDeferredSidebar({ saved: 99 });
+    const stale = queueDeferredSidebar(ctx.api, { saved: 99 });
     const refreshing = state.refreshSidebar();
-    const hold = ctx.pending();
-    const fresh = ctx.queueDeferredSidebar({
+    const hold = Promise.withResolvers<void>();
+    vi.mocked(ctx.api.savedPagesApi.setRead).mockReturnValueOnce(hold.promise);
+    const fresh = queueDeferredSidebar(ctx.api, {
       counts: [{ feedId: uuid(1001), count: 2 }],
       saved: 2,
     });
@@ -178,9 +179,11 @@ describe('coalesced intent epoch drop', () => {
     await refreshing;
     expect(state.savedUnreadCount()).toBe(1);
 
-    hold.resolve(noContentResponse());
+    hold.resolve();
     await Promise.all([pHold, pCoal1, pCoal2]);
-    await vi.waitFor(() => expect(feedsListCallCount()).toBe(3));
+    await vi.waitFor(() =>
+      expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(3)
+    );
     fresh.resolve();
     await vi.waitFor(() => expect(state.savedUnreadCount()).toBe(2));
   });
@@ -191,7 +194,7 @@ describe('barrier epoch drop', () => {
     const { state, solid } = ctx;
     await queueFoldersOfFeeds();
 
-    const stale = ctx.queueDeferredSidebar({
+    const stale = queueDeferredSidebar(ctx.api, {
       counts: [{ feedId: uuid(1001), count: 88 }],
       saved: 88,
     });
@@ -222,14 +225,15 @@ describe('late GET no double count', () => {
     const { state, solid } = ctx;
     await queueFoldersOfFeeds();
 
-    const late = ctx.queueDeferredSidebar({ saved: 2 });
+    const late = queueDeferredSidebar(ctx.api, { saved: 2 });
     const pRefresh = state.refreshSidebar();
-    const patch = ctx.pending();
+    const patch = Promise.withResolvers<void>();
+    vi.mocked(ctx.api.savedPagesApi.setRead).mockReturnValueOnce(patch.promise);
     const toggle = readSync.requestRead(pageTarget(uuid(1018), false), true);
     expect(state.savedUnreadCount()).toBe(1);
 
     ctx.queueSidebar({ counts: [{ feedId: uuid(1001), count: 2 }], saved: 1 });
-    patch.resolve(noContentResponse());
+    patch.resolve();
     await toggle;
     late.resolve();
     await pRefresh;
@@ -247,8 +251,21 @@ describe('ok barrier settlement and unread badges', () => {
       feeds: [],
       saved: 0,
     });
-    ctx.fetchMock.mockImplementation(() =>
-      Promise.resolve(noContentResponse())
+    vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
+    vi.mocked(ctx.api.savedPagesApi.byIds).mockRejectedValue(
+      new ctx.api.ApiError('InvalidResponse', 204)
+    );
+    vi.mocked(ctx.api.feedsApi.list).mockRejectedValue(
+      new ctx.api.ApiError('InvalidResponse', 204)
+    );
+    vi.mocked(ctx.api.foldersApi.list).mockRejectedValue(
+      new ctx.api.ApiError('InvalidResponse', 204)
+    );
+    vi.mocked(ctx.api.feedsApi.unreadCounts).mockRejectedValue(
+      new ctx.api.ApiError('InvalidResponse', 204)
+    );
+    vi.mocked(ctx.api.savedPagesApi.unreadCount).mockRejectedValue(
+      new ctx.api.ApiError('InvalidResponse', 204)
     );
     const older = readSync.beginRecordSnapshot();
 

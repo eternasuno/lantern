@@ -10,13 +10,11 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -241,6 +239,7 @@ func compressDeflateBoundedWith(fw *flate.Writer, name string, raw []byte, maxBy
 func writeFinalArchive(
 	ctx context.Context,
 	meta archiveMeta,
+	spool spoolStore,
 	spoolPath string,
 	entries []spooledEntry,
 	maxBytes int64,
@@ -253,7 +252,7 @@ func writeFinalArchive(
 		return nil, err
 	}
 
-	if err := copySpooledEntries(ctx, writer, spoolPath, entries); err != nil {
+	if err := copySpooledEntries(ctx, writer, spool, spoolPath, entries); err != nil {
 		return nil, err
 	}
 
@@ -307,21 +306,14 @@ func writeStaticAndNavEntries(ctx context.Context, writer *zip.Writer, meta arch
 	return nil
 }
 
-func copySpooledEntries(ctx context.Context, writer *zip.Writer, spoolPath string, entries []spooledEntry) error {
+func copySpooledEntries(ctx context.Context, writer *zip.Writer, spool spoolStore, spoolPath string, entries []spooledEntry) error {
 	if len(entries) == 0 {
 		return nil
 	}
 
-	root, err := os.OpenRoot(filepath.Dir(spoolPath))
+	spoolFile, err := spool.open(spoolPath)
 	if err != nil {
-		return fmt.Errorf("open epub spool dir: %s", domain.SanitizeErrorText(err.Error()))
-	}
-
-	defer func() { _ = root.Close() }()
-
-	spoolFile, err := root.Open(filepath.Base(spoolPath))
-	if err != nil {
-		return fmt.Errorf("open epub spool: %s", domain.SanitizeErrorText(err.Error()))
+		return err
 	}
 
 	defer func() { _ = spoolFile.Close() }()

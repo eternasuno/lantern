@@ -1,8 +1,12 @@
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import { createAppHarness } from './support/app-harness';
+import {
+  installMetrics,
+  ROW_HEIGHT,
+  VIEWPORT_HEIGHT,
+} from './support/hidden-list-metrics';
 import { installMediaQuery } from './support/media-query';
 import { makePage, savedOrder, uuid } from './support/state-fixture';
-import { installResizeObserver } from './support/virtual-helpers';
 
 const app = createAppHarness();
 
@@ -16,10 +20,6 @@ beforeEach(() => {
 app.installHarnessLifecycle();
 
 const LIST_ROUTE = '/later?all';
-
-const ROW_HEIGHT = 136;
-
-const VIEWPORT_HEIGHT = 320;
 
 const BOUNDARY = uuid(2000);
 
@@ -42,33 +42,27 @@ const mockPages = () => {
   const byId = new Map(
     [...initial, ...inserted].map((page) => [page.id, page])
   );
-  const batches: Array<Array<string>> = [];
-  let order = savedOrder(initial, BOUNDARY);
-  app.respond((url) => {
-    const [path, search] = url.split('?');
-    if (path === '/api/saved-pages/order') return json(order);
+  const { savedPagesApi } = app.api;
+  const order = vi.mocked(savedPagesApi.order);
+  order.mockResolvedValue(savedOrder(initial, BOUNDARY));
+  vi.mocked(savedPagesApi.byIds).mockImplementation(async (ids) => ({
+    items: ids.flatMap((id) => {
+      const page = byId.get(id);
 
-    if (path === '/api/saved-pages') {
-      const ids = new URLSearchParams(search).get('ids')?.split(',');
-      if (ids === undefined) return undefined;
-
-      batches.push(ids);
-
-      return json({ items: ids.map((id) => byId.get(id)) });
-    }
-
-    const page = byId.get(path.slice('/api/saved-pages/'.length));
-    if (path.startsWith('/api/saved-pages/') && page !== undefined) {
-      return json({ item: page });
-    }
-  });
+      return page === undefined ? [] : [page];
+    }),
+  }));
+  vi.mocked(savedPagesApi.getById).mockImplementation(
+    async (id) => byId.get(id) ?? null
+  );
 
   return {
     initial,
     inserted,
-    batches,
     replaceOrder: () => {
-      order = savedOrder([...inserted, ...initial], LIVE_BOUNDARY);
+      order.mockResolvedValue(
+        savedOrder([...inserted, ...initial], LIVE_BOUNDARY)
+      );
     },
   };
 };
@@ -81,56 +75,6 @@ const requireElement = <T extends HTMLElement>(
   if (element === null) throw new Error(`Missing ${selector}`);
 
   return element;
-};
-
-const isListScroller = (element: HTMLElement): boolean =>
-  element.classList.contains('overflow-y-auto') &&
-  element.closest('[data-panel="list"]') !== null;
-
-const installMetrics = (): void => {
-  installResizeObserver();
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(
-    function (this: HTMLElement) {
-      return isListScroller(this) ? VIEWPORT_HEIGHT : 0;
-    }
-  );
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
-    function (this: HTMLElement) {
-      return this.hasAttribute('data-index') ? ROW_HEIGHT : this.clientHeight;
-    }
-  );
-  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(
-    function (this: HTMLElement) {
-      return isListScroller(this)
-        ? Math.max(
-            this.clientHeight,
-            Number.parseFloat(
-              this.firstElementChild
-                ?.getAttribute('style')
-                ?.match(/height:\s*([\d.]+)px/)?.[1] ?? '0'
-            )
-          )
-        : 0;
-    }
-  );
-  const prototype = HTMLElement.prototype;
-  const original = Object.getOwnPropertyDescriptor(prototype, 'scrollTo');
-  Object.defineProperty(prototype, 'scrollTo', {
-    configurable: true,
-    value: function (this: HTMLElement, { top = 0 }: ScrollToOptions) {
-      if (!isListScroller(this)) return;
-
-      const next = Math.min(top, this.scrollHeight - this.clientHeight);
-      if (this.scrollTop === next) return;
-
-      this.scrollTop = next;
-      requestAnimationFrame(() => this.dispatchEvent(new Event('scroll')));
-    },
-  });
-  onTestFinished(() => {
-    if (original === undefined) Reflect.deleteProperty(prototype, 'scrollTo');
-    else Object.defineProperty(prototype, 'scrollTo', original);
-  });
 };
 
 const settle = async (): Promise<void> => {
@@ -236,7 +180,8 @@ it('unmounts the narrow list and reveals the last article read after Next', asyn
 
 it('fetches the restored window first after a live insertion while hidden', async () => {
   const library = await mountLibrary(false);
-  const { list, initial, inserted, batches } = library;
+  const { list, initial, inserted } = library;
+  const byIds = vi.mocked(app.api.savedPagesApi.byIds);
   await scrollToAnchor(list);
   const [anchor] = visibleRows(list);
   expect(anchor.contains(rowLink(list, initial[35].id))).toBe(true);
@@ -244,13 +189,13 @@ it('fetches the restored window first after a live insertion while hidden', asyn
   expect(offset).toBe(-24);
   await openArticle(library, 36);
   expectHidden(list);
-  batches.length = 0;
+  byIds.mockClear();
 
   library.replaceOrder();
   document.dispatchEvent(new Event('visibilitychange'));
   await settle();
   expect(app.modules.state.listBoundary()).toBe(LIVE_BOUNDARY);
-  expect(batches).toHaveLength(0);
+  expect(byIds).not.toHaveBeenCalled();
 
   await backToList(library);
 
@@ -260,8 +205,9 @@ it('fetches the restored window first after a live insertion while hidden', asyn
   const ids = rows.map((row) =>
     requireElement<HTMLAnchorElement>(row, 'a').pathname.split('/').at(-1)
   );
-  expect(batches[0]).toEqual(expect.arrayContaining(ids));
-  expect(batches[0]).not.toContain(inserted[0].id);
+  const firstBatch = byIds.mock.calls[0]?.[0];
+  expect(firstBatch).toEqual(expect.arrayContaining(ids));
+  expect(firstBatch).not.toContain(inserted[0].id);
 });
 
 it('moves focus to the reader on breakpoint hide and restores the wide list offset', async () => {

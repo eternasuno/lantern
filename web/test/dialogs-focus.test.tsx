@@ -1,13 +1,12 @@
 import { createSignal, flush } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import { ApiError, feedsApi } from '../src/api';
 import { SubscribeFeedDialog } from '../src/components';
 import { Dialog } from '../src/ui';
 import {
   element,
   FEED_URL,
   FOLDERS,
-  fetchMock,
-  jsonResponse,
   mount,
   PREVIEW,
   submitAndSettle,
@@ -85,12 +84,12 @@ describe('Dialog closeLabel, busy state, and focus trap', () => {
 
 describe('SubscribeFeedDialog focus management', () => {
   it('focuses step-2 select after preview and refocuses the active field on error', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ error: 'FetchFeedError' }, 422))
-      .mockResolvedValueOnce(jsonResponse({ preview: PREVIEW }))
-      .mockResolvedValueOnce(
-        jsonResponse({ error: 'FeedRepositoryError' }, 500)
-      );
+    vi.mocked(feedsApi.preview)
+      .mockRejectedValueOnce(new ApiError('FetchFeedError', 422))
+      .mockResolvedValueOnce(PREVIEW);
+    vi.mocked(feedsApi.create).mockRejectedValueOnce(
+      new ApiError('FeedRepositoryError', 500)
+    );
 
     mount(() => (
       <SubscribeFeedDialog

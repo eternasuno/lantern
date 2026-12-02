@@ -1,8 +1,8 @@
 package httpserver
 
 import (
+	"github.com/eternasuno/reader/internal/domain"
 	"net/http"
-	"reader/internal/domain"
 	"strings"
 	"testing"
 )

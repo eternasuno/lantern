@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppHarness, json as harnessJson } from './support/app-harness';
-import {
-  createStateTestContext,
-  jsonResponse,
-  uuid,
-} from './support/state-fixture';
+import type { SavedPageUnreadCount, Session } from '../src/api';
+import { createAppHarness } from './support/app-harness';
+import { createStateTestContext, uuid } from './support/state-fixture';
 
 type ReadSyncMod = typeof import('../src/state/read-sync');
 type SidebarRefreshMod = typeof import('../src/state/sidebar-refresh');
@@ -22,7 +19,7 @@ const setHidden = (hidden: boolean): void => {
 };
 
 const feedCalls = (): number =>
-  ctx.fetchMock.mock.calls.filter(([url]) => url === '/api/feeds').length;
+  vi.mocked(ctx.api.feedsApi.list).mock.calls.length;
 
 const queueDefaultSidebar = (saved = 1): void => {
   ctx.queueSidebar({ saved });
@@ -61,19 +58,16 @@ describe('sidebar periodic 60 s polling', () => {
     expect(ctx.state.savedUnreadCount()).toBe(2);
     expect(onTick.mock.calls).toEqual([['periodic']]);
 
-    let releaseBarrier!: (outcome: 'ok') => void;
+    const pending = Promise.withResolvers<'ok'>();
     const barrier = readSync.enqueueBarrier({
       affects: () => true,
-      execute: () =>
-        new Promise((res) => {
-          releaseBarrier = res;
-        }),
+      execute: () => pending.promise,
     });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(feedCalls()).toBe(1);
 
     queueDefaultSidebar(1);
-    releaseBarrier('ok');
+    pending.resolve('ok');
     await barrier;
     await vi.waitFor(() => expect(feedCalls()).toBe(2));
     expect(onTick.mock.calls).toEqual([['periodic']]);
@@ -131,10 +125,12 @@ describe('sidebar polling timer reset on applied counts', () => {
     expect(feedCalls()).toBe(2);
 
     await vi.advanceTimersByTimeAsync(40_000);
-    ctx.queue({ items: [] });
-    ctx.queue({ items: [] });
-    ctx.fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Err' }, 500));
-    ctx.fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Err' }, 500));
+    const { ApiError, feedsApi, foldersApi, savedPagesApi } = ctx.api;
+    const failure = new ApiError('Err', 500);
+    vi.mocked(feedsApi.list).mockResolvedValueOnce([]);
+    vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
+    vi.mocked(feedsApi.unreadCounts).mockRejectedValueOnce(failure);
+    vi.mocked(savedPagesApi.unreadCount).mockRejectedValueOnce(failure);
     await ctx.state.refreshSidebar();
 
     queueDefaultSidebar(7);
@@ -151,13 +147,21 @@ describe('sidebar refresh session clear cleanup', () => {
     stopPolling = sidebarRefresh.mountSidebarRefresh();
     const onTick = vi.fn();
     sidebarRefresh.onLibraryTick(onTick);
-    const stale = ctx.queueDeferredSidebar({ saved: 9 });
+    const stale = Promise.withResolvers<SavedPageUnreadCount>();
+    const { feedsApi, foldersApi, savedPagesApi } = ctx.api;
+    vi.mocked(feedsApi.list).mockResolvedValueOnce([]);
+    vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
+    vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
+      items: [],
+      boundary: uuid(0),
+    });
+    vi.mocked(savedPagesApi.unreadCount).mockReturnValueOnce(stale.promise);
     const inflight = ctx.state.refreshSidebar();
 
     await vi.advanceTimersByTimeAsync(30_000);
     ctx.state.markUnauthenticated();
 
-    stale.resolve();
+    stale.resolve({ count: 9, boundary: uuid(0) });
     await inflight;
     expect(ctx.state.savedUnreadCount()).toBe(0);
 
@@ -175,54 +179,19 @@ describe('sidebar refresh session clear cleanup', () => {
   });
 });
 
-const setupDeferredSessionFetch = (
-  harness: ReturnType<typeof createAppHarness>
-) => {
-  const session = Promise.withResolvers<Response>();
-  const initialBoundary = uuid(10);
-  const liveBoundary = uuid(11);
-  let listRequests = 0;
-  harness.respond((url) => {
-    if (url === '/api/auth/session') return session.promise;
-    if (!url.startsWith('/api/saved-pages/order')) return undefined;
+type Harness = ReturnType<typeof createAppHarness>;
 
-    listRequests += 1;
-    return harnessJson({
-      ids: [],
-      boundary: listRequests === 1 ? initialBoundary : liveBoundary,
-    });
-  });
-
-  return {
-    initialBoundary,
-    liveBoundary,
-    resolveSession: () => session.resolve(harnessJson({ authenticated: true })),
-  };
-};
-
-const SIDEBAR_URLS = new Set([
-  '/api/feeds',
-  '/api/feeds/unread-counts',
-  '/api/folders',
-  '/api/saved-pages/unread-count',
-]);
-
-const countSidebarCalls = (fetchMock: ReturnType<typeof vi.fn>): number =>
-  fetchMock.mock.calls.filter(([url]) => SIDEBAR_URLS.has(String(url))).length;
-
-const libraryRequestCounts = (fetchMock: ReturnType<typeof vi.fn>) => ({
-  feeds: () =>
-    fetchMock.mock.calls.filter(([url]) => url === '/api/feeds').length,
+const libraryRequestCounts = ({ api }: Harness) => ({
+  feeds: () => vi.mocked(api.feedsApi.list).mock.calls.length,
   orders: () =>
-    fetchMock.mock.calls.filter(([url]) =>
-      /^\/api\/(saved-pages|feed-items|(feeds|folders)\/[^/]+\/items)\/order(\?|$)/.test(
-        String(url)
-      )
-    ).length,
+    vi.mocked(api.savedPagesApi.order).mock.calls.length +
+    vi.mocked(api.feedItemsApi.order).mock.calls.length +
+    vi.mocked(api.feedsApi.itemsOrder).mock.calls.length +
+    vi.mocked(api.foldersApi.itemsOrder).mock.calls.length,
 });
 
 const expectSidebarTickWithoutLiveList = async (
-  harness: ReturnType<typeof createAppHarness>,
+  harness: Harness,
   feeds: number,
   orders: number
 ): Promise<void> => {
@@ -232,7 +201,7 @@ const expectSidebarTickWithoutLiveList = async (
   const stopPolling = mountSidebarRefresh();
   try {
     await vi.advanceTimersByTimeAsync(60_000);
-    const counts = libraryRequestCounts(harness.fetchMock);
+    const counts = libraryRequestCounts(harness);
     expect(counts.feeds()).toBe(feeds + 1);
     expect(counts.orders()).toBe(orders);
   } finally {
@@ -241,12 +210,23 @@ const expectSidebarTickWithoutLiveList = async (
   }
 };
 
-const verifyLibraryPollingLifecycle = async (
-  harness: ReturnType<typeof createAppHarness>
-): Promise<void> => {
+const mockPendingSessionAndSnapshots = ({ api }: Harness) => {
+  const session = Promise.withResolvers<Session>();
+  const initialBoundary = uuid(10);
+  const liveBoundary = uuid(11);
+  vi.mocked(api.authApi.getSession).mockReturnValue(session.promise);
+  vi.mocked(api.savedPagesApi.order)
+    .mockResolvedValueOnce({ ids: [], boundary: initialBoundary })
+    .mockResolvedValue({ ids: [], boundary: liveBoundary });
+
+  return { session, initialBoundary, liveBoundary };
+};
+
+const verifyLibraryPollingLifecycle = async (harness: Harness) => {
   vi.useFakeTimers();
-  const session = setupDeferredSessionFetch(harness);
-  const { feeds, orders } = libraryRequestCounts(harness.fetchMock);
+  const { session, initialBoundary, liveBoundary } =
+    mockPendingSessionAndSnapshots(harness);
+  const { feeds, orders } = libraryRequestCounts(harness);
   const { listBoundary } = harness.modules.state;
   const { history } = harness.mountApp('/login');
   await vi.advanceTimersByTimeAsync(60_000);
@@ -260,19 +240,19 @@ const verifyLibraryPollingLifecycle = async (
   expect(feeds()).toBe(0);
   expect(orders()).toBe(0);
 
-  session.resolveSession();
+  session.resolve({ authenticated: true });
   await vi.advanceTimersByTimeAsync(10);
   harness.modules.solid.flush();
   await vi.waitFor(() => expect(feeds()).toBeGreaterThanOrEqual(1));
   await vi.waitFor(() => expect(orders()).toBeGreaterThanOrEqual(1));
-  await vi.waitFor(() => expect(listBoundary()).toBe(session.initialBoundary));
+  await vi.waitFor(() => expect(listBoundary()).toBe(initialBoundary));
   const initialFeeds = feeds();
   const initialOrders = orders();
 
   await vi.advanceTimersByTimeAsync(60_000);
   expect(feeds()).toBe(initialFeeds + 1);
   await vi.waitFor(() => expect(orders()).toBe(initialOrders + 1));
-  expect(listBoundary()).toBe(session.liveBoundary);
+  expect(listBoundary()).toBe(liveBoundary);
 
   history.set({ value: '/settings' });
   harness.modules.solid.flush();
@@ -287,7 +267,7 @@ const verifyLibraryPollingLifecycle = async (
   );
 };
 
-describe('library page polling lifecycle', () => {
+describe('sidebar polling by route', () => {
   const harness = createAppHarness({ settleTimes: 3 });
   harness.installHarnessLifecycle();
 
@@ -297,15 +277,6 @@ describe('library page polling lifecycle', () => {
 
   it('starts polling only after SessionGuard verifies auth and stops on unmount', () =>
     verifyLibraryPollingLifecycle(harness));
-});
-
-describe('polling stays off outside the library page', () => {
-  const harness = createAppHarness({ settleTimes: 3 });
-  harness.installHarnessLifecycle();
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
 
   it.each(['/settings', '/save'])(
     'never polls sidebar counts on %s',
@@ -316,11 +287,14 @@ describe('polling stays off outside the library page', () => {
       harness.modules.solid.flush();
 
       expect(history.get()).toBe(path);
-      const urls = harness.fetchMock.mock.calls.map(([url]) => String(url));
-      expect(urls).toContain('/api/auth/session');
+      const { authApi, feedsApi, foldersApi, savedPagesApi } = harness.api;
+      expect(authApi.getSession).toHaveBeenCalled();
 
       await vi.advanceTimersByTimeAsync(180_000);
-      expect(countSidebarCalls(harness.fetchMock)).toBe(0);
+      expect(feedsApi.list).not.toHaveBeenCalled();
+      expect(feedsApi.unreadCounts).not.toHaveBeenCalled();
+      expect(foldersApi.list).not.toHaveBeenCalled();
+      expect(savedPagesApi.unreadCount).not.toHaveBeenCalled();
     }
   );
 });
