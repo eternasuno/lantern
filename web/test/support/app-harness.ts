@@ -1,13 +1,65 @@
+// Call installHarnessLifecycle() once per suite. Inside tests, configure
+// vi.mocked(harness.api.<api>.<method>) before mountApp(path), which returns
+// { container, history }. settle(times?) flushes async work; modules exposes
+// the matching app modules. notifyUnauthorized() delivers the client's 401 event.
 import { afterEach, beforeEach, vi } from 'vitest';
+import { loadApi, mockApiObjects, resetApiMocks } from './api-mock';
 
-type FetchHandler = (
-  url: string,
-  init: RequestInit
-) => Response | Promise<Response> | undefined;
+const { subscribeUnauthorized } = vi.hoisted(() => ({
+  subscribeUnauthorized: vi.fn<typeof import('../../src/api').onUnauthorized>(),
+}));
+
+vi.mock(import('../../src/api/client'), async (importOriginal) => ({
+  ...mockApiObjects(await importOriginal()),
+  onUnauthorized: subscribeUnauthorized,
+}));
+
+const configureApiDefaults = (
+  api: Awaited<ReturnType<typeof loadApi>>
+): void => {
+  const boundary = '019363b8-0000-7000-8000-000000000000';
+  const {
+    authApi,
+    savedPagesApi,
+    foldersApi,
+    feedsApi,
+    feedItemsApi,
+    settingsApi,
+    kindleApi,
+  } = api;
+
+  vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: true });
+  vi.mocked(feedsApi.list).mockResolvedValue([]);
+  vi.mocked(foldersApi.list).mockResolvedValue([]);
+  vi.mocked(feedsApi.unreadCounts).mockResolvedValue({ items: [], boundary });
+  vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
+    count: 0,
+    boundary,
+  });
+  vi.mocked(savedPagesApi.order).mockResolvedValue({ ids: [], boundary });
+  vi.mocked(feedItemsApi.order).mockResolvedValue({ groups: [], boundary });
+  vi.mocked(feedsApi.itemsOrder).mockResolvedValue({ groups: [], boundary });
+  vi.mocked(foldersApi.itemsOrder).mockResolvedValue({ groups: [], boundary });
+  vi.mocked(savedPagesApi.byIds).mockResolvedValue({ items: [] });
+  vi.mocked(feedItemsApi.byIds).mockResolvedValue({ items: [] });
+  vi.mocked(savedPagesApi.getById).mockResolvedValue(null);
+  vi.mocked(feedItemsApi.getById).mockResolvedValue(null);
+  vi.mocked(settingsApi.get).mockResolvedValue({ retention: 100 });
+  vi.mocked(kindleApi.listSends).mockResolvedValue({
+    running: false,
+    items: [],
+  });
+};
 
 const load = async () => {
   vi.resetModules();
+  const api = await loadApi();
+  resetApiMocks(api);
+  configureApiDefaults(api);
+  subscribeUnauthorized.mockReset().mockReturnValue(() => undefined);
+
   return {
+    api,
     solid: await import('solid-js'),
     web: await import('@solidjs/web'),
     router: await import('@solidjs/router'),
@@ -19,79 +71,20 @@ const load = async () => {
   };
 };
 
-export const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), { status });
-
-const DEFAULT_BOUNDARY = '019363b8-0000-7000-8000-000000000000';
-
-const NO_CONTENT_METHODS = new Set(['PATCH', 'PUT', 'DELETE']);
-
-const readAllResponse = (init: RequestInit): Response => {
-  if (typeof init.body !== 'string') {
-    return json({ error: 'RequestFailed' }, 400);
-  }
-  try {
-    const parsed = JSON.parse(init.body) as { before?: unknown };
-    if (typeof parsed?.before === 'string' && parsed.before.length > 0) {
-      return new Response(null, { status: 204 });
-    }
-  } catch {
-    // Fall through to 400.
-  }
-  return json({ error: 'RequestFailed' }, 400);
-};
-
-const isReadAllRequest = (url: string, init: RequestInit): boolean =>
-  (init.method ?? 'GET') === 'POST' && url.split('?')[0].endsWith('/read-all');
-
-const defaultResponse = (url: string, init: RequestInit): Response => {
-  if (isReadAllRequest(url, init)) return readAllResponse(init);
-  return NO_CONTENT_METHODS.has(init.method ?? 'GET')
-    ? new Response(null, { status: 204 })
-    : json(defaultBody(url));
-};
-
-const defaultBody = (url: string): unknown => {
-  if (url.includes('/api/auth/session')) return { authenticated: true };
-  if (url.includes('/api/kindle/sends')) return { running: false, items: [] };
-  if (url.includes('/api/saved-pages/unread-count')) {
-    return { count: 0, boundary: DEFAULT_BOUNDARY };
-  }
-  if (url.includes('/api/feeds/unread-counts')) {
-    return { items: [], boundary: DEFAULT_BOUNDARY };
-  }
-  if (url.includes('/api/settings')) return { retention: 100 };
-  const path = url.split('?')[0];
-  if (path === '/api/saved-pages/order')
-    return { ids: [], boundary: DEFAULT_BOUNDARY };
-  if (path.endsWith('/order'))
-    return { groups: [], boundary: DEFAULT_BOUNDARY };
-  return { items: [], item: null };
-};
-
 class AppHarness {
   modules!: Awaited<ReturnType<typeof load>>;
-  fetchMock!: ReturnType<typeof vi.fn>;
   private readonly disposers: Array<() => void> = [];
   constructor(private readonly settleTimes: number) {}
 
-  respond = (handler: FetchHandler = () => undefined): void => {
-    this.fetchMock.mockImplementation((input: unknown, init: unknown) => {
-      const url = String(input);
-      const request = (init ?? {}) as RequestInit;
+  get api() {
+    return this.modules.api;
+  }
 
-      return Promise.resolve(
-        handler(url, request) ?? defaultResponse(url, request)
-      );
-    });
-  };
+  notifyUnauthorized = (): void => {
+    const [registration] = subscribeUnauthorized.mock.calls;
+    if (!registration) throw new Error('Missing unauthorized listener');
 
-  respondUnauthenticated = (): void => {
-    this.respond((url) =>
-      url.includes('/api/auth/session')
-        ? json({ authenticated: false })
-        : undefined
-    );
+    registration[0]();
   };
 
   settle = async (times = this.settleTimes): Promise<void> => {
@@ -119,11 +112,8 @@ class AppHarness {
 
   installHarnessLifecycle = () => {
     beforeEach(async () => {
-      this.fetchMock = vi.fn();
-      vi.stubGlobal('fetch', this.fetchMock);
       vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
       localStorage.clear();
-      this.respond();
       this.modules = await load();
       this.modules.i18n.setLocale('zh-CN');
     });

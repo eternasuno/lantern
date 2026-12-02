@@ -9,7 +9,11 @@ import {
   settingsApi,
 } from '../src/api';
 import { isUuidV7 } from '../src/api/decoders';
-import { jsonResponse } from './support/state-fixture';
+import { jsonResponse } from './support/api-responses';
+
+vi.unmock(import('../src/api/client'));
+vi.unmock(import('../src/api/feeds'));
+vi.unmock(import('../src/api/settings'));
 
 const PAGE = 'https://example.com/a';
 const B = '019363b8-0000-7000-8000-000000000000';

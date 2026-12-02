@@ -1,13 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError, feedsApi, foldersApi, savedPagesApi } from '../src/api';
 import { currentToast, dismissToast } from '../src/ui';
 import {
   addLink,
-  bodyOf,
   FEED_URL,
   feed,
   folder,
   folderName,
-  jsonResponse,
   POST_URL,
   PREVIEW,
   reset,
@@ -17,29 +16,27 @@ import {
   subscribe,
   text,
   textsOf,
-  urlOf,
 } from './support/dialog-helpers';
 
 describe('AddLinkDialog', () => {
   it('creates saved pages and reports duplicates inline', async () => {
     const created = savedPage({ id: 'created' });
-    const out = await addLink(`  ${POST_URL}  `, [
-      jsonResponse({ item: created }, 201),
-    ]);
+    vi.mocked(savedPagesApi.create).mockResolvedValueOnce(created);
+    const out = await addLink(`  ${POST_URL}  `);
 
-    expect(out.firstUrl).toBe('/api/saved-pages');
-    expect(out.firstBody).toEqual({ url: POST_URL });
+    expect(savedPagesApi.create).toHaveBeenCalledWith(POST_URL);
     expect(out.onSaved).toHaveBeenCalledWith(created);
 
     reset();
     dismissToast();
     const existing = savedPage({ id: 'existing' });
-    const found = await addLink(POST_URL, [
-      jsonResponse({ error: 'SavedPageAlreadyExists', id: 'existing' }, 409),
-      jsonResponse({ item: existing }),
-    ]);
+    vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
+      new ApiError('SavedPageAlreadyExists', 409, undefined, existing.id)
+    );
+    vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(existing);
+    const found = await addLink(POST_URL);
 
-    expect(urlOf(1)).toBe('/api/saved-pages/existing');
+    expect(savedPagesApi.getById).toHaveBeenCalledWith(existing.id);
     expect(found.onDuplicateFound).toHaveBeenCalledWith(existing);
     expect(currentToast()).toBeNull();
   });
@@ -48,80 +45,64 @@ describe('AddLinkDialog', () => {
 describe('SubscribeFeedDialog preview', () => {
   it('previews the feed, then subscribes into the chosen folder', async () => {
     const subscribed = feed({ folderId: 'folder-2' });
-    const out = await subscribe(
-      `  ${FEED_URL}  `,
-      [],
-      [
-        jsonResponse({ preview: PREVIEW }),
-        jsonResponse({ item: subscribed }, 201),
-      ]
-    );
+    vi.mocked(feedsApi.preview).mockResolvedValueOnce(PREVIEW);
+    vi.mocked(feedsApi.create).mockResolvedValueOnce(subscribed);
+    const out = await subscribe(`  ${FEED_URL}  `, []);
 
-    expect(out.firstUrl).toBe('/api/feeds/preview');
+    expect(feedsApi.preview).toHaveBeenCalledWith(FEED_URL);
     expect(textsOf('option')).toEqual(['不放入目录', 'Tech', 'News']);
 
     selectOption('folder-2');
     await submitAndSettle();
 
-    expect(bodyOf(1)).toMatchObject({ title: 'Go Blog', folderId: 'folder-2' });
+    expect(feedsApi.create).toHaveBeenCalledWith({
+      url: FEED_URL,
+      title: 'Go Blog',
+      folderId: 'folder-2',
+    });
     expect(out.onSubscribed).toHaveBeenCalledWith(subscribed);
   });
 
   it('subscribes without a folder and keeps private-feed credentials', async () => {
-    await subscribe(
-      FEED_URL,
-      [],
-      [jsonResponse({ preview: PREVIEW }), jsonResponse({ item: feed() }, 201)]
-    );
+    vi.mocked(feedsApi.preview).mockResolvedValue(PREVIEW);
+    vi.mocked(feedsApi.create).mockResolvedValue(feed());
+    await subscribe(FEED_URL, []);
     await submitAndSettle();
 
-    expect(bodyOf(1)).toMatchObject({ folderId: null });
-
-    reset();
-    await subscribe(
-      'https://user:secret@example.com/feed.xml',
-      [],
-      [jsonResponse({ preview: PREVIEW }), jsonResponse({ item: feed() }, 201)]
+    expect(feedsApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({ folderId: null })
     );
 
+    reset();
+    const privateUrl = 'https://user:secret@example.com/feed.xml';
+    await subscribe(privateUrl, []);
+
     expect(text()).toContain(FEED_URL);
-    expect(bodyOf(0)).toMatchObject({
-      url: 'https://user:secret@example.com/feed.xml',
-    });
+    expect(feedsApi.preview).toHaveBeenLastCalledWith(privateUrl);
   });
 });
 
 describe('SubscribeFeedDialog duplicates', () => {
   it('reuses a known duplicate and reloads for unknown ones', async () => {
     const existing = feed({ id: 'existing' });
-    const known = await subscribe(
-      FEED_URL,
-      [existing],
-      [
-        jsonResponse({ preview: PREVIEW }),
-        jsonResponse({ error: 'FeedAlreadyExists' }, 409),
-      ]
+    vi.mocked(feedsApi.preview).mockResolvedValue(PREVIEW);
+    vi.mocked(feedsApi.create).mockRejectedValue(
+      new ApiError('FeedAlreadyExists', 409)
     );
+    const known = await subscribe(FEED_URL, [existing]);
     await submitAndSettle();
 
     expect(known.onDuplicateFound).toHaveBeenCalledWith(existing);
     expect(currentToast()).toMatchObject({ message: '该订阅已存在' });
 
     reset();
-    const unknown = await subscribe(
-      FEED_URL,
-      [],
-      [
-        jsonResponse({ preview: PREVIEW }),
-        jsonResponse({ error: 'FeedAlreadyExists' }, 409),
-        jsonResponse({
-          items: [feed({ id: 'other', url: 'https://b.example/f' })],
-        }),
-      ]
-    );
+    vi.mocked(feedsApi.list).mockResolvedValueOnce([
+      feed({ id: 'other', url: 'https://b.example/f' }),
+    ]);
+    const unknown = await subscribe(FEED_URL, []);
     await submitAndSettle();
 
-    expect(unknown.lastUrl()).toBe('/api/feeds');
+    expect(feedsApi.list).toHaveBeenCalledWith();
     expect(unknown.onDuplicateFound).not.toHaveBeenCalled();
   });
 });
@@ -129,28 +110,24 @@ describe('SubscribeFeedDialog duplicates', () => {
 describe('FolderNameDialog', () => {
   it('creates a folder with the trimmed name and rejects empty ones', async () => {
     const created = folder('folder-1', 'Tech');
-    const out = await folderName('create', '  Tech  ', {}, [
-      jsonResponse({ item: created }, 201),
-    ]);
+    vi.mocked(foldersApi.create).mockResolvedValueOnce(created);
+    await folderName('create', '  Tech  ');
 
-    expect(out.firstUrl).toBe('/api/folders');
-    expect(out.firstBody).toEqual({ name: 'Tech' });
+    expect(foldersApi.create).toHaveBeenCalledWith('Tech');
 
     reset();
-    await folderName('create', '   ', {}, []);
+    await folderName('create', '   ');
 
     expect(text()).toContain('请输入目录名称');
   });
 
   it('renames a folder without a folder payload', async () => {
-    const out = await folderName(
-      'rename',
-      'Tech Blog',
-      { initialName: 'Tech', folderId: 'folder-1' },
-      [new Response(null, { status: 204 })]
-    );
+    vi.mocked(foldersApi.rename).mockResolvedValueOnce(undefined);
+    await folderName('rename', 'Tech Blog', {
+      initialName: 'Tech',
+      folderId: 'folder-1',
+    });
 
-    expect(out.firstUrl).toBe('/api/folders/folder-1');
-    expect(out.firstBody).toEqual({ name: 'Tech Blog' });
+    expect(foldersApi.rename).toHaveBeenCalledWith('folder-1', 'Tech Blog');
   });
 });

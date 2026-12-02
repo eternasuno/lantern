@@ -1,19 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BarrierTarget, ReadBarrier } from '../src/state/read-sync';
-import { routeDeferredWrites } from './support/mark-all-routes';
+import { apiCallCount, deferApiCall } from './support/mark-all-mocks';
 import {
   createStateTestContext,
-  jsonResponse,
-  makeFeed,
   makePage,
-  noContentResponse,
   uuid,
 } from './support/state-fixture';
 
-type ReadSyncMod = typeof import('../src/state/read-sync');
-
 const ctx = createStateTestContext();
-let readSync: ReadSyncMod;
+let readSync: typeof import('../src/state/read-sync');
 
 beforeEach(async () => {
   await ctx.reset();
@@ -29,59 +24,51 @@ const loadPages = async (
     feeds: [],
     saved: items.filter((item) => !item.read).length,
   });
-  return ctx.fetchCount();
+  return apiCallCount(ctx.api);
 };
 
 const waitRequests = (count: number) =>
-  vi.waitFor(() => expect(ctx.fetchCount()).toBe(count));
+  vi.waitFor(() => expect(apiCallCount(ctx.api)).toBe(count));
 
-const failure = () => jsonResponse({ error: 'SavedPageRepositoryError' }, 500);
-const pageTarget = (id: string, read = false) => ({
-  id,
-  kind: 'later' as const,
-  feedId: null,
-  read,
-});
-
+const failure = () => new ctx.api.ApiError('SavedPageRepositoryError', 500);
 const deferredBarrier = (affects: (entry: BarrierTarget) => boolean) => {
-  let resolve!: (outcome: 'ok' | 'failed' | 'ambiguous') => void;
-  let started = false;
-  const barrier: ReadBarrier = {
-    affects,
-    execute: () => {
-      started = true;
-      return new Promise((res) => {
-        resolve = res;
-      });
-    },
-  };
-  return {
-    barrier,
-    resolve: (outcome: 'ok' | 'failed' | 'ambiguous') => resolve(outcome),
-    started: () => started,
-  };
+  const { promise, resolve } = Promise.withResolvers<
+    'ok' | 'failed' | 'ambiguous'
+  >();
+  const execute = vi.fn(() => promise);
+  const barrier: ReadBarrier = { affects, execute };
+
+  return { barrier, resolve, execute };
 };
 
 describe('read sync: serialization', () => {
   it('never runs concurrent writes per article and sends explicit values', async () => {
     const { state, solid } = ctx;
     const before = await loadPages([makePage({ id: uuid(1018), read: false })]);
-    const first = ctx.pending();
-    const second = ctx.pending();
+    const first = deferApiCall(ctx.api.savedPagesApi.setRead);
+    const second = deferApiCall(ctx.api.savedPagesApi.setRead);
 
     const pRead = state.toggleArticleRead(uuid(1018), true);
     const pUnread = state.toggleArticleRead(uuid(1018), false);
     solid.flush();
-    expect(ctx.fetchCount()).toBe(before + 1);
-    expect(ctx.requestBody(before)).toEqual({ read: true });
+    expect(apiCallCount(ctx.api)).toBe(before + 1);
+    expect(ctx.api.savedPagesApi.setRead).toHaveBeenNthCalledWith(
+      1,
+      uuid(1018),
+      true
+    );
     expect(state.rowIds()).toContain(uuid(1018));
     expect(state.articleById(uuid(1018))?.read).toBe(false);
 
-    first.resolve(noContentResponse());
+    first.resolve();
     await waitRequests(before + 2);
-    expect(ctx.requestBody(before + 1)).toEqual({ read: false });
+    expect(ctx.api.savedPagesApi.setRead).toHaveBeenNthCalledWith(
+      2,
+      uuid(1018),
+      false
+    );
 
-    second.resolve(noContentResponse());
+    second.resolve();
     await expect(Promise.all([pRead, pUnread])).resolves.toEqual([false, true]);
   });
 });
@@ -90,8 +77,8 @@ describe('read sync: coalescing', () => {
   it('coalesces rapid toggles into the next segment', async () => {
     const { state, solid } = ctx;
     const before = await loadPages([makePage({ id: uuid(1018), read: false })]);
-    const first = ctx.pending();
-    const second = ctx.pending();
+    const first = deferApiCall(ctx.api.savedPagesApi.setRead);
+    const second = deferApiCall(ctx.api.savedPagesApi.setRead);
 
     const calls = [
       state.toggleArticleRead(uuid(1018), true),
@@ -99,17 +86,25 @@ describe('read sync: coalescing', () => {
       state.toggleArticleRead(uuid(1018), true),
       state.toggleArticleRead(uuid(1018), false),
     ];
-    expect(ctx.fetchCount()).toBe(before + 1);
-    expect(ctx.requestBody(before)).toEqual({ read: true });
+    expect(apiCallCount(ctx.api)).toBe(before + 1);
+    expect(ctx.api.savedPagesApi.setRead).toHaveBeenNthCalledWith(
+      1,
+      uuid(1018),
+      true
+    );
 
-    first.resolve(noContentResponse());
+    first.resolve();
     await waitRequests(before + 2);
-    expect(ctx.requestBody(before + 1)).toEqual({ read: false });
+    expect(ctx.api.savedPagesApi.setRead).toHaveBeenNthCalledWith(
+      2,
+      uuid(1018),
+      false
+    );
 
-    second.resolve(noContentResponse());
+    second.resolve();
     expect(await Promise.all(calls)).toEqual([false, true, false, true]);
     solid.flush();
-    expect(ctx.fetchCount()).toBe(before + 2);
+    expect(apiCallCount(ctx.api)).toBe(before + 2);
     expect(state.articleById(uuid(1018))?.read).toBe(false);
     expect(state.savedUnreadCount()).toBe(1);
   });
@@ -119,26 +114,30 @@ describe('read sync: barrier ordering', () => {
   it('orders toggles around barriers without coalescing across them', async () => {
     const { state } = ctx;
     const before = await loadPages([makePage({ id: uuid(1018), read: false })]);
-    const first = ctx.pending();
-    const afterReq = ctx.pending();
+    const first = deferApiCall(ctx.api.savedPagesApi.setRead);
+    const afterReq = deferApiCall(ctx.api.savedPagesApi.setRead);
     const gate = deferredBarrier((e) => e.kind === 'later');
 
     const p1 = state.toggleArticleRead(uuid(1018), true);
     const barrierPromise = readSync.enqueueBarrier(gate.barrier);
     const p2 = state.toggleArticleRead(uuid(1018), false);
-    expect(ctx.fetchCount()).toBe(before + 1);
-    expect(gate.started()).toBe(false);
+    expect(apiCallCount(ctx.api)).toBe(before + 1);
+    expect(gate.execute).not.toHaveBeenCalled();
 
-    first.resolve(noContentResponse());
-    await vi.waitFor(() => expect(gate.started()).toBe(true));
-    expect(ctx.fetchCount()).toBe(before + 1);
+    first.resolve();
+    await vi.waitFor(() => expect(gate.execute).toHaveBeenCalledTimes(1));
+    expect(apiCallCount(ctx.api)).toBe(before + 1);
 
     gate.resolve('ok');
     await expect(barrierPromise).resolves.toBe('ok');
     await waitRequests(before + 2);
-    expect(ctx.requestBody(before + 1)).toEqual({ read: false });
+    expect(ctx.api.savedPagesApi.setRead).toHaveBeenNthCalledWith(
+      2,
+      uuid(1018),
+      false
+    );
 
-    afterReq.resolve(noContentResponse());
+    afterReq.resolve();
     await expect(Promise.all([p1, p2])).resolves.toEqual([false, true]);
   });
 });
@@ -147,14 +146,14 @@ describe('read sync: definite and superseded failures', () => {
   it('is silent and changes nothing when superseded by a later intent', async () => {
     const { state, solid, ui } = ctx;
     const before = await loadPages([makePage({ id: uuid(1018), read: false })]);
-    const first = ctx.pending();
+    const first = deferApiCall(ctx.api.savedPagesApi.setRead);
 
     const markRead = state.toggleArticleRead(uuid(1018), true);
     const markUnread = state.toggleArticleRead(uuid(1018), false);
-    first.resolve(failure());
+    first.reject(failure());
     expect(await Promise.all([markRead, markUnread])).toEqual([false, true]);
     solid.flush();
-    expect(ctx.fetchCount()).toBe(before + 1);
+    expect(apiCallCount(ctx.api)).toBe(before + 1);
     expect(state.articleById(uuid(1018))?.read).toBe(false);
     expect(state.savedUnreadCount()).toBe(1);
     expect(ui.currentToast()).toBeNull();
@@ -163,19 +162,24 @@ describe('read sync: definite and superseded failures', () => {
   it('sends a queued unread intent after an ambiguous failure even when it equals the old confirmed value', async () => {
     const { state, solid } = ctx;
     const before = await loadPages([makePage({ id: uuid(1018), read: false })]);
-    const routed = routeDeferredWrites(ctx.fetchMock);
-    const sent = () => routed.count(`/api/saved-pages/${uuid(1018)}`);
+    const { setRead } = ctx.api.savedPagesApi;
+    const first = deferApiCall(setRead);
+    const second = deferApiCall(setRead);
+    vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
+      items: [makePage({ id: uuid(1018), read: false })],
+    });
 
     const markRead = state.toggleArticleRead(uuid(1018), true);
     const markUnread = state.toggleArticleRead(uuid(1018), false);
     solid.flush();
-    await vi.waitFor(() => expect(sent()).toBe(1));
+    await waitRequests(before + 1);
+    expect(setRead).toHaveBeenCalledExactlyOnceWith(uuid(1018), true);
 
-    routed.rejectNext(`/api/saved-pages/${uuid(1018)}`);
-    await vi.waitFor(() => expect(sent()).toBe(1));
-    expect(ctx.requestBody(before + 1)).toEqual({ read: false });
+    first.reject(new ctx.api.ApiError('NetworkError', 0));
+    await waitRequests(before + 2);
+    expect(setRead).toHaveBeenNthCalledWith(2, uuid(1018), false);
 
-    routed.resolveNext(`/api/saved-pages/${uuid(1018)}`);
+    second.resolve();
     expect(await Promise.all([markRead, markUnread])).toEqual([false, true]);
     expect(state.articleById(uuid(1018))?.read).toBe(false);
   });
@@ -186,7 +190,7 @@ describe('read sync: post-barrier rollback', () => {
     const { state, solid, ui } = ctx;
     const before = await loadPages([makePage({ id: uuid(1018), read: false })]);
     const gate = deferredBarrier((e) => e.kind === 'later');
-    const afterReq = ctx.pending();
+    const afterReq = deferApiCall(ctx.api.savedPagesApi.setRead);
 
     const barrierPromise = readSync.enqueueBarrier(gate.barrier);
     const p1 = state.toggleArticleRead(uuid(1018), true);
@@ -195,7 +199,7 @@ describe('read sync: post-barrier rollback', () => {
     await expect(barrierPromise).resolves.toBe('ok');
     await waitRequests(before + 1);
 
-    afterReq.resolve(failure());
+    afterReq.reject(failure());
     await expect(Promise.all([p1, p2])).resolves.toEqual([true, false]);
     solid.flush();
     expect(state.articleById(uuid(1018))?.read).toBe(true);
@@ -215,7 +219,7 @@ describe('read sync: snapshot merge rule', () => {
     const slowUnrelated = readSync.beginRecordSnapshot();
     const staleGet = readSync.beginRecordSnapshot();
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
     await expect(state.toggleArticleRead(uuid(1018), true)).resolves.toBe(true);
     solid.flush();
 
@@ -226,94 +230,5 @@ describe('read sync: snapshot merge rule', () => {
     expect(readSync.mergeSnapshotRead(p1Unread, freshGet.seq)).toBe(false);
     freshGet.release();
     slowUnrelated.release();
-  });
-});
-
-describe('read sync: mark-read-above', () => {
-  it('adjusts counts only for changed rows, chunks by 200, and avoids double-send', async () => {
-    const { state, solid } = ctx;
-    const before = await loadPages([
-      makePage({ id: uuid(1018), read: false }),
-      makePage({ id: uuid(1019), read: false }),
-      makePage({ id: uuid(1020), read: true }),
-    ]);
-    const first = ctx.pending();
-    const batch = ctx.pending();
-
-    const p1Req = state.toggleArticleRead(uuid(1018), true);
-    state.markReadAbove();
-    solid.flush();
-    expect(state.savedUnreadCount()).toBe(0);
-    expect(ctx.fetchCount()).toBe(before + 1);
-
-    first.resolve(noContentResponse());
-    await waitRequests(before + 2);
-    expect(ctx.requestUrl(before + 1)).toBe(`/api/saved-pages/${uuid(1019)}`);
-    batch.resolve(noContentResponse());
-    await p1Req;
-    await vi.waitFor(() => expect(readSync.queueIdle()).toBe(true));
-
-    const feedTargets = Array.from({ length: 205 }, (_, i) => ({
-      id: `f-${i}`,
-      kind: 'feed' as const,
-      feedId: makeFeed({ id: 'feed1' }).id,
-      read: false,
-    }));
-    const c1 = ctx.pending();
-    const c2 = ctx.pending();
-    readSync.requestReadMany(feedTargets);
-    await waitRequests(before + 4);
-    const bodyIds = (call: number) =>
-      (ctx.requestBody(call) as { ids: Array<string> }).ids;
-    expect(bodyIds(before + 2)).toHaveLength(200);
-    expect(bodyIds(before + 3)).toHaveLength(5);
-    c1.resolve(noContentResponse());
-    c2.resolve(noContentResponse());
-    await vi.waitFor(() => expect(readSync.queueIdle()).toBe(true));
-  });
-});
-
-describe('read sync: telemetry and session clear', () => {
-  it('tracks queueIdle, queueEpoch, and onQueueDrained', async () => {
-    const { state } = ctx;
-    await loadPages([makePage({ id: uuid(1018), read: false })]);
-    const req = ctx.pending();
-    const drained = vi.fn();
-    const off = readSync.onQueueDrained(drained);
-    const startEpoch = readSync.queueEpoch();
-
-    expect(readSync.queueIdle()).toBe(true);
-    const p1 = state.toggleArticleRead(uuid(1018), true);
-    expect(readSync.queueIdle()).toBe(false);
-    expect(readSync.queueEpoch()).toBe(startEpoch + 1);
-
-    req.resolve(noContentResponse());
-    await p1;
-    await vi.waitFor(() => expect(readSync.queueIdle()).toBe(true));
-    expect(drained).toHaveBeenCalledTimes(1);
-    off();
-    void readSync.requestRead(pageTarget(uuid(1018), true), false);
-    expect(readSync.queueEpoch()).toBe(startEpoch + 2);
-  });
-
-  it('drops queued work and suppresses toasts when session clears', async () => {
-    const { state, solid, ui } = ctx;
-    const before = await loadPages([makePage({ id: uuid(1018), read: false })]);
-    const first = ctx.pending();
-    const gate = deferredBarrier(() => true);
-
-    const p1 = readSync.requestRead(pageTarget(uuid(1018), false), true);
-    const barrierPromise = readSync.enqueueBarrier(gate.barrier);
-    state.markUnauthenticated();
-    first.resolve(failure());
-
-    await expect(p1).resolves.toBeNull();
-    await expect(barrierPromise).resolves.toBe('cleared');
-    solid.flush();
-    expect(readSync.queueIdle()).toBe(true);
-    expect(gate.started()).toBe(false);
-    expect(ctx.fetchCount()).toBe(before + 1);
-    expect(state.rowIds()).toEqual([]);
-    expect(ui.currentToast()).toBeNull();
   });
 });

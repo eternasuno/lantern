@@ -1,16 +1,17 @@
 import { flush } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import {
+  feedsApi,
+  foldersApi,
+  type SavedPage,
+  savedPagesApi,
+} from '../src/api';
 import { ArticleListBody } from '../src/components/ArticleListBody';
 import * as state from '../src/state';
 import { mountLiveList } from '../src/state/library-live';
 import { mountSidebarRefresh } from '../src/state/sidebar-refresh';
 import { mount, setupInteractions } from './support/list-helpers';
-import {
-  jsonResponse,
-  makePage,
-  savedOrder,
-  uuid,
-} from './support/state-fixture';
+import { makePage, savedOrder, uuid } from './support/state-fixture';
 import { installResizeObserver } from './support/virtual-helpers';
 
 const scope = { kind: 'later' } as const;
@@ -26,7 +27,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mountScrolledList = (): HTMLDivElement => {
+const mountScrolledList = (onAnchorRestored: () => void): HTMLDivElement => {
   const notifyResize = installResizeObserver();
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(
     rowHeight
@@ -50,6 +51,7 @@ const mountScrolledList = (): HTMLDivElement => {
     scrollTo: {
       value: ({ top }: ScrollToOptions) => {
         scroller.scrollTop = top ?? 0;
+        if (top === 80 * rowHeight) onAnchorRestored();
         // Deliver the browser's programmatic scroll event on the next rendering update.
         requestAnimationFrame(() =>
           scroller.dispatchEvent(new Event('scroll'))
@@ -58,8 +60,6 @@ const mountScrolledList = (): HTMLDivElement => {
     },
   });
   notifyResize(scroller, 150);
-  scroller.scrollTop = 20 * rowHeight;
-  scroller.dispatchEvent(new Event('scroll'));
   flush();
 
   return scroller;
@@ -73,56 +73,67 @@ const mockListResponses = () => {
     makePage({ id: uuid(160 - index) })
   );
   const pages = new Map([...added, ...initial].map((page) => [page.id, page]));
-  const contentRequests: Array<Array<string>> = [];
-  let order = savedOrder(initial, boundary);
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) => {
-      const [path, search] = url.split('?');
-      if (path === '/api/saved-pages/order') return jsonResponse(order);
-
-      const ids = new URLSearchParams(search).get('ids')?.split(',');
-      if (ids !== undefined) {
-        contentRequests.push(ids);
-        return jsonResponse({ items: ids.map((id) => pages.get(id)) });
-      }
-
-      return jsonResponse({ items: [], count: 0, boundary });
-    })
-  );
+  const order = vi.mocked(savedPagesApi.order);
+  order.mockResolvedValue(savedOrder(initial, boundary));
+  const byIds = vi.mocked(savedPagesApi.byIds);
+  byIds.mockImplementation(async (ids) => ({
+    items: ids.flatMap((id) => pages.get(id) ?? []),
+  }));
+  vi.mocked(feedsApi.list).mockResolvedValue([]);
+  vi.mocked(foldersApi.list).mockResolvedValue([]);
+  vi.mocked(feedsApi.unreadCounts).mockResolvedValue({ items: [], boundary });
+  vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
+    count: 0,
+    boundary,
+  });
 
   return {
     anchor: initial[20],
+    pages,
     firstInserted: added[0],
-    contentRequests,
+    byIds,
     insertPages: () => {
-      contentRequests.length = 0;
-      order = savedOrder([...added, ...initial], liveBoundary);
+      byIds.mockClear();
+      order.mockResolvedValue(savedOrder([...added, ...initial], liveBoundary));
     },
   };
 };
 
 it('refreshes the anchored window first after a live insertion above the viewport', async () => {
-  const { anchor, firstInserted, contentRequests, insertPages } =
+  const { anchor, firstInserted, pages, byIds, insertPages } =
     mockListResponses();
   await state.loadScopeFirstPage(scope, false);
-  const scroller = mountScrolledList();
-  await vi.waitFor(() => expect(state.articleById(anchor.id)).toBeDefined());
+  const anchorRestored = Promise.withResolvers<void>();
+  const scroller = mountScrolledList(() => anchorRestored.resolve());
+  await vi.waitFor(() => expect(state.articleById(anchor.id)).not.toBeNull());
+
+  const pending = Promise.withResolvers<{ items: Array<SavedPage> }>();
+  byIds.mockClear();
+  byIds.mockReturnValueOnce(pending.promise);
+  scroller.scrollTop = 20 * rowHeight;
+  scroller.dispatchEvent(new Event('scroll'));
+  await vi.waitFor(() => expect(byIds).toHaveBeenCalledTimes(1));
+  const [pendingIds] = byIds.mock.calls[0];
   const untrack = state.trackLibraryMount();
   const stopPolling = mountSidebarRefresh();
   const stopLive = mountLiveList();
   try {
     insertPages();
     document.dispatchEvent(new Event('visibilitychange'));
-    await vi.waitFor(() => expect(contentRequests.length).toBeGreaterThan(0));
+    // Complete the old window request before the restored scroll event reports its range.
+    await anchorRestored.promise;
+    pending.resolve({ items: pendingIds.flatMap((id) => pages.get(id) ?? []) });
+    await vi.waitFor(() => expect(byIds).toHaveBeenCalled());
 
     expect(state.listBoundary()).toBe(liveBoundary);
-    expect(contentRequests[0]).toContain(anchor.id);
-    expect(contentRequests[0]).not.toContain(firstInserted.id);
+    const firstRequest = byIds.mock.calls[0]?.[0];
+    expect(firstRequest).toContain(anchor.id);
+    expect(firstRequest).not.toContain(firstInserted.id);
     expect(scroller.scrollTop).toBe(80 * rowHeight);
   } finally {
     stopLive();
     stopPolling();
     untrack();
+    pending.resolve({ items: [] });
   }
 });

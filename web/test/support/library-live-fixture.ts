@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, vi } from 'vitest';
+import { deferApiResult } from './library-api-mocks';
 import {
   createStateTestContext,
   makeFeed,
@@ -43,30 +44,32 @@ export const settle = async (): Promise<void> => {
   ctx.solid.flush();
 };
 
-const urls = (): Array<string> =>
-  ctx.fetchMock.mock.calls.map(([url]) => String(url));
-
-export const orderCalls = (): Array<string> =>
-  urls().filter((url) => url.includes('/order'));
-
-export const windowCalls = (): Array<string> =>
-  urls().filter((url) => url.startsWith('/api/saved-pages?ids='));
+export const orderCount = (): number =>
+  vi.mocked(ctx.api.savedPagesApi.order).mock.calls.length +
+  vi.mocked(ctx.api.feedsApi.itemsOrder).mock.calls.length +
+  vi.mocked(ctx.api.foldersApi.itemsOrder).mock.calls.length +
+  vi.mocked(ctx.api.feedItemsApi.order).mock.calls.length;
 
 export const readWindow = async (items: Array<typeof first>): Promise<void> => {
-  ctx.queue({ items });
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
   ctx.state.requestWindow({ start: 0, end: items.length - 1 });
   await settle();
 };
 
 export const loadLater = async (unread = false): Promise<void> => {
-  ctx.queue(savedOrder([second, first], initialBoundary));
+  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
+    savedOrder([second, first], initialBoundary)
+  );
   await ctx.state.loadScopeFirstPage(later, unread);
 };
 
-export const startLiveRequest = () => {
-  const pending = ctx.pending();
+export const startLiveRequest = <Args extends Array<unknown>, Result>(
+  order: (...args: Args) => Promise<Result>
+) => {
+  const pending = deferApiResult(order);
   ctx.queueSidebar();
   becomeVisible();
+
   return pending;
 };
 
@@ -98,5 +101,4 @@ afterEach(() => {
   stopSidebar();
   setHidden(false);
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });

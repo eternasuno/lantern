@@ -8,6 +8,7 @@ import type {
   SavedPage,
   Settings,
 } from '../../src/api';
+import { loadApi, resetApiMocks } from './api-mock';
 
 export type StateModule = typeof import('../../src/state');
 export type I18nModule = typeof import('../../src/i18n');
@@ -29,15 +30,6 @@ export interface LoadedLibraryOptions {
   counts?: Array<FeedUnreadCount>;
   saved?: number;
 }
-
-export const jsonResponse = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-
-export const noContentResponse = (): Response =>
-  new Response(null, { status: 204 });
 
 export const makeKindleSettings = (
   overrides: Partial<Settings> = {}
@@ -96,49 +88,6 @@ export const makeItem = (
   ...overrides,
 });
 
-const createMockHelpers = (getMock: () => ReturnType<typeof vi.fn>) => {
-  const queue = (body: unknown, status = 200): void => {
-    getMock().mockResolvedValueOnce(jsonResponse(body, status));
-  };
-
-  const queueEmpty = (): void => {
-    getMock().mockResolvedValueOnce(noContentResponse());
-  };
-
-  const pending = (): { resolve: (response: Response) => void } => {
-    let resolveFn: (response: Response) => void = () => {};
-    const promise = new Promise<Response>((resolve) => {
-      resolveFn = resolve;
-    });
-    getMock().mockImplementationOnce(() => promise);
-    return { resolve: resolveFn };
-  };
-
-  const queueDeferredResponse = (body: unknown): (() => void) => {
-    const slot = pending();
-    return () => slot.resolve(jsonResponse(body));
-  };
-
-  return { queue, queueEmpty, pending, queueDeferredResponse };
-};
-
-const createInspectorHelpers = (getMock: () => ReturnType<typeof vi.fn>) => {
-  const requestUrl = (call = 0): string =>
-    String(getMock().mock.calls[call]?.[0]);
-
-  const requestInit = (call = 0): RequestInit =>
-    (getMock().mock.calls[call]?.[1] ?? {}) as RequestInit;
-
-  const requestBody = (call = 0): unknown => {
-    const body = requestInit(call).body;
-    return typeof body === 'string' ? JSON.parse(body) : body;
-  };
-
-  const fetchCount = (): number => getMock().mock.calls.length;
-
-  return { requestUrl, requestInit, requestBody, fetchCount };
-};
-
 export const uuid = (n: number): string =>
   `019363b8-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 
@@ -166,61 +115,78 @@ export const feedOrder = (
   };
 };
 
-const sidebarResponses = (options: SidebarSnapshotOptions = {}) => [
-  { items: options.feeds ?? [] },
-  { items: options.folders ?? [] },
-  { items: options.counts ?? [], boundary: DEFAULT_BOUNDARY },
-  { count: options.saved ?? 0, boundary: DEFAULT_BOUNDARY },
-];
+const queueLibrary = (
+  api: Awaited<ReturnType<typeof loadApi>>,
+  scope: LoadedLibraryOptions['scope'],
+  items: LoadedLibraryOptions['items']
+): void => {
+  if (scope.kind === 'later') {
+    const pages = items.filter(
+      (item): item is SavedPage => !('feedId' in item)
+    );
+    if (pages.length !== items.length) throw new Error('Expected saved pages');
+
+    vi.mocked(api.savedPagesApi.order).mockResolvedValueOnce(savedOrder(pages));
+    vi.mocked(api.savedPagesApi.byIds).mockResolvedValueOnce({ items: pages });
+  } else {
+    const snapshot = feedOrder(items);
+    switch (scope.kind) {
+      case 'all':
+        vi.mocked(api.feedItemsApi.order).mockResolvedValueOnce(snapshot);
+        break;
+      case 'feed':
+        vi.mocked(api.feedsApi.itemsOrder).mockResolvedValueOnce(snapshot);
+        break;
+      case 'folder':
+        vi.mocked(api.foldersApi.itemsOrder).mockResolvedValueOnce(snapshot);
+        break;
+    }
+    const feedItems = items.filter((item) => 'feedId' in item);
+    vi.mocked(api.feedItemsApi.byIds).mockResolvedValueOnce({
+      items: feedItems,
+    });
+  }
+};
 
 const createSidebarHelpers = (
-  mock: ReturnType<typeof createMockHelpers>,
-  getModules: () => { state: StateModule; solid: SolidModule }
+  getModules: () => {
+    api: Awaited<ReturnType<typeof loadApi>>;
+    state: StateModule;
+    solid: SolidModule;
+  }
 ) => {
   const queueSidebar = (options: SidebarSnapshotOptions = {}): void => {
-    for (const body of sidebarResponses(options)) {
-      mock.queue(body);
-    }
-  };
-
-  const queueDeferredSidebar = (
-    options: SidebarSnapshotOptions = {}
-  ): { resolve: () => void } => {
-    const resolvers = sidebarResponses(options).map((body) =>
-      mock.queueDeferredResponse(body)
-    );
-    return {
-      resolve: () => {
-        for (const resolve of resolvers) resolve();
-      },
-    };
+    const { api } = getModules();
+    vi.mocked(api.feedsApi.list).mockResolvedValueOnce(options.feeds ?? []);
+    vi.mocked(api.foldersApi.list).mockResolvedValueOnce(options.folders ?? []);
+    vi.mocked(api.feedsApi.unreadCounts).mockResolvedValueOnce({
+      items: options.counts ?? [],
+      boundary: DEFAULT_BOUNDARY,
+    });
+    vi.mocked(api.savedPagesApi.unreadCount).mockResolvedValueOnce({
+      count: options.saved ?? 0,
+      boundary: DEFAULT_BOUNDARY,
+    });
   };
 
   const queueLoadedLibrary = async (
     options: LoadedLibraryOptions
   ): Promise<void> => {
-    const { state, solid } = getModules();
+    const { api, state, solid } = getModules();
     if (options.feeds !== undefined) {
-      queueSidebar({
-        feeds: options.feeds,
-        counts: options.counts,
-        saved: options.saved,
-      });
+      queueSidebar(options);
       await state.refreshSidebar();
       solid.flush();
     }
-    const { items } = options;
-    mock.queue(
-      options.scope.kind === 'later'
-        ? savedOrder(items as Array<SavedPage>)
-        : feedOrder(items)
-    );
-    if (items.length > 0) mock.queue({ items });
-    await loadWindowedScope(state, options.scope, options.unreadOnly ?? false);
+
+    const { items, scope } = options;
+    queueLibrary(api, scope, items);
+
+    await loadWindowedScope(state, scope, options.unreadOnly ?? false);
     solid.flush();
   };
 
-  return { queueSidebar, queueDeferredSidebar, queueLoadedLibrary };
+  return { queueSidebar, queueLoadedLibrary };
 };
 
 export const requireArticle = (state: StateModule, id: string) => {
@@ -288,7 +254,7 @@ export const loadWindowedScope = async (
 };
 
 export const createStateTestContext = () => {
-  let fetchMock = vi.fn();
+  let api!: Awaited<ReturnType<typeof loadApi>>;
   let state!: StateModule;
   let solid!: SolidModule;
   let i18n!: I18nModule;
@@ -296,6 +262,8 @@ export const createStateTestContext = () => {
 
   const fresh = async (): Promise<void> => {
     vi.resetModules();
+    api = await loadApi();
+    resetApiMocks(api);
     solid = await import('solid-js');
     i18n = await import('../../src/i18n');
     ui = await import('../../src/ui');
@@ -303,15 +271,11 @@ export const createStateTestContext = () => {
   };
 
   const reset = async (): Promise<void> => {
-    fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
     localStorage.clear();
     await fresh();
   };
 
-  const mock = createMockHelpers(() => fetchMock);
-  const inspect = createInspectorHelpers(() => fetchMock);
-  const sidebar = createSidebarHelpers(mock, () => ({ state, solid }));
+  const sidebar = createSidebarHelpers(() => ({ api, state, solid }));
 
   return {
     get state() {
@@ -326,13 +290,11 @@ export const createStateTestContext = () => {
     get ui() {
       return ui;
     },
-    get fetchMock() {
-      return fetchMock;
+    get api() {
+      return api;
     },
     fresh,
     reset,
-    ...mock,
-    ...inspect,
     ...sidebar,
   };
 };

@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferResult, deferSidebar } from './support/d-state-mocks';
 import {
   createStateTestContext,
-  jsonResponse,
   makeFeed,
   makeFolder,
   makeItem,
   makePage,
-  noContentResponse,
   uuid,
 } from './support/state-fixture';
 
@@ -37,7 +36,9 @@ const seedPopulatedSession = async (): Promise<void> => {
     unreadOnly: true,
   });
 
-  ctx.queue({ item: makePage({ id: uuid(1017), read: true }) });
+  vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
+    makePage({ id: uuid(1017), read: true })
+  );
   await state.openArticleByRoute({ kind: 'later' }, uuid(1017));
   state.toggleEmbeddedMode();
   solid.flush();
@@ -96,7 +97,7 @@ describe('session clear: state reset', () => {
 describe('session clear: in-flight sidebar refresh', () => {
   it('ignores a sidebar refresh resolving after markUnauthenticated', async () => {
     const { state, solid } = ctx;
-    const round = ctx.queueDeferredSidebar({
+    const round = deferSidebar(ctx.api, {
       feeds: [makeFeed({ id: uuid(1001) })],
       folders: [makeFolder('d1')],
       counts: [{ feedId: uuid(1001), count: 5 }],
@@ -124,12 +125,12 @@ describe('session clear: in-flight sidebar refresh', () => {
 describe('session clear: in-flight first-page load', () => {
   it('ignores first-page load resolving after markUnauthenticated', async () => {
     const { state, solid } = ctx;
-    const page1 = ctx.pending();
+    const page1 = deferResult(ctx.api.savedPagesApi.order);
     const loading = state.loadScopeFirstPage({ kind: 'later' }, false);
     expect(state.snapshotLoading()).toBe(true);
 
     state.markUnauthenticated();
-    page1.resolve(jsonResponse({ ids: [uuid(1)], boundary: BOUNDARY }));
+    page1.resolve({ ids: [uuid(1)], boundary: BOUNDARY });
     await loading;
     solid.flush();
 
@@ -143,21 +144,27 @@ describe('session clear: in-flight first-page load', () => {
 it('discards stale window content after session clear while the new session loads', async () => {
   const { state } = ctx;
   const stale = makePage({ id: uuid(2) });
-  ctx.queue({ ids: [stale.id], boundary: BOUNDARY });
+  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce({
+    ids: [stale.id],
+    boundary: BOUNDARY,
+  });
   await state.loadScopeFirstPage({ kind: 'later' }, false);
-  const staleBatch = ctx.pending();
+  const staleBatch = deferResult(ctx.api.savedPagesApi.byIds);
   state.requestWindow({ start: 0, end: 0 });
 
   state.markUnauthenticated();
   state.markAuthenticated();
   const fresh = makePage({ id: uuid(5), read: true });
-  ctx.queue({ ids: [fresh.id], boundary: BOUNDARY });
+  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce({
+    ids: [fresh.id],
+    boundary: BOUNDARY,
+  });
   await state.loadScopeFirstPage({ kind: 'later' }, false);
-  const freshBatch = ctx.pending();
+  const freshBatch = deferResult(ctx.api.savedPagesApi.byIds);
   state.requestWindow({ start: 0, end: 0 });
 
-  staleBatch.resolve(jsonResponse({ items: [stale] }));
-  freshBatch.resolve(jsonResponse({ items: [fresh] }));
+  staleBatch.resolve({ items: [stale] });
+  freshBatch.resolve({ items: [fresh] });
   await vi.waitFor(() => expect(state.articleById(fresh.id)?.read).toBe(true));
   expect(state.rowIds()).toEqual([fresh.id]);
   expect(state.articleById(stale.id)).toBeNull();
@@ -167,7 +174,7 @@ it('discards stale window content after session clear while the new session load
 describe('session clear: in-flight reader load', () => {
   it('ignores article fetch resolving after markUnauthenticated', async () => {
     const { state, solid } = ctx;
-    const articleRes = ctx.pending();
+    const articleRes = deferResult(ctx.api.savedPagesApi.getById);
     const opening = state.openArticleByRoute({ kind: 'later' }, uuid(1018));
     expect(state.openArticleId()).toBe(uuid(1018));
     expect(state.loadingArticle()).toBe(true);
@@ -176,7 +183,7 @@ describe('session clear: in-flight reader load', () => {
     expect(state.openArticleId()).toBeNull();
     expect(state.loadingArticle()).toBe(false);
 
-    articleRes.resolve(jsonResponse({ item: makePage({ id: uuid(1018) }) }));
+    articleRes.resolve(makePage({ id: uuid(1018) }));
     await opening;
     solid.flush();
 
@@ -195,27 +202,25 @@ describe('session clear: in-flight reader extraction', () => {
       items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
       feeds: [makeFeed({ id: uuid(1001) })],
     });
-    ctx.queue({
-      item: makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
-    });
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+    );
     await state.openArticleByRoute(
       { kind: 'feed', feedId: uuid(1001) },
       uuid(1007)
     );
     solid.flush();
 
-    const extractRes = ctx.pending();
+    const extractRes = deferResult(ctx.api.feedItemsApi.extract);
     const extracting = state.toggleExtractedMode();
     expect(state.extracting()).toBe(true);
 
     state.markUnauthenticated();
     extractRes.resolve(
-      jsonResponse({
-        item: makeItem({
-          id: uuid(1007),
-          feedId: uuid(1001),
-          extractedContent: '<p>extracted</p>',
-        }),
+      makeItem({
+        id: uuid(1007),
+        feedId: uuid(1001),
+        extractedContent: '<p>extracted</p>',
       })
     );
     await extracting;
@@ -239,17 +244,17 @@ describe('session clear: in-flight feed mutations', () => {
       feeds: [feed],
     });
 
-    const moveRes = ctx.pending();
-    const orderRes = ctx.pending();
-    const modeRes = ctx.pending();
+    const moveRes = deferResult(ctx.api.feedsApi.moveToFolder);
+    const orderRes = deferResult(ctx.api.feedsApi.setOrder);
+    const modeRes = deferResult(ctx.api.feedsApi.setReaderMode);
     const moving = state.moveFeedToFolder(feed, 'd2');
     const ordering = state.changeFeedOrder(feed, 'oldest');
     const moding = state.changeFeedReaderMode(feed, 'extracted');
 
     state.markUnauthenticated();
-    moveRes.resolve(noContentResponse());
-    orderRes.resolve(noContentResponse());
-    modeRes.resolve(noContentResponse());
+    moveRes.resolve();
+    orderRes.resolve();
+    modeRes.resolve();
     await Promise.all([moving, ordering, moding]);
     solid.flush();
 
@@ -266,7 +271,7 @@ describe('session clear: in-flight read toggle failure', () => {
       scope: { kind: 'later' },
       items: [makePage({ id: uuid(1018), read: false })],
     });
-    const staleToggle = ctx.pending();
+    const staleToggle = deferResult(ctx.api.savedPagesApi.setRead);
     const staleCall = state.toggleArticleRead(uuid(1018), true);
 
     state.markUnauthenticated();
@@ -275,16 +280,16 @@ describe('session clear: in-flight read toggle failure', () => {
       scope: { kind: 'later' },
       items: [makePage({ id: uuid(1018), read: false })],
     });
-    const freshToggle = ctx.pending();
+    const freshToggle = deferResult(ctx.api.savedPagesApi.setRead);
     const freshCall = state.toggleArticleRead(uuid(1018), true);
 
-    staleToggle.resolve(jsonResponse({ error: 'RequestFailed' }, 500));
+    staleToggle.reject(new ctx.api.ApiError('RequestFailed', 500));
     await expect(staleCall).resolves.toBe(false);
     solid.flush();
 
     expect(state.articleById(uuid(1018))?.read).toBe(true);
 
-    freshToggle.resolve(noContentResponse());
+    freshToggle.resolve();
     await expect(freshCall).resolves.toBe(true);
     expect(state.articleById(uuid(1018))?.read).toBe(true);
   });

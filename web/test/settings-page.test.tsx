@@ -1,22 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppHarness, json } from './support/app-harness';
+import { describe, expect, it, vi } from 'vitest';
+import type { Settings } from '../src/api';
+import { settingsWithoutBrowserless } from './support/a2-settings';
+import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness();
 const { settle } = harness;
 harness.installHarnessLifecycle();
-let sendsState = { running: false, items: [] as Array<unknown> };
-
-const SETTINGS = {
-  retention: 50,
-  smtp: { senderEmail: 'a@b', host: 'h', port: 465, security: 'tls' },
-  kindle: { kindleEmail: 'k@b', language: 'zh' },
-};
 
 const mountSettings = async () => {
-  harness.respond((url) => {
-    if (url === '/api/settings') return json(SETTINGS);
-    if (url === '/api/kindle/sends') return json(sendsState);
-  });
+  vi.mocked(harness.api.settingsApi.get).mockResolvedValue(
+    settingsWithoutBrowserless
+  );
   const result = harness.mountApp('/settings');
   await settle(4);
   return result;
@@ -54,13 +48,7 @@ const setInput = (
 };
 
 const sendsCalls = (): number =>
-  harness.fetchMock.mock.calls.filter(
-    ([u]) => String(u) === '/api/kindle/sends'
-  ).length;
-
-beforeEach(() => {
-  sendsState = { running: false, items: [] };
-});
+  vi.mocked(harness.api.kindleApi.listSends).mock.calls.length;
 
 it('marks exactly one settings section as current when navigating', async () => {
   const { container } = await mountSettings();
@@ -86,11 +74,6 @@ it('marks exactly one settings section as current when navigating', async () => 
 });
 
 describe('retention save', () => {
-  const retentionRequests = () =>
-    harness.fetchMock.mock.calls.filter(
-      ([url]) => url === '/api/settings/retention'
-    );
-
   it.each(['1e3', '12.7', '0', '10001', '-1', ''])(
     'sends no request for %j',
     async (value) => {
@@ -100,7 +83,7 @@ describe('retention save', () => {
       save.click();
       await settle();
 
-      expect(retentionRequests()).toHaveLength(0);
+      expect(harness.api.settingsApi.updateRetention).not.toHaveBeenCalled();
       expect(save.disabled).toBe(true);
       expect(
         container.querySelector<HTMLInputElement>('input[name="retention"]')
@@ -113,23 +96,21 @@ describe('retention save', () => {
     ['1000', 1000],
     [' 5 ', 5],
   ])('sends %j as %i', async (value, retention) => {
+    const updateRetention = vi.mocked(harness.api.settingsApi.updateRetention);
+    updateRetention.mockResolvedValue(undefined);
     const { container } = await mountSettings();
     setInput(container, 'input[name="retention"]', value);
     findButton(container, '保存文章设置').click();
     await settle();
 
-    const requests = retentionRequests();
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.[1]).toMatchObject({
-      method: 'PUT',
-      body: JSON.stringify({ retention }),
-    });
+    expect(updateRetention.mock.calls).toStrictEqual([[retention]]);
   });
 });
 
 describe('kindle history refresh on section entry', () => {
   it('refreshes sends once on entering Kindle and re-enables send when finished', async () => {
-    sendsState = { running: true, items: [] };
+    const listSends = vi.mocked(harness.api.kindleApi.listSends);
+    listSends.mockResolvedValue({ running: true, items: [] });
     const { container } = await mountSettings();
     const initialCalls = sendsCalls();
 
@@ -142,7 +123,7 @@ describe('kindle history refresh on section entry', () => {
     harness.modules.solid.flush();
     expect(sendsCalls()).toBe(initialCalls + 1);
 
-    sendsState = { running: false, items: [] };
+    listSends.mockResolvedValue({ running: false, items: [] });
     navBtn(container, 1).click();
     await settle(3);
 
@@ -237,11 +218,7 @@ describe('settings secret disposal', () => {
   });
 });
 
-const mountPendingSettings = async (res: Promise<Response>) => {
-  harness.respond((url) => {
-    if (url === '/api/settings') return res;
-    if (url === '/api/kindle/sends') return json(sendsState);
-  });
+const mountPendingSettings = async () => {
   const { container } = harness.mountApp('/settings');
   await settle(3);
   return container;
@@ -258,12 +235,9 @@ const browserlessControls = (root: ParentNode) =>
 
 describe('cold-visit editing gate', () => {
   it('disables settings controls until initial GET completes', async () => {
-    let resolveSettings: (r: Response) => void = () => {};
-    const container = await mountPendingSettings(
-      new Promise<Response>((resolve) => {
-        resolveSettings = resolve;
-      })
-    );
+    const pending = Promise.withResolvers<Settings>();
+    vi.mocked(harness.api.settingsApi.get).mockReturnValue(pending.promise);
+    const container = await mountPendingSettings();
 
     const retentionInput = container.querySelector<HTMLInputElement>(
       'input[name="retention"]'
@@ -274,7 +248,7 @@ describe('cold-visit editing gate', () => {
     expect(findButton(container, '保存 Browserless 设置').disabled).toBe(true);
     expect(controls.map((el) => el?.disabled)).toEqual([true, true, true]);
 
-    resolveSettings(json({ ...SETTINGS, retention: 75 }));
+    pending.resolve({ ...settingsWithoutBrowserless, retention: 75 });
     await settle(3);
 
     expect(retentionInput?.disabled).toBe(false);
@@ -285,9 +259,11 @@ describe('cold-visit editing gate', () => {
   });
 
   it('keeps controls disabled when initial GET fails', async () => {
-    const container = await mountPendingSettings(
-      Promise.resolve(json({ error: 'SettingRepositoryError' }, 500))
+    const { settingsApi, ApiError } = harness.api;
+    vi.mocked(settingsApi.get).mockRejectedValue(
+      new ApiError('SettingRepositoryError', 500)
     );
+    const container = await mountPendingSettings();
 
     const retentionInput = container.querySelector<HTMLInputElement>(
       'input[name="retention"]'

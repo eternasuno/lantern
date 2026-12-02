@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   feedOrder,
-  jsonResponse,
   loadWindowedScope,
   makeFeed,
   makeItem,
   makePage,
-  noContentResponse,
   requireArticle,
   savedOrder,
   uuid,
@@ -25,24 +24,26 @@ describe('optimistic read toggle', () => {
   it('marks a row read optimistically and keeps it under the unread filter', async () => {
     const { state, solid } = ctx;
     const items = [makePage({ id: uuid(1018) })];
-    ctx.queue(savedOrder(items, B));
-    ctx.queue({ items });
+    vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
+      savedOrder(items, B)
+    );
+    vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
     await loadWindowedScope(state, { kind: 'later' }, true);
     ctx.queueSidebar({ saved: 1 });
     await state.refreshSidebar();
     solid.flush();
 
-    ctx.queueEmpty();
-    const before = ctx.fetchCount();
+    vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
     await expect(state.toggleArticleRead(uuid(1018), true)).resolves.toBe(true);
     solid.flush();
 
     expect(state.rowIds()).toHaveLength(1);
     expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
     expect(state.savedUnreadCount()).toBe(0);
-    expect(ctx.requestUrl(before)).toBe(`/api/saved-pages/${uuid(1018)}`);
-    expect(ctx.requestInit(before).method).toBe('PATCH');
-    expect(ctx.requestBody(before)).toEqual({ read: true });
+    expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
+      uuid(1018),
+      true
+    );
   });
 });
 
@@ -56,12 +57,14 @@ describe('feed item read toggle', () => {
       counts: [{ feedId: uuid(1001), count: 1 }],
     });
 
-    ctx.queueEmpty();
-    const before = ctx.fetchCount();
+    vi.mocked(ctx.api.feedItemsApi.setRead).mockResolvedValueOnce(undefined);
     await expect(state.toggleArticleRead(uuid(1007), true)).resolves.toBe(true);
     solid.flush();
 
-    expect(ctx.requestUrl(before)).toBe(`/api/feed-items/${uuid(1007)}`);
+    expect(ctx.api.feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith(
+      uuid(1007),
+      true
+    );
     expect(state.feedUnreadCount(uuid(1001))).toBe(0);
     expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
   });
@@ -76,7 +79,9 @@ describe('read no-op', () => {
     });
 
     await expect(state.toggleArticleRead(uuid(1018), true)).resolves.toBe(true);
-    expect(ctx.fetchCount()).toBe(2);
+    expect(ctx.api.savedPagesApi.setRead).not.toHaveBeenCalled();
+    expect(ctx.api.savedPagesApi.order).toHaveBeenCalledTimes(1);
+    expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -84,26 +89,30 @@ describe('read toggle rollback', () => {
   it('restores the confirmed state and counts of a failed read toggle', async () => {
     const { state, solid, ui, i18n } = ctx;
     const items = [makePage({ id: uuid(1018) })];
-    ctx.queue(savedOrder(items, B));
-    ctx.queue({ items });
+    vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
+      savedOrder(items, B)
+    );
+    vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
     await loadWindowedScope(state, { kind: 'later' }, false);
     ctx.queueSidebar({ saved: 1 });
     await state.refreshSidebar();
     solid.flush();
 
-    const req = ctx.pending();
-    const before = ctx.fetchCount();
+    const req = deferResult(ctx.api.savedPagesApi.setRead);
     const toggling = state.toggleArticleRead(uuid(1018), true);
     solid.flush();
     expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
     expect(state.savedUnreadCount()).toBe(0);
 
-    req.resolve(jsonResponse({ error: 'SavedPageRepositoryError' }, 500));
+    req.reject(new ctx.api.ApiError('SavedPageRepositoryError', 500));
     await expect(toggling).resolves.toBe(false);
     solid.flush();
 
-    expect(ctx.requestUrl(before)).toBe(`/api/saved-pages/${uuid(1018)}`);
-    expect(ctx.fetchCount()).toBe(before + 1);
+    expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
+      uuid(1018),
+      true
+    );
+    expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
     expect(state.articleById(state.rowIds()[0])?.read).toBe(false);
     expect(state.savedUnreadCount()).toBe(1);
     expect(ui.currentToast()?.variant).toBe('error');
@@ -127,22 +136,24 @@ describe('mark read above', () => {
       counts: [{ feedId: uuid(1001), count: 2 }],
     });
 
-    ctx.queueEmpty();
-    const before = ctx.fetchCount();
+    vi.mocked(ctx.api.feedItemsApi.markIdsRead).mockResolvedValueOnce(
+      undefined
+    );
     state.markReadAbove();
     solid.flush();
-    await vi.waitFor(() => expect(ctx.fetchCount()).toBe(before + 1));
-
-    expect(ctx.requestUrl(before)).toBe('/api/feed-items/read');
-    expect(ctx.requestBody(before)).toEqual({ ids: [uuid(1007), uuid(1008)] });
+    await vi.waitFor(() =>
+      expect(ctx.api.feedItemsApi.markIdsRead).toHaveBeenCalledExactlyOnceWith([
+        uuid(1007),
+        uuid(1008),
+      ])
+    );
     expect(
       state.rowIds().every((id) => state.articleById(id)?.read === true)
     ).toBe(true);
     expect(state.feedUnreadCount(uuid(1001))).toBe(0);
 
-    const afterBatch = ctx.fetchCount();
     state.markReadAbove();
-    expect(ctx.fetchCount()).toBe(afterBatch);
+    expect(ctx.api.feedItemsApi.markIdsRead).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -154,9 +165,11 @@ const loadPartiallyCachedFeedList = async (feedId: string) => {
   const feeds = [makeFeed({ id: feedId })];
   ctx.queueSidebar({ feeds, counts: [{ feedId, count: 27 }] });
   await state.refreshSidebar();
-  ctx.queue(feedOrder(items));
+  vi.mocked(ctx.api.feedItemsApi.order).mockResolvedValueOnce(feedOrder(items));
   await state.loadScopeFirstPage({ kind: 'all' }, false);
-  ctx.queue({ items: items.slice(5) });
+  vi.mocked(ctx.api.feedItemsApi.byIds).mockResolvedValueOnce({
+    items: items.slice(5),
+  });
   state.requestWindow({ start: 25, end: 25 });
   await vi.waitFor(() =>
     expect(requireArticle(state, items[25].id).read).toBe(false)
@@ -170,23 +183,21 @@ it('marks cached and uncached IDs through the visible end and reconciles counts 
   const { mountSidebarRefresh } = await import('../src/state/sidebar-refresh');
   const feedId = uuid(1001);
   const { items, feeds } = await loadPartiallyCachedFeedList(feedId);
-  const before = ctx.fetchCount();
   state.markReadAbove();
-  expect(ctx.fetchCount()).toBe(before);
+  expect(ctx.api.feedItemsApi.markIdsRead).not.toHaveBeenCalled();
   state.setVisibleRange({ first: 25, last: 25 });
   solid.flush();
   const stopPolling = mountSidebarRefresh();
-  const write = ctx.pending();
+  const write = deferResult(ctx.api.feedItemsApi.markIdsRead);
   ctx.queueSidebar({ feeds, counts: [{ feedId, count: 2 }] });
 
   state.markReadAbove();
 
   const expected = items.slice(0, 26).filter((item) => !item.read);
-  expect(ctx.fetchCount()).toBe(before + 1);
-  expect(ctx.requestUrl(before)).toBe('/api/feed-items/read');
-  expect(ctx.requestBody(before)).toEqual({
-    ids: expected.map(({ id }) => id),
-  });
+  expect(ctx.api.feedItemsApi.markIdsRead).toHaveBeenCalledExactlyOnceWith(
+    expected.map(({ id }) => id)
+  );
+  expect(ctx.api.feedsApi.unreadCounts).toHaveBeenCalledTimes(1);
   expect(items.slice(0, 5).map(({ id }) => state.articleById(id))).toEqual(
     Array(5).fill(null)
   );
@@ -196,9 +207,13 @@ it('marks cached and uncached IDs through the visible end and reconciles counts 
   expect(requireArticle(state, items[26].id).read).toBe(false);
   expect(state.feedUnreadCount(feedId)).toBe(7);
 
-  write.resolve(noContentResponse());
+  write.resolve();
   await vi.waitFor(() => expect(state.feedUnreadCount(feedId)).toBe(2));
-  expect(ctx.fetchCount()).toBe(before + 5);
+  expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
+  expect(ctx.api.foldersApi.list).toHaveBeenCalledTimes(2);
+  expect(ctx.api.feedsApi.unreadCounts).toHaveBeenCalledTimes(2);
+  expect(ctx.api.savedPagesApi.unreadCount).toHaveBeenCalledTimes(2);
+  expect(ctx.api.feedItemsApi.byIds).toHaveBeenCalledTimes(1);
   stopPolling();
 });
 
@@ -211,7 +226,9 @@ describe('mark read above rollback', () => {
       saved: 1,
     });
 
-    ctx.queue({ error: 'SavedPageRepositoryError' }, 500);
+    vi.mocked(ctx.api.savedPagesApi.setRead).mockRejectedValueOnce(
+      new ctx.api.ApiError('SavedPageRepositoryError', 500)
+    );
     state.markReadAbove();
     await vi.waitFor(() => expect(ui.currentToast()).not.toBeNull());
     solid.flush();

@@ -1,24 +1,16 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { createAppHarness } from './support/app-harness';
+import { makeFeed } from './support/state-fixture';
 
 beforeEach(() => {
   if (!HTMLElement.prototype.showPopover)
     HTMLElement.prototype.showPopover = () => undefined;
 });
 
-import { createAppHarness, json } from './support/app-harness';
-
 const harness = createAppHarness();
 harness.installHarnessLifecycle();
 
-const feed = {
-  id: 'feed-1',
-  title: 'Example feed',
-  url: 'https://example.com/feed',
-  folderId: null,
-  failureCount: 0,
-  readerMode: 'default',
-  order: 'newest',
-};
+const feed = makeFeed({ id: 'feed-1', title: 'Example feed' });
 
 const button = (name: string): HTMLButtonElement => {
   const found = [...document.querySelectorAll('button')].find(
@@ -31,9 +23,7 @@ const button = (name: string): HTMLButtonElement => {
 };
 
 const openFolderDialog = async (): Promise<HTMLButtonElement> => {
-  harness.respond((url) =>
-    url === '/api/feeds' ? json({ items: [feed] }) : undefined
-  );
+  vi.mocked(harness.api.feedsApi.list).mockResolvedValue([feed]);
   harness.mountApp('/later');
   await harness.settle();
   const row = button('Example feed').parentElement;
