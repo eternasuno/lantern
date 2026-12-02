@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 type settingsJSON struct {

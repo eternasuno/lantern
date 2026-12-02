@@ -5,12 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -24,13 +23,6 @@ const (
 	defaultRecordBaseBackoff   = 50 * time.Millisecond
 )
 
-// readLaterSections names the saved-page TOC section in each book language.
-var readLaterSections = map[domain.KindleLanguage]string{
-	domain.KindleLanguageChinese:  "稍后阅读",
-	domain.KindleLanguageEnglish:  "Read Later",
-	domain.KindleLanguageJapanese: "後で読む",
-}
-
 type KindleConfig struct {
 	BaseCtx          context.Context
 	KindleSends      domain.KindleSendRepository
@@ -39,7 +31,7 @@ type KindleConfig struct {
 	EPUBBuilder      domain.EPUBBuilder
 	MailSender       domain.MailSender
 	TickInterval     time.Duration
-	Now              func() time.Time
+	Now              domain.Clock
 	OnFatal          func(error)
 }
 
@@ -53,7 +45,9 @@ type KindleSender struct {
 	epubBuilder         domain.EPUBBuilder
 	mailSender          domain.MailSender
 	tickInterval        time.Duration
-	now                 func() time.Time
+	startTicker         func(time.Duration) (<-chan time.Time, func())
+	waitBackoff         func(context.Context, time.Duration) bool
+	now                 domain.Clock
 	onFatal             func(error)
 	completeBaseBackoff time.Duration
 	completeRetryBudget time.Duration
@@ -71,11 +65,6 @@ func NewKindleSender(cfg KindleConfig) *KindleSender {
 		tickInterval = defaultKindleTickInterval
 	}
 
-	now := cfg.Now
-	if now == nil {
-		now = time.Now
-	}
-
 	return &KindleSender{
 		baseCtx:             cfg.BaseCtx,
 		kindleSends:         cfg.KindleSends,
@@ -84,7 +73,9 @@ func NewKindleSender(cfg KindleConfig) *KindleSender {
 		epubBuilder:         cfg.EPUBBuilder,
 		mailSender:          cfg.MailSender,
 		tickInterval:        tickInterval,
-		now:                 now,
+		startTicker:         startTicker,
+		waitBackoff:         sleepWithContext,
+		now:                 cfg.Now,
 		onFatal:             cfg.OnFatal,
 		completeBaseBackoff: defaultCompleteBaseBackoff,
 		completeRetryBudget: defaultCompleteRetryBudget,
@@ -154,7 +145,10 @@ func (s *KindleSender) startClaimedLocked(claimed domain.ClaimedKindleSend) {
 func (s *KindleSender) StartScheduler(ctx context.Context) {
 	s.checkScheduleLogged(ctx)
 
-	tickLoop(ctx, s.tickInterval, s.checkScheduleLogged)
+	ticks, stop := s.startTicker(s.tickInterval)
+	defer stop()
+
+	tickLoop(ctx, ticks, s.checkScheduleLogged)
 }
 
 func (s *KindleSender) checkScheduleLogged(ctx context.Context) {
@@ -319,7 +313,7 @@ func (s *KindleSender) recordBookAccepted(ctx context.Context, sendID string, bo
 			return err
 		}
 
-		if attempt == recordAcceptedMaxAttempts || !sleepWithContext(writeCtx, backoff) {
+		if attempt == recordAcceptedMaxAttempts || !s.waitBackoff(writeCtx, backoff) {
 			break
 		}
 
@@ -331,115 +325,6 @@ func (s *KindleSender) recordBookAccepted(ctx context.Context, sendID string, bo
 	}
 
 	return err
-}
-
-func (s *KindleSender) loadArticle(ctx context.Context, ref domain.KindleArticleRef, language domain.KindleLanguage) (domain.KindleArticle, bool, error) {
-	page, feed, item, err := s.kindleSends.GetKindleArticle(ctx, ref)
-	if err != nil {
-		return domain.KindleArticle{}, false, err
-	}
-
-	if ref.IsSavedPage {
-		article, ok := savedPageArticle(page, readLaterSections[language])
-
-		return article, ok, nil
-	}
-
-	article, ok := s.feedItemArticle(ctx, feed, item, ref.FolderName)
-
-	return article, ok, nil
-}
-
-func savedPageArticle(page *domain.SavedPage, section string) (domain.KindleArticle, bool) {
-	if page == nil {
-		return domain.KindleArticle{}, false
-	}
-
-	return domain.KindleArticle{
-		ID:          page.ID,
-		IsSavedPage: true,
-		SourceTitle: page.URL.Host(),
-		Section:     section,
-		URL:         page.URL.RedactedString(),
-		Title:       page.Title,
-		HTMLBody:    page.Content,
-		PublishedAt: page.PublishedAt,
-	}, true
-}
-
-func (s *KindleSender) feedItemArticle(
-	ctx context.Context,
-	feed *domain.Feed,
-	item *domain.FeedItem,
-	folderName *string,
-) (domain.KindleArticle, bool) {
-	if feed == nil || item == nil {
-		return domain.KindleArticle{}, false
-	}
-
-	section := feed.Title
-	if folderName != nil {
-		section = *folderName
-	}
-
-	return domain.KindleArticle{
-		ID:          item.ID,
-		IsSavedPage: false,
-		SourceTitle: feed.Title,
-		Section:     section,
-		URL:         item.URL.RedactedString(),
-		Title:       item.Title,
-		HTMLBody:    s.feedItemBody(ctx, *feed, *item),
-		PublishedAt: item.PublishedAt,
-	}, true
-}
-
-// feedItemBody resolves the article HTML per KD-TEXT-1: the extracted mode prefers
-// cached or freshly extracted content, then fall back to the default content.
-func (s *KindleSender) feedItemBody(ctx context.Context, feed domain.Feed, item domain.FeedItem) string {
-	if feed.ReaderMode == domain.ReaderModeExtracted {
-		if extracted := s.extractedFeedItemBody(ctx, item); extracted != "" {
-			return extracted
-		}
-	}
-
-	return defaultFeedItemBody(item)
-}
-
-func (s *KindleSender) extractedFeedItemBody(ctx context.Context, item domain.FeedItem) string {
-	if item.ExtractedContent != nil {
-		return *item.ExtractedContent
-	}
-
-	return s.extractFeedItem(ctx, item)
-}
-
-func defaultFeedItemBody(item domain.FeedItem) string {
-	if item.Content != nil {
-		return *item.Content
-	}
-
-	if item.Description != nil {
-		return *item.Description
-	}
-
-	return ""
-}
-
-func (s *KindleSender) extractFeedItem(ctx context.Context, item domain.FeedItem) string {
-	extracted, err := s.webpageExtractor.ExtractWebpage(ctx, item.URL)
-	if err != nil || strings.TrimSpace(extracted.Content) == "" {
-		return ""
-	}
-
-	stored, _, err := s.feedItems.SaveExtractedContentIfEmpty(ctx, item.ID, extracted.Content)
-	if err != nil {
-		logFailure(slog.LevelError, "save kindle extracted content failed", err, "item_id", item.ID)
-	} else if stored != nil && stored.ExtractedContent != nil {
-		return *stored.ExtractedContent
-	}
-
-	return extracted.Content
 }
 
 // persistTerminalStatus persists the terminal send status in one bounded
@@ -466,7 +351,7 @@ func (s *KindleSender) persistTerminalStatus(ctx context.Context, sendID string,
 			lastErr = err
 		}
 
-		if !sleepUntilShutdownOrBudget(ctx, budgetCtx, backoff) && budgetCtx.Err() != nil {
+		if !s.sleepUntilShutdownOrBudget(ctx, budgetCtx, backoff) && budgetCtx.Err() != nil {
 			break
 		}
 
@@ -510,13 +395,13 @@ func (e sanitizedError) Unwrap() error {
 	return e.cause
 }
 
-func sleepUntilShutdownOrBudget(ctx context.Context, budgetCtx context.Context, delay time.Duration) bool {
+func (s *KindleSender) sleepUntilShutdownOrBudget(ctx context.Context, budgetCtx context.Context, delay time.Duration) bool {
 	waitCtx, cancel := context.WithCancel(budgetCtx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, cancel)
 	defer stop()
 
-	return sleepWithContext(waitCtx, delay)
+	return s.waitBackoff(waitCtx, delay)
 }
 
 func sleepWithContext(ctx context.Context, delay time.Duration) bool {

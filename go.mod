@@ -1,4 +1,4 @@
-module reader
+module github.com/eternasuno/reader
 
 go 1.27.3
 

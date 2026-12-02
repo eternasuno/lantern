@@ -4,7 +4,8 @@ Lantern is a single-user self-hosted RSS reader, read-later app, and Kindle EPUB
 
 ## Repository Layout
 
-- `cmd/reader/` — application entrypoint: config, SQLite startup migration, background workers, HTTP server.
+- `cmd/lantern/` — application entrypoint for configuration, SQLite startup migration and recovery, and dependency wiring.
+- `internal/app/` — process lifecycle for request admission and drain, and ordered shutdown of HTTP, extractions, and workers.
 - `internal/domain/` — core entities, value normalization/validation, selection/retention logic, and repository/adapter interfaces.
 - `internal/sqlite/` — SQLite connection (`modernc.org/sqlite`), goose Go migrations (`migrations/`), and repository implementations.
 - `internal/content/` — feed parsing (`gofeed`), Readability extraction (`codeberg.org/readeck/go-readability/v2`), HTML sanitization (`bluemonday`), and the webpage extractor (direct fetch, then Browserless fallback).
@@ -13,7 +14,7 @@ Lantern is a single-user self-hosted RSS reader, read-later app, and Kindle EPUB
 - `internal/mail/` — SMTP mail sender (`github.com/wneessen/go-mail`).
 - `internal/http/` — HTTP handlers (`net/http.ServeMux`), password auth + HMAC session cookie, CSRF Origin/Referer check, OPML import/export, `/healthz`.
 - `internal/worker/` — feed refresh queue/scheduler and Kindle async sender/scheduler.
-- `web/` — SolidJS 2 (`solid-js` `^2.0.0` + `@solidjs/web` `^2.0.0` + `@solidjs/router` `^2.0.0` + `@solid-primitives/i18n@next` + `@tanstack/virtual-core`) + Tailwind CSS 4 + daisyUI 5 SPA compiled by Vite 8/9 (`@solidjs/vite-plugin` `^3.0.0`) to `web/dist/` and embedded via `go:embed`.
+- `web/` — SolidJS 2 (`solid-js`, `@solidjs/web`, `@solidjs/router`, `@solid-primitives/i18n`, `@tanstack/virtual-core`) with Tailwind CSS 4 and daisyUI 5. Vite (`@solidjs/vite-plugin`) builds the SPA to `web/dist/` for `go:embed`.
 
 ## Project Skills
 
@@ -32,5 +33,15 @@ Read the relevant skill before making changes:
 - **Spec & code in sync**: update the matching `reader-spec` file in the same change when product behavior changes.
 - **Security**: never log or return secrets (`APP_PASSWORD`, `SESSION_SECRET`, Browserless token, SMTP password, or URL `user:pass@` credentials). Keep Go SSRF IP filtering enabled unless `ALLOW_PRIVATE_NETWORK=true`. Enforce parsed `Origin` (or fallback `Referer` origin when `Origin` is absent) matching `APP_URL` on every state-changing `/api/*` endpoint. The SPA page CSP forbids inline scripts (`script-src 'self'`) and article HTML renders in the page itself, so keep sanitization strict; never set page-wide `Referrer-Policy: no-referrer` (browsers then send `Origin: null` on same-origin POSTs and the CSRF check rejects them).
 - **UI decisions**: no thumbnails, no per-list summary-line setting (summary is fixed at 3 lines), no keyboard shortcuts at all (no global hotkeys, shortcuts dialog, or user-menu item), no end-of-article next card, no manual refresh menu item, no "open in new page" list option; `+` beside `订阅源` opens the add-feed dialog directly and folders are created only from `移动到`. Details live in `reader-spec`.
+- **Test isolation**: Go tests never touch disk, network, sockets, or real time; inject clocks, dialers, spools, and in-memory SQLite instead, and the suite must pass under `-race -timeout=30s`. Frontend UI/state tests `vi.mock` the `src/api/` modules; only `test/api-*` tests stub `fetch`. Details in `reader-engineering` Testing.
 - **Resource bounds**: every outbound HTTP request, feed parse, image download, list `limit`, and refresh worker pool must have explicit bounds/timeouts.
-- **Verification**: run `go test -race -timeout=60s ./...`, `go tool golangci-lint run ./...` (includes `govet`), and frontend typecheck/lint/test/build under `web/` (`pnpm --dir web check`, `pnpm --dir web test`, `pnpm --dir web build`), and verify UI changes in a browser when touching layout or article rendering.
+
+## Verification
+
+| Command | Runs |
+| --- | --- |
+| `devenv shell -- check` | golangci-lint (including `govet`) and web typecheck and lint |
+| `devenv shell -- tests` | Go race tests and web tests |
+| `pnpm --dir web build` | Production SPA build (required before `go build` because of `go:embed`) |
+
+Verify UI changes in a browser when touching layout or article rendering.

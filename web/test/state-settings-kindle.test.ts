@@ -1,89 +1,49 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../src/api';
 import type { SettingsDrafts } from '../src/state';
-import { makeKindleSettings as makeSettings } from './support/state-fixture';
+import {
+  createStateTestContext,
+  makeKindleSettings as makeSettings,
+} from './support/state-fixture';
 
 vi.mock('../src/state/browserTimezone', () => ({
   browserTimezone: () => 'Asia/Shanghai',
 }));
 
-type StateModule = typeof import('../src/state');
-type I18nModule = typeof import('../src/i18n');
-type UiModule = typeof import('../src/ui');
 type StoreSetter = import('solid-js').StoreSetter<SettingsDrafts>;
 
-let state: StateModule;
-let solid: typeof import('solid-js');
-let i18n: I18nModule;
-let ui: UiModule;
-let fetchMock: ReturnType<typeof vi.fn>;
+const ctx = createStateTestContext();
 let drafts: SettingsDrafts;
 let setDrafts: StoreSetter;
 let disposeRoot: (() => void) | undefined;
 
-const fresh = async (): Promise<void> => {
-  disposeRoot?.();
-  vi.resetModules();
-  solid = await import('solid-js');
-  i18n = await import('../src/i18n');
-  ui = await import('../src/ui');
-  state = await import('../src/state');
-  disposeRoot = solid.createRoot((dispose) => {
-    const [store, setStore] = solid.createStore<SettingsDrafts>(
-      state.draftsFromSettings(null)
+beforeEach(async () => {
+  await ctx.reset();
+  disposeRoot = ctx.solid.createRoot((dispose) => {
+    const [store, setStore] = ctx.solid.createStore<SettingsDrafts>(
+      ctx.state.draftsFromSettings(null)
     );
     drafts = store;
     setDrafts = setStore;
     return dispose;
   });
-};
+});
 
 afterEach(() => {
   disposeRoot?.();
   disposeRoot = undefined;
 });
 
-beforeEach(async () => {
-  fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
-  localStorage.clear();
-  await fresh();
-});
-
-const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-
-const noContent = (): Response => new Response(null, { status: 204 });
-
-const queue = (body: unknown, status = 200): void => {
-  fetchMock.mockResolvedValueOnce(json(body, status));
-};
-
-const queueEmpty = (): void => {
-  fetchMock.mockResolvedValueOnce(noContent());
-};
-
-const requestUrl = (call = 0): string =>
-  String(fetchMock.mock.calls[call]?.[0]);
-
-const requestInit = (call = 0): RequestInit =>
-  (fetchMock.mock.calls[call]?.[1] ?? {}) as RequestInit;
-
-const requestBody = (call = 0): unknown => {
-  const body = requestInit(call).body;
-  return typeof body === 'string' ? JSON.parse(body) : body;
-};
-
 const load = async (loaded: Settings = makeSettings()): Promise<void> => {
-  queue(loaded);
-  queue({ running: false, items: [] });
-  await state.loadSettings((next) => {
-    setDrafts(() => state.draftsFromSettings(next));
+  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
+  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+    running: false,
+    items: [],
   });
-  solid.flush();
+  await ctx.state.loadSettings((next) => {
+    setDrafts(() => ctx.state.draftsFromSettings(next));
+  });
+  ctx.solid.flush();
 };
 
 const SAVED_KINDLE = {
@@ -95,7 +55,7 @@ const SAVED_KINDLE = {
 
 const edit = (patch: Partial<SettingsDrafts>): void => {
   setDrafts((d) => ({ ...d, ...patch }));
-  solid.flush();
+  ctx.solid.flush();
 };
 
 const loadWithoutSchedule = (): Promise<void> =>
@@ -105,19 +65,21 @@ const loadWithoutSchedule = (): Promise<void> =>
     })
   );
 
-/** Saves successfully and answers the follow-up `GET /api/settings` with `reread`. */
+/** Saves successfully and answers the follow-up settings request with `reread`. */
 const saveRereading = async (reread: Settings): Promise<void> => {
-  queueEmpty();
-  queue(reread);
-  await expect(state.saveKindle(drafts, setDrafts)).resolves.toBe(true);
-  solid.flush();
+  vi.mocked(ctx.api.settingsApi.updateKindle).mockResolvedValueOnce(undefined);
+  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(reread);
+  await expect(ctx.state.saveKindle(drafts, setDrafts)).resolves.toBe(true);
+  ctx.solid.flush();
 };
 
 const saveWithoutReread = async (): Promise<void> => {
-  queueEmpty();
-  queue({ error: 'SettingRepositoryError' }, 500);
-  await expect(state.saveKindle(drafts, setDrafts)).resolves.toBe(true);
-  solid.flush();
+  vi.mocked(ctx.api.settingsApi.updateKindle).mockResolvedValueOnce(undefined);
+  vi.mocked(ctx.api.settingsApi.get).mockRejectedValueOnce(
+    new ctx.api.ApiError('SettingRepositoryError', 500)
+  );
+  await expect(ctx.state.saveKindle(drafts, setDrafts)).resolves.toBe(true);
+  ctx.solid.flush();
 };
 
 describe('kindle save', () => {
@@ -129,7 +91,7 @@ describe('kindle save', () => {
       scheduleHour: 7,
       scheduleMinute: 30,
     });
-    expect(state.isSectionDirty('kindle', drafts)).toBe(true);
+    expect(ctx.state.isSectionDirty('kindle', drafts)).toBe(true);
     const savedKindle = {
       kindleEmail: 'new@kindle.com',
       language: 'zh' as const,
@@ -139,22 +101,25 @@ describe('kindle save', () => {
 
     await saveRereading(makeSettings({ retention: 999, kindle: savedKindle }));
 
-    expect(requestUrl(2)).toBe('/api/settings/kindle');
-    expect(requestInit(2).method).toBe('PUT');
-    const body = requestBody(2) as Record<string, unknown>;
+    const body = vi.mocked(ctx.api.settingsApi.updateKindle).mock.calls[0]?.[0];
     expect(body).toEqual({
       kindleEmail: 'new@kindle.com',
       language: 'zh',
       schedule: { hour: 7, minute: 30, timezone: 'Europe/Paris' },
     });
-    expect('timezone' in body).toBe(false);
-    expect(requestUrl(3)).toBe('/api/settings');
-    expect(state.settings()?.retention).toBe(100);
-    expect(state.settings()?.kindle).toEqual(savedKindle);
+    expect('timezone' in (body ?? {})).toBe(false);
+    expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(2);
+    expect(
+      vi.mocked(ctx.api.settingsApi.get).mock.invocationCallOrder[1]
+    ).toBeGreaterThan(
+      vi.mocked(ctx.api.settingsApi.updateKindle).mock.invocationCallOrder[0]
+    );
+    expect(ctx.state.settings()?.retention).toBe(100);
+    expect(ctx.state.settings()?.kindle).toEqual(savedKindle);
     expect(drafts.kindleEmail).toBe('new@kindle.com');
-    expect(state.isSectionDirty('kindle', drafts)).toBe(false);
-    expect(ui.currentToast()?.message).toBe(
-      String(i18n.t('settings.kindleSavedToast'))
+    expect(ctx.state.isSectionDirty('kindle', drafts)).toBe(false);
+    expect(ctx.ui.currentToast()?.message).toBe(
+      String(ctx.i18n.t('settings.kindleSavedToast'))
     );
   });
 });
@@ -175,12 +140,12 @@ describe('kindle schedule enable', () => {
       })
     );
 
-    expect(requestBody(2)).toEqual({
+    expect(ctx.api.settingsApi.updateKindle).toHaveBeenCalledWith({
       kindleEmail: 'kindle@example.com',
       language: 'zh',
       schedule: { hour: 8, minute: 0, timezone: 'Asia/Shanghai' },
     });
-    expect(state.isSectionDirty('kindle', drafts)).toBe(false);
+    expect(ctx.state.isSectionDirty('kindle', drafts)).toBe(false);
   });
 });
 
@@ -195,13 +160,13 @@ describe('kindle schedule disable', () => {
 
     await saveRereading(makeSettings({ kindle: disabledKindle }));
 
-    const body = requestBody(2) as Record<string, unknown>;
+    const body = vi.mocked(ctx.api.settingsApi.updateKindle).mock.calls[0]?.[0];
     expect(body).toEqual(disabledKindle);
-    expect('schedule' in body).toBe(false);
-    expect('timezone' in body).toBe(false);
-    expect(state.settings()?.kindle).toEqual(disabledKindle);
-    expect(state.settings()?.kindle?.nextSendAt).toBeUndefined();
-    expect(state.isSectionDirty('kindle', drafts)).toBe(false);
+    expect('schedule' in (body ?? {})).toBe(false);
+    expect('timezone' in (body ?? {})).toBe(false);
+    expect(ctx.state.settings()?.kindle).toEqual(disabledKindle);
+    expect(ctx.state.settings()?.kindle?.nextSendAt).toBeUndefined();
+    expect(ctx.state.isSectionDirty('kindle', drafts)).toBe(false);
   });
 
   it('does not send an edited timezone while scheduled sending stays off', async () => {
@@ -214,10 +179,10 @@ describe('kindle schedule disable', () => {
       })
     );
 
-    const body = requestBody(2) as Record<string, unknown>;
+    const body = vi.mocked(ctx.api.settingsApi.updateKindle).mock.calls[0]?.[0];
     expect(body).toEqual({ kindleEmail: 'other@kindle.com', language: 'zh' });
-    expect('timezone' in body).toBe(false);
-    expect(state.isSectionDirty('kindle', drafts)).toBe(false);
+    expect('timezone' in (body ?? {})).toBe(false);
+    expect(ctx.state.isSectionDirty('kindle', drafts)).toBe(false);
   });
 });
 
@@ -228,15 +193,15 @@ describe('kindle save fallback', () => {
 
     await saveWithoutReread();
 
-    expect(state.settings()?.kindle).toEqual({
+    expect(ctx.state.settings()?.kindle).toEqual({
       kindleEmail: 'fallback@kindle.com',
       language: 'zh',
       schedule: { hour: 9, minute: 0, timezone: 'Asia/Shanghai' },
     });
-    expect(state.settings()?.kindle?.nextSendAt).toBeUndefined();
-    expect(state.isSectionDirty('kindle', drafts)).toBe(false);
-    expect(ui.currentToast()?.message).toBe(
-      String(i18n.t('settings.kindleSavedToast'))
+    expect(ctx.state.settings()?.kindle?.nextSendAt).toBeUndefined();
+    expect(ctx.state.isSectionDirty('kindle', drafts)).toBe(false);
+    expect(ctx.ui.currentToast()?.message).toBe(
+      String(ctx.i18n.t('settings.kindleSavedToast'))
     );
   });
 
@@ -253,7 +218,7 @@ describe('kindle save fallback', () => {
 
       await saveWithoutReread();
 
-      expect(state.settings()?.kindle?.nextSendAt).toBeUndefined();
+      expect(ctx.state.settings()?.kindle?.nextSendAt).toBeUndefined();
     }
   );
 
@@ -263,7 +228,7 @@ describe('kindle save fallback', () => {
 
     await saveWithoutReread();
 
-    expect(state.settings()?.kindle).toEqual({
+    expect(ctx.state.settings()?.kindle).toEqual({
       ...SAVED_KINDLE,
       kindleEmail: 'fallback@kindle.com',
       language: 'zh',
@@ -290,14 +255,20 @@ describe('kindle save failure', () => {
     async ({ error, status, email, initial }) => {
       await load(initial);
       setDrafts((d) => ({ ...d, kindleEmail: email }));
-      solid.flush();
-      queue({ error }, status);
+      ctx.solid.flush();
+      vi.mocked(ctx.api.settingsApi.updateKindle).mockRejectedValueOnce(
+        new ctx.api.ApiError(error, status)
+      );
 
-      await expect(state.saveKindle(drafts, setDrafts)).resolves.toBe(false);
-      solid.flush();
-      expect(state.settings()?.kindle).toEqual(initial.kindle);
-      expect(ui.currentToast()?.message).toBe(i18n.translateErrorCode(error));
-      expect(state.isSaving()).toBe(false);
+      await expect(ctx.state.saveKindle(drafts, setDrafts)).resolves.toBe(
+        false
+      );
+      ctx.solid.flush();
+      expect(ctx.state.settings()?.kindle).toEqual(initial.kindle);
+      expect(ctx.ui.currentToast()?.message).toBe(
+        ctx.i18n.translateErrorCode(error)
+      );
+      expect(ctx.state.isSaving()).toBe(false);
     }
   );
 });

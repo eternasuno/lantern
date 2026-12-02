@@ -1,8 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createStateTestContext,
   feedOrder,
-  jsonResponse,
   loadWindowedScope,
   makeFeed,
   makeItem,
@@ -30,7 +29,7 @@ describe('first page load', () => {
       ],
     });
 
-    expect(ctx.requestUrl()).toBe('/api/saved-pages/order?unread=false');
+    expect(ctx.api.savedPagesApi.order).toHaveBeenCalledWith({ unread: false });
     expect(state.rowIds()).toHaveLength(2);
     expect(requireArticle(state, state.rowIds()[0]).kind).toBe('later');
     expect(
@@ -48,36 +47,36 @@ describe('first page load', () => {
 describe('first page params', () => {
   it('passes unread on single-feed snapshots', async () => {
     const { state, solid } = ctx;
-    ctx.queue(feedOrder([], B));
+    const order = vi.mocked(ctx.api.feedsApi.itemsOrder);
+    order.mockResolvedValueOnce(feedOrder([], B));
     await state.loadScopeFirstPage({ kind: 'feed', feedId: uuid(1001) }, true);
     solid.flush();
-    expect(ctx.requestUrl()).toBe(
-      `/api/feeds/${uuid(1001)}/items/order?unread=true`
-    );
+    expect(order).toHaveBeenCalledWith(uuid(1001), { unread: true });
     expect(state.listBoundary()).toBe(B);
     expect(state.activeUnreadOnly()).toBe(true);
   });
 
   it('keeps the routed article in unread-only snapshots (LIB-FILTER-1)', async () => {
     const { state } = ctx;
+    const feedOrderMock = vi.mocked(ctx.api.feedItemsApi.order);
+    const savedOrderMock = vi.mocked(ctx.api.savedPagesApi.order);
     const open = uuid(1007);
     state.setRouteArticleId(open);
     try {
-      ctx.queue(feedOrder([], B));
+      feedOrderMock.mockResolvedValueOnce(feedOrder([], B));
       await state.loadScopeFirstPage({ kind: 'all' }, true);
-      expect(ctx.requestUrl()).toBe(
-        `/api/feed-items/order?unread=true&keep=${open}`
-      );
+      expect(feedOrderMock).toHaveBeenNthCalledWith(1, {
+        unread: true,
+        keep: open,
+      });
 
-      ctx.queue({ boundary: B, ids: [] });
+      savedOrderMock.mockResolvedValueOnce({ boundary: B, ids: [] });
       await state.loadScopeFirstPage({ kind: 'later' }, true);
-      expect(ctx.requestUrl(1)).toBe(
-        `/api/saved-pages/order?unread=true&keep=${open}`
-      );
+      expect(savedOrderMock).toHaveBeenCalledWith({ unread: true, keep: open });
 
-      ctx.queue(feedOrder([], B));
+      feedOrderMock.mockResolvedValueOnce(feedOrder([], B));
       await state.loadScopeFirstPage({ kind: 'all' }, false);
-      expect(ctx.requestUrl(2)).toBe('/api/feed-items/order?unread=false');
+      expect(feedOrderMock).toHaveBeenNthCalledWith(2, { unread: false });
     } finally {
       state.setRouteArticleId(null);
     }
@@ -90,19 +89,20 @@ describe('routed article changes during a load', () => {
     const [a, b] = [uuid(1007), uuid(1008)];
     state.setRouteArticleId(a);
     try {
-      const stale = ctx.pending();
+      const order = vi.mocked(ctx.api.feedItemsApi.order);
+      const stale = Promise.withResolvers<Awaited<ReturnType<typeof order>>>();
+      order.mockReturnValueOnce(stale.promise);
       const load = state.loadScopeFirstPage({ kind: 'all' }, true);
       state.setRouteArticleId(b);
-      ctx.queue(
+      order.mockResolvedValueOnce(
         feedOrder([makeItem({ id: b, feedId: uuid(1001), read: true })], B)
       );
-      stale.resolve(jsonResponse(feedOrder([], B)));
+      stale.resolve(feedOrder([], B));
       await load;
       solid.flush();
 
-      expect(ctx.requestUrl(1)).toBe(
-        `/api/feed-items/order?unread=true&keep=${b}`
-      );
+      expect(order).toHaveBeenNthCalledWith(1, { unread: true, keep: a });
+      expect(order).toHaveBeenNthCalledWith(2, { unread: true, keep: b });
       expect(state.rowIds()).toEqual([b]);
     } finally {
       state.setRouteArticleId(null);
@@ -114,16 +114,17 @@ describe('scope endpoints', () => {
   it('uses the folder and all-feeds endpoints', async () => {
     const { state, solid } = ctx;
     const items = [makeItem({ id: uuid(1007), feedId: uuid(1001) })];
-    ctx.queue(feedOrder(items, B));
-    ctx.queue({ items });
+    const { feedItemsApi, foldersApi } = ctx.api;
+    vi.mocked(foldersApi.itemsOrder).mockResolvedValueOnce(feedOrder(items, B));
+    vi.mocked(feedItemsApi.byIds).mockResolvedValueOnce({ items });
     await loadWindowedScope(state, { kind: 'folder', folderId: 'd1' }, false);
     solid.flush();
-    expect(ctx.requestUrl()).toBe('/api/folders/d1/items/order?unread=false');
+    expect(foldersApi.itemsOrder).toHaveBeenCalledWith('d1', { unread: false });
     expect(requireArticle(state, state.rowIds()[0]).kind).toBe('feed');
 
-    ctx.queue(feedOrder([], B));
+    vi.mocked(feedItemsApi.order).mockResolvedValueOnce(feedOrder([], B));
     await loadWindowedScope(state, { kind: 'all' }, false);
-    expect(ctx.requestUrl(2)).toBe('/api/feed-items/order?unread=false');
+    expect(feedItemsApi.order).toHaveBeenCalledWith({ unread: false });
     expect(state.rowIds()).toHaveLength(0);
   });
 });

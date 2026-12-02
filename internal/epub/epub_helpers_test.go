@@ -10,6 +10,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"github.com/eternasuno/reader/internal/domain"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -17,23 +18,34 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"reader/internal/domain"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // testCoverImage keeps the static cover entry tiny so size-limit tests stay
 // calibrated to their article payloads.
 var testCoverImage = []byte{0xff, 0xd8, 0xff, 0xd9}
 
+func fixedEPUBTime() time.Time {
+	return time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC)
+}
+
 func newTestBuilder(cfg Config) *Builder {
+	if cfg.Now == nil {
+		cfg.Now = fixedEPUBTime
+	}
+
 	if cfg.CoverImage == nil {
 		cfg.CoverImage = testCoverImage
 	}
 
-	return NewBuilder(cfg)
+	builder := NewBuilder(cfg)
+	builder.spool = &memSpool{files: make(map[string][]byte)}
+
+	return builder
 }
 
 type fakeImage struct {
@@ -109,9 +121,8 @@ func progressiveTestJPEG(t *testing.T, baseline []byte) []byte {
 type blockingImageFetcher struct {
 	fastURL  string
 	fastData []byte
-	slowURL  string
-	gate     <-chan struct{}
 	calls    atomic.Int64
+	timedOut atomic.Bool
 }
 
 func (f *blockingImageFetcher) FetchImage(ctx context.Context, rawURL string) ([]byte, string, string, error) {
@@ -121,12 +132,10 @@ func (f *blockingImageFetcher) FetchImage(ctx context.Context, rawURL string) ([
 		return f.fastData, "image/png", ".png", nil
 	}
 
-	select {
-	case <-ctx.Done():
-		return nil, "", "", ctx.Err()
-	case <-f.gate:
-		return f.fastData, "image/png", ".png", nil
-	}
+	<-ctx.Done()
+	f.timedOut.Store(errors.Is(ctx.Err(), context.DeadlineExceeded))
+
+	return nil, "", "", ctx.Err()
 }
 
 func encodeTestJPEG(t *testing.T, width int, height int) []byte {

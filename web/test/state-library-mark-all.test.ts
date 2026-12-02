@@ -1,19 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  answerLibraryRead,
-  routeDeferredWrites,
-} from './support/mark-all-routes';
+  apiCallCount,
+  deferApiCall,
+  loadLater,
+  mockSidebar,
+} from './support/mark-all-mocks';
 import {
   createStateTestContext,
   feedOrder,
-  jsonResponse,
-  loadWindowedScope,
   makeFeed,
   makeItem,
   makePage,
   mountTestWindow,
-  noContentResponse,
-  savedOrder,
   uuid,
   waitForWindow,
 } from './support/state-fixture';
@@ -28,65 +26,39 @@ beforeEach(async () => {
   await ctx.reset();
 });
 
-/** Loads `/later` with an explicit boundary so ids at or below `boundary` are covered by mark-all. */
-const loadLater = async (
-  items: Array<ReturnType<typeof makePage>>,
-  boundary = B2
-): Promise<void> => {
-  ctx.queue(savedOrder(items, boundary));
-  if (items.length > 0) ctx.queue({ items });
-  await loadWindowedScope(ctx.state, { kind: 'later' }, false);
-  ctx.solid.flush();
-};
-
-/** Answers `/api/feed-items` list reloads with one feed item read, other GETs with defaults. */
-const routeAllListReload = (): void => {
-  ctx.fetchMock.mockImplementation((input: unknown, init?: RequestInit) => {
-    const url = String(input);
-    if ((init?.method ?? 'GET') !== 'GET') {
-      return Promise.resolve(noContentResponse());
-    }
-    const items = [
-      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
-    ];
-    if (url.startsWith('/api/feed-items/order?'))
-      return Promise.resolve(jsonResponse(feedOrder(items, B2)));
-    if (url.startsWith('/api/feed-items?ids='))
-      return Promise.resolve(jsonResponse({ items }));
-    return answerLibraryRead(url);
-  });
-};
-
 describe('mark-all barrier ordering', () => {
   it('waits for earlier toggles and holds later toggles until mark-all finishes', async () => {
     const { state, solid } = ctx;
-    await loadLater([makePage({ id: B1 }), makePage({ id: B2 })]);
-    const routed = routeDeferredWrites(ctx.fetchMock);
+    await loadLater(ctx, [makePage({ id: B1 }), makePage({ id: B2 })], B2);
+    const { setRead, markAllRead } = ctx.api.savedPagesApi;
+    const firstWrite = deferApiCall(setRead);
+    const barrier = deferApiCall(markAllRead);
+    const lastWrite = deferApiCall(setRead);
+    mockSidebar(ctx.api);
 
     const pPrior = state.toggleArticleRead(B1, true);
     const marking = state.markScopeAllRead({ kind: 'later' });
     const pLater = state.toggleArticleRead(B2, false);
     solid.flush();
 
-    expect(routed.order).toEqual([`PATCH /api/saved-pages/${B1}`]);
+    expect(setRead).toHaveBeenCalledExactlyOnceWith(B1, true);
+    expect(markAllRead).not.toHaveBeenCalled();
 
-    routed.resolveNext(`/api/saved-pages/${B1}`);
+    firstWrite.resolve();
     await vi.waitFor(() =>
-      expect(routed.count('/api/saved-pages/read-all')).toBe(1)
+      expect(markAllRead).toHaveBeenCalledExactlyOnceWith(B2)
+    );
+    expect(setRead).toHaveBeenCalledTimes(1);
+
+    barrier.resolve();
+    await vi.waitFor(() =>
+      expect(setRead).toHaveBeenNthCalledWith(2, B2, false)
     );
 
-    routed.resolveNext('/api/saved-pages/read-all');
-    await vi.waitFor(() =>
-      expect(routed.count(`/api/saved-pages/${B2}`)).toBe(1)
-    );
-
-    routed.resolveNext(`/api/saved-pages/${B2}`);
+    lastWrite.resolve();
     await Promise.all([pPrior, marking, pLater]);
-    expect(routed.order).toEqual([
-      `PATCH /api/saved-pages/${B1}`,
-      'POST /api/saved-pages/read-all',
-      `PATCH /api/saved-pages/${B2}`,
-    ]);
+    expect(setRead).toHaveBeenCalledTimes(2);
+    expect(markAllRead).toHaveBeenCalledTimes(1);
     expect(state.rowIds().map((id) => state.articleById(id)?.read)).toEqual([
       true,
       false,
@@ -101,24 +73,23 @@ describe('mark-all repeat clicks', () => {
       scope: { kind: 'later' },
       items: [makePage({ id: uuid(1018) })],
     });
-    const routed = routeDeferredWrites(ctx.fetchMock);
+    const { markAllRead } = ctx.api.savedPagesApi;
+    const firstWrite = deferApiCall(markAllRead);
+    const secondWrite = deferApiCall(markAllRead);
+    mockSidebar(ctx.api);
 
     const first = state.markScopeAllRead({ kind: 'later' });
     const second = state.markScopeAllRead({ kind: 'later' });
     solid.flush();
     expect(state.isMarkingScope({ kind: 'later' })).toBe(true);
-    await vi.waitFor(() =>
-      expect(routed.count('/api/saved-pages/read-all')).toBe(1)
-    );
+    await vi.waitFor(() => expect(markAllRead).toHaveBeenCalledTimes(1));
 
-    routed.resolveNext('/api/saved-pages/read-all');
+    firstWrite.resolve();
     await first;
     expect(state.isMarkingScope({ kind: 'later' })).toBe(true);
-    await vi.waitFor(() =>
-      expect(routed.count('/api/saved-pages/read-all')).toBe(1)
-    );
+    await vi.waitFor(() => expect(markAllRead).toHaveBeenCalledTimes(2));
 
-    routed.resolveNext('/api/saved-pages/read-all');
+    secondWrite.resolve();
     await second;
     expect(state.isMarkingScope({ kind: 'later' })).toBe(false);
   });
@@ -127,29 +98,30 @@ describe('mark-all repeat clicks', () => {
 describe('mark-all boundary fallback and errors', () => {
   it('fetches the count endpoint for boundary on first click without publishing to sidebar', async () => {
     const { state, solid } = ctx;
-    ctx.queue({
+    const { feedItemsApi, feedsApi } = ctx.api;
+    vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
       items: [{ feedId: uuid(1001), count: 3 }],
       boundary: B_COUNT,
     });
-    const writeSlot = ctx.pending();
+    const writeSlot = deferApiCall(feedItemsApi.markAllRead);
     ctx.queueSidebar({ feeds: [makeFeed({ id: uuid(1001) })], counts: [] });
 
-    const before = ctx.fetchCount();
     const marking = state.markScopeAllRead({ kind: 'all' });
     solid.flush();
     // The write stays in flight, so this snapshot is taken after the boundary fetch resolved and
     // before the post-success sidebar refresh that would publish counts.
     await vi.waitFor(() =>
-      expect(ctx.fetchCount()).toBeGreaterThanOrEqual(before + 2)
+      expect(feedItemsApi.markAllRead).toHaveBeenCalledExactlyOnceWith(B_COUNT)
     );
 
-    expect(ctx.requestUrl(before)).toBe('/api/feeds/unread-counts');
+    expect(feedsApi.unreadCounts).toHaveBeenCalledExactlyOnceWith();
+    expect(vi.mocked(feedsApi.unreadCounts)).toHaveBeenCalledBefore(
+      vi.mocked(feedItemsApi.markAllRead)
+    );
     expect(state.feedCountsBoundary()).toBeNull();
     expect(state.feedUnreadCount(uuid(1001))).toBe(0);
-    expect(ctx.requestUrl(before + 1)).toBe('/api/feed-items/read-all');
-    expect(ctx.requestBody(before + 1)).toEqual({ before: B_COUNT });
 
-    writeSlot.resolve(noContentResponse());
+    writeSlot.resolve();
     await marking;
   });
 });
@@ -157,14 +129,16 @@ describe('mark-all boundary fallback and errors', () => {
 describe('mark-all fallback count fetch error', () => {
   it('toasts and skips write and reload when the fallback count fetch fails', async () => {
     const { state, solid, ui, i18n } = ctx;
-    const before = ctx.fetchCount();
-    ctx.queue({ error: 'SavedPageRepositoryError' }, 500);
+    const { ApiError, savedPagesApi } = ctx.api;
+    vi.mocked(savedPagesApi.unreadCount).mockRejectedValueOnce(
+      new ApiError('SavedPageRepositoryError', 500)
+    );
 
     await state.markScopeAllRead({ kind: 'later' });
     solid.flush();
 
-    expect(ctx.fetchCount()).toBe(before + 1);
-    expect(ctx.requestUrl(before)).toBe('/api/saved-pages/unread-count');
+    expect(apiCallCount(ctx.api)).toBe(1);
+    expect(savedPagesApi.unreadCount).toHaveBeenCalledExactlyOnceWith();
     expect(state.isMarkingScope({ kind: 'later' })).toBe(false);
     expect(ui.currentToast()?.message).toBe(
       i18n.translateErrorCode('SavedPageRepositoryError')
@@ -186,19 +160,28 @@ describe('mark-all of a scope other than the open list', () => {
         { feedId: uuid(1002), count: 1 },
       ],
     });
-    routeAllListReload();
-
-    const before = ctx.fetchCount();
+    const { feedItemsApi, feedsApi } = ctx.api;
+    const items = [
+      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
+    ];
+    vi.mocked(feedItemsApi.order).mockResolvedValueOnce(feedOrder(items, B2));
+    vi.mocked(feedItemsApi.byIds).mockResolvedValueOnce({ items });
+    const before = apiCallCount(ctx.api);
     await state.markScopeAllRead({ kind: 'feed', feedId: uuid(1001) });
     solid.flush();
 
     await waitForWindow(state);
-    expect(ctx.requestUrl(before)).toBe(`/api/feeds/${uuid(1001)}/read-all`);
-    expect(ctx.requestBody(before)).toEqual({
-      before: '019363b8-0000-7000-8000-000000000000',
-    });
-    expect(ctx.fetchCount()).toBe(before + 3);
-    expect(ctx.requestUrl(before + 1)).toContain('/api/feed-items/order?');
+    expect(feedsApi.markAllRead).toHaveBeenCalledExactlyOnceWith(
+      uuid(1001),
+      uuid(0)
+    );
+    expect(apiCallCount(ctx.api)).toBe(before + 3);
+    expect(feedItemsApi.order).toHaveBeenNthCalledWith(2, { unread: false });
+    expect(
+      vi.mocked(feedItemsApi.order).mock.invocationCallOrder[1]
+    ).toBeGreaterThan(
+      vi.mocked(feedsApi.markAllRead).mock.invocationCallOrder[0]
+    );
     await vi.waitFor(() =>
       expect(state.articleById(state.rowIds()[0])?.read).toBe(true)
     );
@@ -219,20 +202,27 @@ describe('mark-all ambiguous failure', () => {
       counts: [{ feedId: uuid(1001), count: 1 }],
     });
 
-    const before = ctx.fetchCount();
-    ctx.fetchMock.mockRejectedValueOnce(new TypeError('network down'));
+    const { ApiError, feedItemsApi } = ctx.api;
+    vi.mocked(feedItemsApi.markAllRead).mockRejectedValueOnce(
+      new ApiError('NetworkError', 0)
+    );
     const items = [
       makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
     ];
-    ctx.queue(feedOrder(items, B1));
-    ctx.queue({ items });
+    vi.mocked(feedItemsApi.order).mockResolvedValueOnce(feedOrder(items, B1));
+    vi.mocked(feedItemsApi.byIds).mockResolvedValueOnce({ items });
 
     await state.markScopeAllRead({ kind: 'all' });
     solid.flush();
 
     await waitForWindow(state);
-    expect(ctx.requestUrl(before)).toBe('/api/feed-items/read-all');
-    expect(ctx.requestUrl(before + 1)).toContain('/api/feed-items/order?');
+    expect(feedItemsApi.markAllRead).toHaveBeenCalledExactlyOnceWith(uuid(0));
+    expect(feedItemsApi.order).toHaveBeenNthCalledWith(2, { unread: false });
+    expect(
+      vi.mocked(feedItemsApi.order).mock.invocationCallOrder[1]
+    ).toBeGreaterThan(
+      vi.mocked(feedItemsApi.markAllRead).mock.invocationCallOrder[0]
+    );
     await vi.waitFor(() =>
       expect(state.articleById(state.rowIds()[0])?.read).toBe(true)
     );
@@ -249,8 +239,9 @@ describe('mark-all session clear', () => {
       scope: { kind: 'later' },
       items: [makePage({ id: uuid(1018) })],
     });
-    const pendingReq = ctx.pending();
-    const before = ctx.fetchCount();
+    const { ApiError, savedPagesApi } = ctx.api;
+    const pendingReq = deferApiCall(savedPagesApi.markAllRead);
+    const before = apiCallCount(ctx.api);
     const marking = state.markScopeAllRead({ kind: 'later' });
     solid.flush();
     expect(state.isMarkingScope({ kind: 'later' })).toBe(true);
@@ -259,13 +250,11 @@ describe('mark-all session clear', () => {
     solid.flush();
     expect(state.isMarkingScope({ kind: 'later' })).toBe(false);
 
-    pendingReq.resolve(
-      jsonResponse({ error: 'SavedPageRepositoryError' }, 500)
-    );
+    pendingReq.reject(new ApiError('SavedPageRepositoryError', 500));
     await marking;
     solid.flush();
 
-    expect(ctx.fetchCount()).toBe(before + 1);
+    expect(apiCallCount(ctx.api)).toBe(before + 1);
     expect(ui.currentToast()).toBeNull();
   });
 });

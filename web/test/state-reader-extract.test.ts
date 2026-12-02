@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
-  jsonResponse,
   loadWindowedScope,
   makeFeed,
   makeItem,
@@ -26,16 +26,18 @@ describe('extraction failure', () => {
       items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
       feeds: [makeFeed({ id: uuid(1001) })],
     });
-    ctx.queue({
-      item: makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
-    });
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+    );
     await state.openArticleByRoute(
       { kind: 'feed', feedId: uuid(1001) },
       uuid(1007)
     );
     solid.flush();
 
-    ctx.queue({ error: 'ArticleEmptyContent' }, 422);
+    vi.mocked(ctx.api.feedItemsApi.extract).mockRejectedValueOnce(
+      new ctx.api.ApiError('ArticleEmptyContent', 422)
+    );
     await state.toggleExtractedMode();
     solid.flush();
 
@@ -55,25 +57,27 @@ describe('extraction deduplication', () => {
       items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
       feeds: [makeFeed({ id: uuid(1001) })],
     });
-    ctx.queue({
-      item: makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
-    });
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+    );
     await state.openArticleByRoute(
       { kind: 'feed', feedId: uuid(1001) },
       uuid(1007)
     );
     solid.flush();
 
-    const extractPending = ctx.pending();
+    const extractPending = deferResult(ctx.api.feedItemsApi.extract);
     const first = state.toggleExtractedMode();
-    const callsAfterStart = ctx.fetchCount();
+    expect(ctx.api.feedItemsApi.extract).toHaveBeenCalledExactlyOnceWith(
+      uuid(1007)
+    );
     expect(state.extracting()).toBe(true);
     await state.toggleExtractedMode();
     expect(state.displayMode()).toBe('default');
 
     const second = state.toggleExtractedMode();
     expect(state.displayMode()).toBe('extracted');
-    expect(ctx.fetchCount()).toBe(callsAfterStart);
+    expect(ctx.api.feedItemsApi.extract).toHaveBeenCalledTimes(1);
 
     const extractedItem = makeItem({
       id: uuid(1007),
@@ -81,7 +85,7 @@ describe('extraction deduplication', () => {
       read: true,
       extractedContent: '<p>extracted</p>',
     });
-    extractPending.resolve(jsonResponse({ item: extractedItem }));
+    extractPending.resolve(extractedItem);
     await Promise.all([first, second]);
     solid.flush();
 
@@ -109,38 +113,30 @@ describe('extraction stale request guard', () => {
       feeds: [makeFeed({ id: uuid(1001) })],
     });
 
-    ctx.queue({
-      item: makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
-    });
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
+    );
     await state.openArticleByRoute(scope, uuid(1007));
-    const extractA = ctx.pending();
+    const extractA = deferResult(ctx.api.feedItemsApi.extract);
     const runningA = state.toggleExtractedMode();
     expect(state.extracting()).toBe(true);
 
-    ctx.queue({
-      item: makeItem({ id: uuid(1008), feedId: uuid(1001), read: true }),
-    });
+    vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
+      makeItem({ id: uuid(1008), feedId: uuid(1001), read: true })
+    );
     await state.openArticleByRoute(scope, uuid(1008));
-    const extractB = ctx.pending();
+    const extractB = deferResult(ctx.api.feedItemsApi.extract);
     const runningB = state.toggleExtractedMode();
     expect(state.extracting()).toBe(true);
 
-    extractA.resolve(
-      jsonResponse({
-        item: makeExtractedItem(uuid(1007), '<p>extracted A</p>'),
-      })
-    );
+    extractA.resolve(makeExtractedItem(uuid(1007), '<p>extracted A</p>'));
     await runningA;
     solid.flush();
     expect(state.extracting()).toBe(true);
     expect(state.openArticleId()).toBe(uuid(1008));
     expect(state.displayMode()).toBe('extracted');
 
-    extractB.resolve(
-      jsonResponse({
-        item: makeExtractedItem(uuid(1008), '<p>extracted B</p>'),
-      })
-    );
+    extractB.resolve(makeExtractedItem(uuid(1008), '<p>extracted B</p>'));
     await runningB;
     solid.flush();
     expect(state.extracting()).toBe(false);
@@ -161,7 +157,9 @@ describe('adjacent articles', () => {
       ],
     });
 
-    ctx.queue({ item: makePage({ id: uuid(1019), read: true }) });
+    vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
+      makePage({ id: uuid(1019), read: true })
+    );
     await state.openArticleByRoute({ kind: 'later' }, uuid(1019));
     solid.flush();
     expect(state.adjacentArticleIds()).toEqual({
@@ -169,7 +167,9 @@ describe('adjacent articles', () => {
       nextId: uuid(1020),
     });
 
-    ctx.queue({ item: makePage({ id: uuid(1021), read: true }) });
+    vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
+      makePage({ id: uuid(1021), read: true })
+    );
     await state.openArticleByRoute({ kind: 'later' }, uuid(1021));
     solid.flush();
     expect(state.adjacentArticleIds()).toEqual({ prevId: null, nextId: null });
@@ -179,12 +179,14 @@ describe('adjacent articles', () => {
 describe('record store sync and eviction', () => {
   it('keeps the open article in sync when toggling read state', async () => {
     const { state, solid } = ctx;
-    ctx.queue({ item: makePage({ id: uuid(1021), read: true }) });
+    vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
+      makePage({ id: uuid(1021), read: true })
+    );
     await state.openArticleByRoute({ kind: 'later' }, uuid(1021));
     solid.flush();
     expect(state.openArticle()?.read).toBe(true);
 
-    ctx.queueEmpty();
+    vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
     await state.toggleArticleRead(uuid(1021), false, {
       kind: 'later',
       read: true,
@@ -202,15 +204,19 @@ describe('record store sync and eviction', () => {
       items: [makePage({ id: uuid(1018), read: true })],
     });
 
-    ctx.queue({ item: makePage({ id: uuid(1021), read: true }) });
+    vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
+      makePage({ id: uuid(1021), read: true })
+    );
     await state.openArticleByRoute({ kind: 'later' }, uuid(1021));
     solid.flush();
     expect(state.articleById(uuid(1021))?.id).toBe(uuid(1021));
 
     // Reloading list evicts p1 (old list row) while retaining deep-linked p9 for the reader.
     const items = [makePage({ id: uuid(1019), read: true })];
-    ctx.queue(savedOrder(items, BOUNDARY));
-    ctx.queue({ items });
+    vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
+      savedOrder(items, BOUNDARY)
+    );
+    vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
     await loadWindowedScope(state, { kind: 'later' }, false);
     solid.flush();
     expect(state.articleById(uuid(1018))).toBeNull();

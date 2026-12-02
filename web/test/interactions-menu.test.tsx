@@ -1,6 +1,6 @@
 import { flush } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import type { Feed } from '../src/api';
+import { feedItemsApi, feedsApi, foldersApi, savedPagesApi } from '../src/api';
 import { ArticleListHeader } from '../src/components/ArticleListHeader';
 import { FeedMoveSubpanel } from '../src/components/FeedMoveSubpanel';
 import { FeedReaderModeSubpanel } from '../src/components/FeedReaderModeSubpanel';
@@ -13,6 +13,7 @@ import {
   mount,
   setupInteractions,
 } from './support/list-helpers';
+import { makeFeed } from './support/state-fixture';
 
 setupInteractions();
 
@@ -85,24 +86,20 @@ describe('ArticleListHeader', () => {
 const stubPendingMarkAll = () => {
   const boundary = '019363b8-0000-7000-8000-000000000001';
   const pendingReads: Array<() => void> = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((input: unknown) => {
-      const url = String(input);
-      if (url === '/api/feed-items/read-all') {
-        return new Promise<Response>((resolve) => {
-          pendingReads.push(() => resolve(new Response(null, { status: 204 })));
-        });
-      }
-      if (url === '/api/feeds/unread-counts')
-        return Promise.resolve(Response.json({ items: [], boundary }));
-      if (url === '/api/saved-pages/unread-count')
-        return Promise.resolve(Response.json({ count: 0, boundary }));
-      return Promise.resolve(
-        Response.json({ items: [], groups: [], boundary })
-      );
-    })
-  );
+  vi.mocked(feedItemsApi.markAllRead).mockImplementation(() => {
+    const pending = Promise.withResolvers<void>();
+    pendingReads.push(() => pending.resolve());
+
+    return pending.promise;
+  });
+  vi.mocked(feedsApi.list).mockResolvedValue([]);
+  vi.mocked(foldersApi.list).mockResolvedValue([]);
+  vi.mocked(feedsApi.unreadCounts).mockResolvedValue({ items: [], boundary });
+  vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
+    count: 0,
+    boundary,
+  });
+
   return pendingReads;
 };
 
@@ -186,7 +183,7 @@ describe('FeedMoveSubpanel', () => {
     const onRequestNewFolder = vi.fn();
     const container = mount(() => (
       <FeedMoveSubpanel
-        feed={{ id: 'f1', folderId: null } as unknown as Feed}
+        feed={makeFeed({ id: 'f1' })}
         onBack={onBack}
         onMove={vi.fn()}
         onRequestNewFolder={onRequestNewFolder}
@@ -206,11 +203,10 @@ describe('FeedMoveSubpanel', () => {
 
 describe('FeedReaderModeSubpanel', () => {
   it('offers only the stored views, saves a new pick, and goes back', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(new Response(null, { status: 204 }));
+    const setReaderMode = vi.mocked(feedsApi.setReaderMode);
+    setReaderMode.mockResolvedValueOnce(undefined);
     const onBack = vi.fn();
-    const feed = { id: 'f1', readerMode: 'default' } as unknown as Feed;
+    const feed = makeFeed({ id: 'f1' });
     const container = mount(() => (
       <FeedReaderModeSubpanel feed={feed} onBack={onBack} />
     ));
@@ -225,13 +221,12 @@ describe('FeedReaderModeSubpanel', () => {
     expect(radios[0]?.getAttribute('aria-checked')).toBe('true');
 
     radios[0]?.click();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(setReaderMode).not.toHaveBeenCalled();
 
     radios[1]?.click();
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(String(url)).toBe('/api/feeds/f1/reader-mode');
-    expect(JSON.parse(String(init?.body))).toEqual({ readerMode: 'extracted' });
+    await vi.waitFor(() =>
+      expect(setReaderMode).toHaveBeenCalledExactlyOnceWith('f1', 'extracted')
+    );
 
     clickButton(container, '缺省视图');
     expect(onBack).toHaveBeenCalledTimes(1);

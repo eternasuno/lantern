@@ -4,7 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"errors"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"slices"
 	"strings"
 	"testing"

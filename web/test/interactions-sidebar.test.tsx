@@ -1,5 +1,13 @@
 import { flush } from 'solid-js';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  authApi,
+  type Feed,
+  feedsApi,
+  foldersApi,
+  savedPagesApi,
+} from '../src/api';
 import { SidebarBrand } from '../src/components/SidebarBrand';
 import { SidebarFeedTree } from '../src/components/SidebarFeedTree';
 import { SidebarScopes } from '../src/components/SidebarScopes';
@@ -14,11 +22,6 @@ import {
 } from './support/list-helpers';
 
 setupInteractions();
-let fetchMock: ReturnType<typeof vi.fn>;
-beforeEach(() => {
-  fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
-});
 
 const sidebarProps = (overrides: Partial<SidebarProps> = {}): SidebarProps => ({
   scope: { kind: 'all' },
@@ -33,7 +36,7 @@ const sidebarProps = (overrides: Partial<SidebarProps> = {}): SidebarProps => ({
   ...overrides,
 });
 
-const SEEDED_FEEDS = [
+const SEEDED_FEEDS: Array<Feed> = [
   {
     id: 'f-top',
     url: 'https://example.com/top.xml',
@@ -57,19 +60,24 @@ const SEEDED_FEEDS = [
 
 const SEEDED_FOLDERS = [{ id: 'dir-1', name: 'Tech' }];
 
+const boundary = '019363b8-0000-7000-8000-000000000001';
+
 const seedTree = async (): Promise<void> => {
-  fetchMock
-    .mockResolvedValueOnce(Response.json({ items: SEEDED_FEEDS }))
-    .mockResolvedValueOnce(Response.json({ items: SEEDED_FOLDERS }))
-    .mockResolvedValueOnce(Response.json({ items: [] }))
-    .mockResolvedValueOnce(Response.json({ count: 0 }));
+  // Later sidebar refreshes see the same server-side feed tree.
+  vi.mocked(feedsApi.list).mockResolvedValue(SEEDED_FEEDS);
+  vi.mocked(foldersApi.list).mockResolvedValue(SEEDED_FOLDERS);
+  vi.mocked(feedsApi.unreadCounts).mockResolvedValue({ items: [], boundary });
+  vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
+    count: 0,
+    boundary,
+  });
   await state.refreshSidebar();
   flush();
 };
 
 it('keeps feed row menu open when toggling order and omits order from the folder menu', async () => {
   await seedTree();
-  fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+  vi.mocked(feedsApi.setOrder).mockResolvedValueOnce(undefined);
 
   const props = sidebarProps();
   const container = mount(() => <SidebarFeedTree state={props} />);
@@ -155,8 +163,8 @@ it('opens the shared view options panel from the app menu', () => {
 });
 
 it('renders a single role="alert" on sign-out failure', async () => {
-  fetchMock.mockResolvedValueOnce(
-    Response.json({ error: 'RequestFailed' }, { status: 500 })
+  vi.mocked(authApi.logout).mockRejectedValueOnce(
+    new ApiError('RequestFailed', 500)
   );
   const container = mount(() => <SidebarBrand onNavigate={vi.fn()} />);
   clickAria(container, '应用菜单');
@@ -169,69 +177,44 @@ it('renders a single role="alert" on sign-out failure', async () => {
   expect(alerts[0]?.textContent).toContain('退出失败，请重试');
 });
 
-const stubSidebarMarkAll = () => {
-  const boundary = '019363b8-0000-7000-8000-000000000001';
-  let resolveReadAll: (() => void) | undefined;
-  fetchMock.mockImplementation((input: unknown) => {
-    const url = String(input);
-    if (url.endsWith('/read-all')) {
-      return new Promise<Response>((resolve) => {
-        resolveReadAll = () => resolve(new Response(null, { status: 204 }));
-      });
-    }
-    // The post-success sidebar refresh must see the same tree the server still holds.
-    if (url === '/api/feeds')
-      return Promise.resolve(Response.json({ items: SEEDED_FEEDS }));
-    if (url === '/api/folders')
-      return Promise.resolve(Response.json({ items: SEEDED_FOLDERS }));
-    if (url === '/api/saved-pages/unread-count')
-      return Promise.resolve(Response.json({ count: 0, boundary }));
-    if (url === '/api/feeds/unread-counts')
-      return Promise.resolve(Response.json({ items: [], boundary }));
-    return Promise.resolve(Response.json({ items: [], groups: [], boundary }));
-  });
-  return {
-    hasReadAll: () => resolveReadAll !== undefined,
-    resolveReadAll: () => resolveReadAll?.(),
-  };
-};
-
 it('shows and clears the mark-all spinner on the marked sidebar ScopeRow and FeedRow', async () => {
   await seedTree();
-  const stub = stubSidebarMarkAll();
+  const laterMark = Promise.withResolvers<void>();
+  const feedMark = Promise.withResolvers<void>();
+  vi.mocked(savedPagesApi.markAllRead).mockReturnValueOnce(laterMark.promise);
+  vi.mocked(feedsApi.markAllRead).mockReturnValueOnce(feedMark.promise);
   const container = mount(() => (
     <div>
       <SidebarScopes state={sidebarProps()} />
       <SidebarFeedTree state={sidebarProps()} />
     </div>
   ));
-  const moreButtons = Array.from(
-    container.querySelectorAll<HTMLButtonElement>(
-      'button[aria-label="更多操作"]'
-    )
-  );
+  const laterMenu = container.querySelectorAll<HTMLButtonElement>(
+    'button[aria-label="更多操作"]'
+  )[1];
   const busySel = '[role="status"][aria-busy="true"].loading-spinner';
-  moreButtons[1]?.click();
+  laterMenu?.click();
   flush();
   clickButton(container, '全部标记为已读');
-  await vi.waitFor(() => expect(stub.hasReadAll()).toBe(true));
+  await vi.waitFor(() =>
+    expect(savedPagesApi.markAllRead).toHaveBeenCalledWith(boundary)
+  );
   expect(container.querySelector(busySel)).not.toBeNull();
   expect(
     container.querySelector(busySel)?.closest('div.group')?.textContent
   ).toContain('稍后阅读');
 
-  stub.resolveReadAll();
+  laterMark.resolve();
   await vi.waitFor(() => expect(container.querySelector(busySel)).toBeNull());
 
   const topFeedRow = (): HTMLElement | undefined =>
     Array.from(container.querySelectorAll<HTMLElement>('div.group')).find(
       (row) => row.querySelector('button')?.textContent?.includes('Top Feed')
     );
-  expect(topFeedRow()).toBeDefined();
-  topFeedRow()
-    ?.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]')
-    ?.click();
-  flush();
+  const row = topFeedRow();
+  expect(row).toBeDefined();
+  if (row === undefined) throw new Error('missing top feed row');
+  clickAria(row, '更多操作');
   clickButton(container, '全部标记为已读');
   await vi.waitFor(() =>
     expect(topFeedRow()?.querySelector(busySel)).toBeTruthy()
@@ -239,4 +222,5 @@ it('shows and clears the mark-all spinner on the marked sidebar ScopeRow and Fee
   state.markUnauthenticated();
   flush();
   expect(container.querySelector(busySel)).toBeNull();
+  feedMark.resolve();
 });

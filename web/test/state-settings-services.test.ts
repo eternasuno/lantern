@@ -1,69 +1,27 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Settings, SmtpSettingsView } from '../src/api';
 import type { SettingsDrafts } from '../src/state';
+import { createStateTestContext } from './support/state-fixture';
 
-type StateModule = typeof import('../src/state');
-type I18nModule = typeof import('../src/i18n');
-type UiModule = typeof import('../src/ui');
 type StoreSetter = import('solid-js').StoreSetter<SettingsDrafts>;
 
-let state: StateModule;
-let solid: typeof import('solid-js');
-let i18n: I18nModule;
-let ui: UiModule;
-let fetchMock: ReturnType<typeof vi.fn>;
+const ctx = createStateTestContext();
 let drafts: SettingsDrafts;
 let setDrafts: StoreSetter;
 
-const fresh = async (): Promise<void> => {
-  vi.resetModules();
-  solid = await import('solid-js');
-  i18n = await import('../src/i18n');
-  ui = await import('../src/ui');
-  state = await import('../src/state');
+beforeEach(async () => {
+  await ctx.reset();
   onTestFinished(
-    solid.createRoot((dispose) => {
-      const [store, setStore] = solid.createStore<SettingsDrafts>(
-        state.draftsFromSettings(null)
+    ctx.solid.createRoot((dispose) => {
+      const [store, setStore] = ctx.solid.createStore<SettingsDrafts>(
+        ctx.state.draftsFromSettings(null)
       );
       drafts = store;
       setDrafts = setStore;
       return dispose;
     })
   );
-};
-
-beforeEach(async () => {
-  fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
-  localStorage.clear();
-  await fresh();
 });
-
-const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-
-const queue = (body: unknown, status = 200): void => {
-  fetchMock.mockResolvedValueOnce(json(body, status));
-};
-
-const queueEmpty = (): void => {
-  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
-};
-
-const requestUrl = (call = 0): string =>
-  String(fetchMock.mock.calls[call]?.[0]);
-
-const requestMethod = (call = 0): string =>
-  String(((fetchMock.mock.calls[call]?.[1] ?? {}) as RequestInit).method);
-
-const requestBody = (call = 0): unknown => {
-  const body = ((fetchMock.mock.calls[call]?.[1] ?? {}) as RequestInit).body;
-  return typeof body === 'string' ? JSON.parse(body) : body;
-};
 
 const SMTP_REQ = {
   senderEmail: 'sender@example.com',
@@ -83,21 +41,24 @@ const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
 });
 
 const load = async (loaded: Settings = makeSettings()): Promise<void> => {
-  queue(loaded);
-  queue({ running: false, items: [] });
-  await state.loadSettings((next) => {
-    setDrafts(() => state.draftsFromSettings(next));
+  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
+  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+    running: false,
+    items: [],
   });
-  solid.flush();
+  await ctx.state.loadSettings((next) => {
+    setDrafts(() => ctx.state.draftsFromSettings(next));
+  });
+  ctx.solid.flush();
 };
 
 const patchDrafts = (patch: Partial<SettingsDrafts>): void => {
   setDrafts((d) => ({ ...d, ...patch }));
-  solid.flush();
+  ctx.solid.flush();
 };
 
 const toastIs = (message: string): void => {
-  expect(ui.currentToast()?.message).toBe(message);
+  expect(ctx.ui.currentToast()?.message).toBe(message);
 };
 
 const fillSmtpDrafts = (password = ''): void =>
@@ -119,34 +80,38 @@ describe('saveSmtp', () => {
     );
     fillSmtpDrafts(' smtp-secret ');
 
-    queueEmpty();
-    await expect(state.saveSmtp(drafts, setDrafts)).resolves.toBe(true);
-    solid.flush();
+    vi.mocked(ctx.api.settingsApi.saveSmtp).mockResolvedValueOnce(undefined);
+    await expect(ctx.state.saveSmtp(drafts, setDrafts)).resolves.toBe(true);
+    ctx.solid.flush();
 
-    expect(requestUrl(2)).toBe('/api/settings/services/smtp');
-    expect(requestMethod(2)).toBe('PUT');
-    expect(requestBody(2)).toEqual({
+    expect(ctx.api.settingsApi.saveSmtp).toHaveBeenNthCalledWith(1, {
       ...SMTP_REQ,
       user: 'user@example.com',
       password: ' smtp-secret ',
     });
-    expect(state.settings()?.smtp).toEqual({
+    expect(ctx.state.settings()?.smtp).toEqual({
       ...SMTP_VIEW,
       user: 'user@example.com',
     });
     expect(drafts.smtpPassword).toBe('');
-    expect(state.isSmtpConfigured()).toBe(true);
-    expect(state.canSendToKindle()).toBe(true);
-    expect(state.isSectionDirty('services', drafts)).toBe(false);
-    expect(ui.currentToast()?.message).toBe(
-      String(i18n.t('settings.smtpSavedToast'))
+    expect(ctx.state.isSmtpConfigured()).toBe(true);
+    expect(ctx.state.canSendToKindle()).toBe(true);
+    expect(ctx.state.isSectionDirty('services', drafts)).toBe(false);
+    expect(ctx.ui.currentToast()?.message).toBe(
+      String(ctx.i18n.t('settings.smtpSavedToast'))
     );
 
     patchDrafts({ smtpPort: 587, smtpSecurity: 'starttls' });
-    queueEmpty();
-    await expect(state.saveSmtp(drafts, setDrafts)).resolves.toBe(true);
-    expect(requestBody(3)).not.toHaveProperty('password');
-    expect(state.settings()?.smtp?.passwordConfigured).toBe(true);
+    vi.mocked(ctx.api.settingsApi.saveSmtp).mockResolvedValueOnce(undefined);
+    await expect(ctx.state.saveSmtp(drafts, setDrafts)).resolves.toBe(true);
+    expect(ctx.api.settingsApi.saveSmtp).toHaveBeenNthCalledWith(2, {
+      ...SMTP_REQ,
+      port: 587,
+      security: 'starttls',
+      user: 'user@example.com',
+      password: undefined,
+    });
+    expect(ctx.state.settings()?.smtp?.passwordConfigured).toBe(true);
   });
 });
 
@@ -154,11 +119,15 @@ describe('saveSmtp whitespace password', () => {
   it('omits whitespace-only password when no password is stored', async () => {
     await load();
     fillSmtpDrafts('   ');
-    queueEmpty();
-    await expect(state.saveSmtp(drafts, setDrafts)).resolves.toBe(true);
-    expect(requestBody(2)).not.toHaveProperty('password');
-    expect(state.settings()?.smtp?.passwordConfigured).toBe(false);
-    expect(state.isSectionDirty('services', drafts)).toBe(false);
+    vi.mocked(ctx.api.settingsApi.saveSmtp).mockResolvedValueOnce(undefined);
+    await expect(ctx.state.saveSmtp(drafts, setDrafts)).resolves.toBe(true);
+    expect(ctx.api.settingsApi.saveSmtp).toHaveBeenCalledWith({
+      ...SMTP_REQ,
+      user: 'user@example.com',
+      password: undefined,
+    });
+    expect(ctx.state.settings()?.smtp?.passwordConfigured).toBe(false);
+    expect(ctx.state.isSectionDirty('services', drafts)).toBe(false);
   });
 });
 
@@ -166,19 +135,22 @@ describe('removeSmtpPassword', () => {
   it('deletes stored password and shows error toast on failure', async () => {
     await load(makeSettings({ smtp: SMTP_VIEW }));
 
-    queueEmpty();
-    await expect(state.removeSmtpPassword(setDrafts)).resolves.toBe(true);
-    solid.flush();
+    vi.mocked(ctx.api.settingsApi.deleteSmtpPassword).mockResolvedValueOnce(
+      undefined
+    );
+    await expect(ctx.state.removeSmtpPassword(setDrafts)).resolves.toBe(true);
+    ctx.solid.flush();
 
-    expect(requestUrl(2)).toBe('/api/settings/services/smtp/password');
-    expect(requestMethod(2)).toBe('DELETE');
-    expect(state.settings()?.smtp?.passwordConfigured).toBe(false);
-    toastIs(String(i18n.t('settings.smtpPasswordDeletedToast')));
+    expect(ctx.api.settingsApi.deleteSmtpPassword).toHaveBeenCalledWith();
+    expect(ctx.state.settings()?.smtp?.passwordConfigured).toBe(false);
+    toastIs(String(ctx.i18n.t('settings.smtpPasswordDeletedToast')));
 
-    queue({ error: 'SettingRepositoryError' }, 500);
-    await expect(state.removeSmtpPassword(setDrafts)).resolves.toBe(false);
-    solid.flush();
-    toastIs(i18n.translateErrorCode('SettingRepositoryError'));
+    vi.mocked(ctx.api.settingsApi.deleteSmtpPassword).mockRejectedValueOnce(
+      new ctx.api.ApiError('SettingRepositoryError', 500)
+    );
+    await expect(ctx.state.removeSmtpPassword(setDrafts)).resolves.toBe(false);
+    ctx.solid.flush();
+    toastIs(ctx.i18n.translateErrorCode('SettingRepositoryError'));
   });
 });
 
@@ -191,30 +163,31 @@ describe('removeSmtp', () => {
       })
     );
 
-    queueEmpty();
-    await expect(state.removeSmtp(setDrafts)).resolves.toBe(true);
-    solid.flush();
+    vi.mocked(ctx.api.settingsApi.deleteSmtp).mockResolvedValueOnce(undefined);
+    await expect(ctx.state.removeSmtp(setDrafts)).resolves.toBe(true);
+    ctx.solid.flush();
 
-    expect(requestUrl(2)).toBe('/api/settings/services/smtp');
-    expect(requestMethod(2)).toBe('DELETE');
-    expect(state.settings()?.smtp).toBeUndefined();
-    expect(state.isSmtpConfigured()).toBe(false);
-    expect(state.canSendToKindle()).toBe(false);
+    expect(ctx.api.settingsApi.deleteSmtp).toHaveBeenCalledWith();
+    expect(ctx.state.settings()?.smtp).toBeUndefined();
+    expect(ctx.state.isSmtpConfigured()).toBe(false);
+    expect(ctx.state.canSendToKindle()).toBe(false);
     expect(drafts.smtpSenderEmail).toBe('');
     expect(drafts.smtpHost).toBe('');
     expect(drafts.smtpPort).toBe(0);
-    expect(state.isSectionDirty('services', drafts)).toBe(false);
-    toastIs(String(i18n.t('settings.smtpDeletedToast')));
+    expect(ctx.state.isSectionDirty('services', drafts)).toBe(false);
+    toastIs(String(ctx.i18n.t('settings.smtpDeletedToast')));
   });
 
   it('shows error toast when clearing SMTP fails', async () => {
     await load(makeSettings({ smtp: SMTP_VIEW }));
-    queue({ error: 'SettingRepositoryError' }, 500);
+    vi.mocked(ctx.api.settingsApi.deleteSmtp).mockRejectedValueOnce(
+      new ctx.api.ApiError('SettingRepositoryError', 500)
+    );
 
-    await expect(state.removeSmtp(setDrafts)).resolves.toBe(false);
-    solid.flush();
+    await expect(ctx.state.removeSmtp(setDrafts)).resolves.toBe(false);
+    ctx.solid.flush();
 
-    expect(state.settings()?.smtp).toEqual(SMTP_VIEW);
-    toastIs(i18n.translateErrorCode('SettingRepositoryError'));
+    expect(ctx.state.settings()?.smtp).toEqual(SMTP_VIEW);
+    toastIs(ctx.i18n.translateErrorCode('SettingRepositoryError'));
   });
 });

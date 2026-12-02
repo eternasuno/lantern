@@ -4,83 +4,44 @@ import {
   feedItemsApi,
   feedsApi,
   foldersApi,
-  kindleApi,
   savedPagesApi,
-  settingsApi,
 } from '../src/api';
-import type {
-  BrowserlessSettingsInput,
-  KindleSettings,
-  SmtpSettingsInput,
-} from '../src/api/types';
-import { jsonResponse } from './support/state-fixture';
+import { jsonResponse, noContentResponse } from './support/api-responses';
+import { makeFeed, makePage } from './support/state-fixture';
+
+vi.unmock(import('../src/api/client'));
+vi.unmock(import('../src/api/feeds'));
 
 const SAVED = '/api/saved-pages';
 const FEEDS = '/api/feeds';
 const ITEMS = '/api/feed-items';
 const FOLDERS = '/api/folders';
-const S = '/api/settings';
-const P = `${S}/services`;
 const PAGE = 'https://example.com/a';
+const PRIVATE_FEED_URL = 'https://reader:example-password@example.com/feed';
 const B = '019363b8-0000-7000-8000-000000000000';
 const BEFORE = { before: B };
-const IDS = [B, '019363b8-0000-7000-8000-000000000001'];
+const FOLDER_ID = '019363b8-0000-7000-8000-000000000001';
+const IDS = [B, '019363b8-0000-7000-8000-000000000002'];
 const IDS_QUERY = `ids=${IDS.join(',')}`;
 const SAVED_ORDER = `${SAVED}/order?unread=true`;
 const FEED_ORDER = `${FEEDS}/f/items/order?unread=false&order=oldest`;
 const ALL_ORDER = `${ITEMS}/order`;
 const FOLDER_ORDER = `${FOLDERS}/f/items/order?unread=true`;
+const UNREAD_WITH_KEEP = `unread=true&keep=${B}`;
 const EMPTY_GROUPS = { groups: [], boundary: B };
 const sp = savedPagesApi;
 const fa = feedsApi;
 const fi = feedItemsApi;
 const fo = foldersApi;
-const st = settingsApi;
-const BL_IN: BrowserlessSettingsInput = {
-  url: 'https://browserless.example.com',
-  token: 'tok',
-  residentialProxy: true,
-};
-const SMTP_IN: SmtpSettingsInput = {
-  senderEmail: 'a@b.c',
-  host: 'h',
-  port: 465,
-  security: 'tls',
-};
-const KD_IN: KindleSettings = {
-  kindleEmail: 'k@example.com',
-  language: 'zh',
-  schedule: { hour: 8, minute: 30, timezone: 'Asia/Shanghai' },
-};
-const VALID_PAGE = {
-  id: 'p',
-  url: PAGE,
-  title: 'P',
-  content: '<p>c</p>',
-  read: false,
-};
-const VALID_FEED = {
-  id: 'f',
-  url: PAGE,
-  title: 'F',
-  folderId: null,
-  failureCount: 0,
-  readerMode: 'default',
-  order: 'newest',
-};
+const VALID_PAGE = makePage({ id: 'p', url: PAGE, title: 'P' });
+const VALID_FEED = makeFeed({ id: 'f', url: PAGE, title: 'F' });
 const VALID_ITEM = { id: 'i', feedId: 'f', url: PAGE, title: 'I', read: false };
-const VALID_SEND = {
-  id: 's',
-  trigger: 'manual',
-  status: 'running',
-  startedAt: '2026-11-24T00:00:00Z',
-  articleCount: 0,
-  bookCount: 0,
-};
 
 const SHAPE_RESPONSES: Record<string, unknown> = {
   'GET /api/auth/session': { authenticated: true },
   [`GET ${SAVED_ORDER}`]: { ids: [], boundary: B },
+  [`GET ${SAVED}/order?unread=false`]: { ids: [], boundary: B },
+  [`GET ${SAVED}/order?${UNREAD_WITH_KEEP}`]: { ids: [], boundary: B },
   [`GET ${SAVED}?${IDS_QUERY}`]: { items: [] },
   [`GET ${SAVED}/unread-count`]: { count: 0, boundary: B },
   [`GET ${SAVED}/p%2F1`]: { item: null },
@@ -93,42 +54,45 @@ const SHAPE_RESPONSES: Record<string, unknown> = {
   [`POST ${FEEDS}`]: { item: VALID_FEED },
   [`GET ${FEEDS}/unread-counts`]: { items: [], boundary: B },
   [`GET ${FEED_ORDER}`]: EMPTY_GROUPS,
+  [`GET ${FEEDS}/f/items/order?unread=true`]: EMPTY_GROUPS,
+  [`GET ${FEEDS}/f/items/order?unread=false`]: EMPTY_GROUPS,
+  [`GET ${ALL_ORDER}?unread=true`]: EMPTY_GROUPS,
+  [`GET ${ALL_ORDER}?unread=false`]: EMPTY_GROUPS,
+  [`GET ${ALL_ORDER}?${UNREAD_WITH_KEEP}`]: EMPTY_GROUPS,
   [`GET ${ALL_ORDER}`]: EMPTY_GROUPS,
   [`GET ${ITEMS}?${IDS_QUERY}`]: { items: [] },
+  [`GET ${ITEMS}/i%2F1`]: { item: VALID_ITEM },
   [`POST ${ITEMS}/i/extract`]: {
     item: { ...VALID_ITEM, extractedContent: '<p>extracted</p>' },
   },
   [`GET ${FOLDERS}`]: { items: [] },
   [`POST ${FOLDERS}`]: { item: { id: 'f', name: 't' } },
   [`GET ${FOLDER_ORDER}`]: EMPTY_GROUPS,
-  [`GET ${S}`]: { retention: 100 },
-  'POST /api/kindle/send': { item: VALID_SEND },
-  'GET /api/kindle/sends': { running: false, items: [] },
+  [`GET ${FOLDERS}/f/items/order?unread=false`]: EMPTY_GROUPS,
+  'POST /api/opml': { importedFeeds: 1, skippedFeeds: 0, createdFolders: 0 },
 };
 
 type Shape = [string, () => Promise<unknown>, string, string, unknown?];
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
 const recorded = () =>
   fetchMock.mock.calls.map(([url, init]) => {
-    const { body, method } = (init ?? {}) as RequestInit;
+    const { body, method } = init ?? {};
     const head = [String(url), String(method)];
-    if (typeof body !== 'string') return body == null ? head : [...head, body];
-    return body.startsWith('{') ? [...head, JSON.parse(body)] : [...head, body];
+
+    return body == null ? head : [...head, body];
   });
 
 beforeEach(() => {
-  fetchMock = vi
-    .fn()
-    .mockImplementation((input: unknown, init?: RequestInit) => {
-      const key = `${init?.method ?? 'GET'} ${String(input)}`;
-      return key in SHAPE_RESPONSES
-        ? jsonResponse(SHAPE_RESPONSES[key])
-        : new Response(null, {
-            status: key === 'POST /api/feeds/f/refresh' ? 202 : 204,
-          });
-    });
+  fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+    const key = `${init?.method ?? 'GET'} ${String(input)}`;
+    if (key in SHAPE_RESPONSES) return jsonResponse(SHAPE_RESPONSES[key]);
+
+    return key === 'POST /api/feeds/f/refresh'
+      ? new Response(null, { status: 202 })
+      : noContentResponse();
+  });
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -154,6 +118,13 @@ const SHAPES: Array<Shape> = [
   ['add', () => sp.create(PAGE), SAVED, 'POST', { url: PAGE }],
   ['save', () => sp.saveFeedItem('i'), `${ITEMS}/i/save`, 'POST'],
   ['read', () => sp.setRead('p', true), `${SAVED}/p`, 'PATCH', { read: true }],
+  [
+    'unread page',
+    () => sp.setRead('p', false),
+    `${SAVED}/p`,
+    'PATCH',
+    { read: false },
+  ],
   ['ids', () => sp.markIdsRead(['a']), `${SAVED}/read`, 'POST', { ids: ['a'] }],
   ['all read', () => sp.markAllRead(B), `${SAVED}/read-all`, 'POST', BEFORE],
   ['drop', () => sp.remove('p'), `${SAVED}/p`, 'DELETE'],
@@ -165,7 +136,28 @@ const SHAPES: Array<Shape> = [
     'POST',
     { url: PAGE },
   ],
+  [
+    'preview a feed with URL credentials',
+    () => fa.preview(PRIVATE_FEED_URL),
+    `${FEEDS}/preview`,
+    'POST',
+    { url: PRIVATE_FEED_URL },
+  ],
   ['add feed', () => fa.create({ url: PAGE }), FEEDS, 'POST', { url: PAGE }],
+  [
+    'add a titled feed to a folder',
+    () => fa.create({ url: PAGE, title: 'Feed title', folderId: FOLDER_ID }),
+    FEEDS,
+    'POST',
+    { url: PAGE, title: 'Feed title', folderId: FOLDER_ID },
+  ],
+  [
+    'add a titled feed with a null folder',
+    () => fa.create({ url: PAGE, title: 'Feed title', folderId: null }),
+    FEEDS,
+    'POST',
+    { url: PAGE, title: 'Feed title', folderId: null },
+  ],
   ['refresh', () => fa.refresh('f'), `${FEEDS}/f/refresh`, 'POST'],
   [
     'mode',
@@ -189,6 +181,13 @@ const SHAPES: Array<Shape> = [
     { folderId: null },
   ],
   [
+    'move to a folder',
+    () => fa.moveToFolder('f', FOLDER_ID),
+    `${FEEDS}/f`,
+    'PATCH',
+    { folderId: FOLDER_ID },
+  ],
+  [
     'feed read',
     () => fa.markAllRead('f', B),
     `${FEEDS}/f/read-all`,
@@ -203,10 +202,30 @@ const SHAPES: Array<Shape> = [
     FEED_ORDER,
     'GET',
   ],
+  [
+    'feed order without a sort override',
+    () => fa.itemsOrder('f', { unread: false }),
+    `${FEEDS}/f/items/order?unread=false`,
+    'GET',
+  ],
   ['all order', () => fi.order(), ALL_ORDER, 'GET'],
+  [
+    'all unread order',
+    () => fi.order({ unread: true }),
+    `${ALL_ORDER}?unread=true`,
+    'GET',
+  ],
   ['feed batch', () => fi.byIds(IDS), `${ITEMS}?${IDS_QUERY}`, 'GET'],
+  ['item detail', () => fi.getById('i/1'), `${ITEMS}/i%2F1`, 'GET'],
   ['extract', () => fi.extract('i'), `${ITEMS}/i/extract`, 'POST'],
   ['item', () => fi.setRead('i', true), `${ITEMS}/i`, 'PATCH', { read: true }],
+  [
+    'unread item',
+    () => fi.setRead('i', false),
+    `${ITEMS}/i`,
+    'PATCH',
+    { read: false },
+  ],
   [
     'item ids',
     () => fi.markIdsRead(['a']),
@@ -232,48 +251,48 @@ const SHAPES: Array<Shape> = [
     FOLDER_ORDER,
     'GET',
   ],
-  ['settings', () => st.get(), S, 'GET'],
-  [
-    'keep',
-    () => st.updateRetention(5),
-    `${S}/retention`,
-    'PUT',
-    { retention: 5 },
-  ],
-  [
-    'save browserless',
-    () => st.saveBrowserless(BL_IN),
-    `${P}/browserless`,
-    'PUT',
-    BL_IN,
-  ],
-  [
-    'del browserless',
-    () => st.deleteBrowserless(),
-    `${P}/browserless`,
-    'DELETE',
-  ],
-  [
-    'del browserless token',
-    () => st.deleteBrowserlessToken(),
-    `${P}/browserless/token`,
-    'DELETE',
-  ],
-  ['save smtp', () => st.saveSmtp(SMTP_IN), `${P}/smtp`, 'PUT', SMTP_IN],
-  ['del smtp', () => st.deleteSmtp(), `${P}/smtp`, 'DELETE'],
-  ['del pw', () => st.deleteSmtpPassword(), `${P}/smtp/password`, 'DELETE'],
-  ['kindle', () => st.updateKindle(KD_IN), `${S}/kindle`, 'PUT', KD_IN],
-  ['send', () => kindleApi.sendNow(), '/api/kindle/send', 'POST'],
-  ['sends', () => kindleApi.listSends(), '/api/kindle/sends', 'GET'],
 ];
 
 describe('request shapes', () => {
-  for (const [name, run, url, method, body] of SHAPES) {
-    it(name, async () => {
-      await run();
+  it.each([
+    ['saved', sp.order, `${SAVED}/order`],
+    ['all feed items', fi.order, ALL_ORDER],
+  ] as const)(
+    'serializes unread and keep for %s snapshots',
+    async (_, order, path) => {
+      await order({ unread: false });
+      await order({ unread: true, keep: B });
       expect(recorded()).toEqual([
-        body === undefined ? [url, method] : [url, method, body],
+        [`${path}?unread=false`, 'GET'],
+        [`${path}?${UNREAD_WITH_KEEP}`, 'GET'],
       ]);
-    });
-  }
+    }
+  );
+
+  it('serializes unread for scoped feed snapshots', async () => {
+    await fa.itemsOrder('f', { unread: true });
+    await fo.itemsOrder('f', { unread: false });
+    expect(recorded()).toEqual([
+      [`${FEEDS}/f/items/order?unread=true`, 'GET'],
+      [`${FOLDERS}/f/items/order?unread=false`, 'GET'],
+    ]);
+  });
+
+  it('uploads OPML as a file in multipart form data', async () => {
+    const file = new File(['<opml/>'], 'feeds.opml', { type: 'text/xml' });
+    await fa.importOpml(file);
+
+    expect(recorded()).toEqual([['/api/opml', 'POST', expect.any(FormData)]]);
+    const body = fetchMock.mock.calls[0]?.[1]?.body;
+    expect.assert(body instanceof FormData);
+    expect([...body.keys()]).toEqual(['file']);
+    expect(body.get('file')).toBe(file);
+  });
+
+  it.each(SHAPES)('%s', async (_, run, url, method, body) => {
+    await run();
+    expect(recorded()).toEqual([
+      body === undefined ? [url, method] : [url, method, JSON.stringify(body)],
+    ]);
+  });
 });

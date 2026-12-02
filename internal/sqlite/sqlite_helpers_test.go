@@ -5,30 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
-
-func requireFileMode(t *testing.T, path string, want os.FileMode) {
-	t.Helper()
-
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat %s: %v", path, err)
-	}
-
-	if got := info.Mode().Perm(); got != want {
-		t.Fatalf("%s mode = %04o, want %04o", path, got, want)
-	}
-}
 
 func configureKindleDeliveryForTest(t *testing.T, store *Store, kindle domain.KindleSettings, now time.Time) {
 	t.Helper()
@@ -75,10 +61,18 @@ func configureManualKindleForTest(t *testing.T, store *Store) {
 	configureKindleDeliveryForTest(t, store, kindle, time.Time{})
 }
 
+var testDatabaseSequence atomic.Uint64
+
+func testDatabaseName(t *testing.T) string {
+	t.Helper()
+
+	return fmt.Sprintf("%s-%d", t.Name(), testDatabaseSequence.Add(1))
+}
+
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
-	store, err := Open(context.Background(), filepath.Join(t.TempDir(), "reader.db"))
+	store, err := OpenMemory(t.Context(), testDatabaseName(t))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -130,10 +124,12 @@ func createFolder(t *testing.T, store *Store, name string) domain.Folder {
 
 const testRefreshInterval = 30 * time.Minute
 
+var testFeedDueAt = time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC)
+
 func createFeed(t *testing.T, store *Store, title string, folderID *string) domain.Feed {
 	t.Helper()
 
-	return createFeedDueAt(t, store, title, folderID, time.Now().UTC())
+	return createFeedDueAt(t, store, title, folderID, testFeedDueAt)
 }
 
 func createFeedDueAt(t *testing.T, store *Store, title string, folderID *string, dueAt time.Time) domain.Feed {
