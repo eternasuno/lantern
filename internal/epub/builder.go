@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (

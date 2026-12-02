@@ -3,7 +3,7 @@ package content
 import (
 	"errors"
 	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"io"
 	"strings"
 	"testing"

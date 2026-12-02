@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"io"
 	"slices"
 	"strings"

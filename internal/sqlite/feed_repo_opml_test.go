@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestStoreExportOPML(t *testing.T) {

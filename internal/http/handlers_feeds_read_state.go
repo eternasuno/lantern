@@ -3,7 +3,7 @@ package httpserver
 import (
 	"net/http"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 type feedUnreadCountJSON struct {

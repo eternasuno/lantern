@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 // failingSavedPageRepo wraps a real repository for deliberate error injection.

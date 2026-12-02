@@ -1,11 +1,11 @@
 ---
-name: reader-engineering
+name: lantern-engineering
 description: How the Lantern target Go + SQLite + SolidJS 2 SPA reader is built. Read before writing or reviewing Go packages, HTTP handlers, background workers, webpage/feed fetchers, EPUB/SMTP adapters, frontend state, or tests. Database, UI styling, and Docker build details live in conditional files.
 ---
 
-# Reader Engineering
+# Lantern Engineering
 
-Product behavior lives in `reader-spec`. This skill defines the Go + SQLite + SolidJS 2 architecture.
+Product behavior lives in `lantern-spec`. This skill defines the Go + SQLite + SolidJS 2 architecture.
 
 Dependency versions come from `web/package.json` and `go.mod`.
 
@@ -85,7 +85,7 @@ internal/domain   ──> Go stdlib + github.com/google/uuid only
 
 Two layers. Fast tests (`tests`) must run anywhere, CI included, without the outside environment; the whole Go suite runs under `go test -race -timeout=30s ./...`. End-to-end tests (`e2e`) run the real binary in a real browser and gate merging. Put each behavior in the cheapest layer that proves it: rules, edge cases, races, and error mapping stay in fast tests, and an end-to-end test covers only a user journey across the SPA, HTTP API, workers, and SQLite that fast tests cannot connect.
 
-- **End-to-end (`web/e2e/`)**: the devenv `e2e` script builds `web/dist` and the binary into a temporary directory, then runs `playwright test`. Playwright starts the binary (`E2E_LANTERN_BIN`, `E2E_DATA_DIR` on a temporary disk database, `ALLOW_PRIVATE_NETWORK=true`) and `e2e/fixtures/server.ts`, a local site serving RSS feeds and article pages; tests never reach the internet. Ports, password, and the stored session live in `e2e/env.ts`; the `setup` project signs in through the API, and anonymous tests reset `storageState`. Tests share one server and database and run serially, so each spec uses its own fixture feeds or pages and asserts only on them. Select elements by role and accessible name with the `zh-CN` copy from `reader-spec`, and name a test after the spec rule or scenario it covers. `@playwright/test` must equal the nixpkgs `playwright-driver` version; after `devenv update`, bump it to match. Chromium runs through `channel: 'chromium'` because nixpkgs ships no `chrome-headless-shell`.
+- **End-to-end (`web/e2e/`)**: the devenv `e2e` script builds `web/dist` and the binary into a temporary directory, then runs `playwright test`. Playwright starts the binary (`E2E_LANTERN_BIN`, `E2E_DATA_DIR` on a temporary disk database, `ALLOW_PRIVATE_NETWORK=true`) and `e2e/fixtures/server.ts`, a local site serving RSS feeds and article pages; tests never reach the internet. Ports, password, and the stored session live in `e2e/env.ts`; the `setup` project signs in through the API, and anonymous tests reset `storageState`. Tests share one server and database and run serially, so each spec uses its own fixture feeds or pages and asserts only on them. Select elements by role and accessible name with the `zh-CN` copy from `lantern-spec`, and name a test after the spec rule or scenario it covers. `@playwright/test` must equal the nixpkgs `playwright-driver` version; after `devenv update`, bump it to match. Chromium runs through `channel: 'chromium'` because nixpkgs ships no `chrome-headless-shell`.
 
 - **Go isolation**: tests never read or write the disk, use the network, open sockets, depend on external services, or wait on real time (`time.Sleep`, `time.After` hang guards, wall-clock `time.Now`/`time.Since`). Inject side-effecting dependencies and replace them in tests: `domain.Clock`, the fetcher dialer and DNS lookup (in-memory `net.Pipe` connections), the SMTP `Config.DialContext`, the EPUB spool store, and in-memory SQLite via `sqlite.OpenMemory` (memdb VFS, unique name per test, shared by the read and write pools). Wait on fake ticks, channel signals, or `testing/synctest` virtual time. Read golden files with `//go:embed`. ID generation is not injected: `github.com/google/uuid` (`uuid.NewV7`, `uuid.NewString`) is called directly, and tests never assert generated ID values. Behavior that only shows on a real disk or across processes (flock, file permissions, symlinks, WAL) gets no unit tests.
 - **Frontend isolation**: UI and state tests mock the request objects in `src/api/` (`test/setup.ts` mocks `client`, `feeds`, `settings`). After `vi.resetModules()`, configure them through the same module registry as the code under test (`ctx.api`, `harness.api`). They never stub global `fetch` or fake HTTP routes. Only `test/api-*.test.ts` stub `fetch`, and they own the wire format (URL, method, body).

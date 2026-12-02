@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 type statusResponse struct {

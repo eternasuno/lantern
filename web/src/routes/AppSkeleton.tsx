@@ -44,7 +44,7 @@ export interface AppSkeletonProps {
   label: string;
   /** The route opens an article, so compact layouts show the reader instead of the list. */
   articleOpen: boolean;
-  /** The saved desktop sidebar state (`reader.sidebarCollapsed`). */
+  /** The saved desktop sidebar state (`lantern.sidebarCollapsed`). */
   sidebarCollapsed: boolean;
 }
 

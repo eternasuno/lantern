@@ -1,9 +1,9 @@
 ---
-name: reader-spec
+name: lantern-spec
 description: What the Lantern personal reader does. Read before changing or verifying any product behavior — saved pages, feeds, folders, OPML, background refresh, the reader view, settings, Kindle delivery, authentication, or the library screen — or any HTTP endpoint, user-visible copy, or acceptance scenario.
 ---
 
-# Reader Spec
+# Lantern Spec
 
 Lantern is a single-user self-hosted read-later and RSS/Atom/RDF/JSON Feed reader with scheduled Send-to-Kindle delivery. The UI is bilingual (`zh-CN` Simplified Chinese and `en` English) via lightweight client-side dictionaries.
 

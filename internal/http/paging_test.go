@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestReadStateRequiresExplicitFlag(t *testing.T) {

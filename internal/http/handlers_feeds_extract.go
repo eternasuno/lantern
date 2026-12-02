@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func (s *server) handleFeedItemExtract(w http.ResponseWriter, r *http.Request) {

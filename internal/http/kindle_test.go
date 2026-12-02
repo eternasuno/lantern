@@ -2,7 +2,7 @@ package httpserver
 
 import (
 	"context"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"net/http"
 	"testing"
 	"time"

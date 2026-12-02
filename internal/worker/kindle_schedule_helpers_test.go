@@ -2,7 +2,7 @@ package worker
 
 import (
 	"context"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"testing"
 	"time"
 )

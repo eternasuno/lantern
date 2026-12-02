@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 var refreshBase = time.Date(2024, 5, 1, 8, 0, 0, 0, time.UTC)

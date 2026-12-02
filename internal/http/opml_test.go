@@ -2,7 +2,7 @@ package httpserver
 
 import (
 	"bytes"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"

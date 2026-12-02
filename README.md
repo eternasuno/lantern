@@ -11,12 +11,12 @@ A lightweight, single-user, self-hosted RSS reader and read-later app with Send-
 
 ## Quick start
 
-Images are published to GitHub Container Registry for every release (`ghcr.io/eternasuno/reader`, tagged with the version and `latest`; `linux/amd64` and `linux/arm64`). Save this as `docker-compose.yml` and run `APP_PASSWORD='a-strong-password' docker compose up -d`:
+Images are published to GitHub Container Registry for every release (`ghcr.io/eternasuno/lantern`, tagged with the version and `latest`; `linux/amd64` and `linux/arm64`). Save this as `docker-compose.yml` and run `APP_PASSWORD='a-strong-password' docker compose up -d`:
 
 ```yaml
 services:
-  reader:
-    image: ghcr.io/eternasuno/reader:latest
+  lantern:
+    image: ghcr.io/eternasuno/lantern:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -25,10 +25,10 @@ services:
       APP_URL: http://localhost:8080
       # SESSION_SECRET: <32+ random bytes>  # keeps logins valid across restarts
     volumes:
-      - reader-data:/data
+      - lantern-data:/data
 
 volumes:
-  reader-data:
+  lantern-data:
 ```
 
 Open <http://localhost:8080> and sign in with `APP_PASSWORD`. Behind a reverse proxy, terminate HTTPS there, set `APP_URL` to the public `https://` origin, and forward the `Origin` and `Host` headers.
@@ -42,16 +42,17 @@ Only bootstrap options are environment variables. The Browserless fallback (opti
 | `APP_PASSWORD` | required | Login password |
 | `APP_URL` | `http://localhost:8080` | Public origin; used for the cookie `Secure` flag and CSRF `Origin` checks |
 | `PORT` | `8080` | HTTP listen port |
-| `DATA_DIR` | `/data` in Docker, `.data` locally | Directory holding `reader.db` |
+| `DATA_DIR` | `/data` in Docker, `.data` locally | Directory holding `lantern.db` |
 | `SESSION_SECRET` | random per start | 32+ bytes; set it so logins survive restarts |
 | `ALLOW_PRIVATE_NETWORK` | `false` | Allow subscribing to LAN / loopback feeds (otherwise blocked as SSRF protection) |
 
 ## Operations
 
 - **Data**: mount `/data` as a directory or named volume (never a single file) and keep one instance per database. The container runs as UID `65532`; bind mounts must be writable by it.
+- **Upgrading from 0.4.x**: the database file was renamed from `reader.db` to `lantern.db`. Stop the container and rename `reader.db` (plus `reader.db-wal` and `reader.db-shm` if present) in the data volume before starting the new version; otherwise it starts with an empty database. You will also need to sign in again.
 - **Health check**: `GET /healthz` returns `200` when the server and database are healthy.
 - **Shutdown and restarts**: shutdown is capped at 3 seconds and unfinished work is abandoned. If the database keeps failing, the process exits non-zero and `restart: unless-stopped` brings it back; `docker stop` never restarts it.
-- **Browserless (optional)**: pages are fetched directly first; when that fails (for example on a bot check) and Browserless is configured, the reader retries once through its `/unblock` API. Inside Docker, `localhost` is the reader container itself, so point the URL at the Browserless container or service name. Firewall Browserless's egress if you fetch untrusted pages, because the SSRF filter only covers the reader's own HTTP fetches.
+- **Browserless (optional)**: pages are fetched directly first; when that fails (for example on a bot check) and Browserless is configured, Lantern retries once through its `/unblock` API. Inside Docker, `localhost` is the Lantern container itself, so point the URL at the Browserless container or service name. Firewall Browserless's egress if you fetch untrusted pages, because the SSRF filter only covers Lantern's own HTTP fetches.
 
 ## Development
 

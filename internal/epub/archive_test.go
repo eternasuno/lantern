@@ -3,7 +3,7 @@ package epub
 import (
 	"context"
 	"encoding/xml"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"strings"
 	"testing"
 	"time"

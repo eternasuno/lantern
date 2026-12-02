@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestSavedPageGet(t *testing.T) {
@@ -95,7 +95,7 @@ func TestSavedPageBatchRequestOrderAndMissingIDs(t *testing.T) {
 func TestSavedPageRepositoryErrorsAreSanitized(t *testing.T) {
 	t.Parallel()
 
-	repoErr := domain.NewError(domain.ErrSavedPageRepositoryError, errors.New("sqlite: disk I/O error at /data/reader.db"))
+	repoErr := domain.NewError(domain.ErrSavedPageRepositoryError, errors.New("sqlite: disk I/O error at /data/lantern.db"))
 	h := newHarnessWith(t, func(cfg *Config) {
 		cfg.SavedPages = &failingSavedPageRepo{
 			SavedPageRepository: cfg.SavedPages,

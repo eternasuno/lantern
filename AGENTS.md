@@ -21,20 +21,20 @@ Lantern is a single-user self-hosted RSS reader, read-later app, and Kindle EPUB
 
 Read the relevant skill before making changes:
 
-- [`reader-spec`](.agents/skills/reader-spec/SKILL.md) — product behavior: numbered rules, routes, UI behavior, API endpoints, Chinese copy, and key acceptance scenarios.
-- [`reader-engineering`](.agents/skills/reader-engineering/SKILL.md) — engineering architecture: Go packages, dependency direction, error/security rules, testing; database, UI, and Docker build details live in conditional files indexed there.
+- [`lantern-spec`](.agents/skills/lantern-spec/SKILL.md) — product behavior: numbered rules, routes, UI behavior, API endpoints, Chinese copy, and key acceptance scenarios.
+- [`lantern-engineering`](.agents/skills/lantern-engineering/SKILL.md) — engineering architecture: Go packages, dependency direction, error/security rules, testing; database, UI, and Docker build details live in conditional files indexed there.
 
 ## Workflow & Engineering Guardrails
 
 - **Docs split**: `README.md` is for humans (what it is, how to run it, configuration). Anything agents need (architecture, rules, release mechanics, gotchas) lives here and in the project skills, never in the README.
 - **Deployed**: Lantern is deployed; schema changes add a new goose Go migration (one file per version in `internal/sqlite/migrations`), never edit an applied migration, and migrations must preserve existing data. The database enforces only structure (types, keys, `UNIQUE`, `NOT NULL`); business rules live in Go. Keep application code free of legacy compatibility shims or lenient-read paths outside migrations.
-- **Fail fast**: unexpected or unresolvable errors crash the process instead of being worked around; only persistent internal database failures in background code are fatal, never external failures or shutdown. Details in `reader-engineering`.
+- **Fail fast**: unexpected or unresolvable errors crash the process instead of being worked around; only persistent internal database failures in background code are fatal, never external failures or shutdown. Details in `lantern-engineering`.
 
 - **Handoff**: a cross-session or cross-machine handoff lives at the repository root as `HANDOFF.md`, is committed with the branch, and is deleted before the branch merges into `main`.
-- **Spec & code in sync**: update the matching `reader-spec` file in the same change when product behavior changes.
+- **Spec & code in sync**: update the matching `lantern-spec` file in the same change when product behavior changes.
 - **Security**: never log or return secrets (`APP_PASSWORD`, `SESSION_SECRET`, Browserless token, SMTP password, or URL `user:pass@` credentials). Keep Go SSRF IP filtering enabled unless `ALLOW_PRIVATE_NETWORK=true`. Enforce parsed `Origin` (or fallback `Referer` origin when `Origin` is absent) matching `APP_URL` on every state-changing `/api/*` endpoint. The SPA page CSP forbids inline scripts (`script-src 'self'`) and article HTML renders in the page itself, so keep sanitization strict; never set page-wide `Referrer-Policy: no-referrer` (browsers then send `Origin: null` on same-origin POSTs and the CSRF check rejects them).
-- **UI decisions**: no thumbnails, no per-list summary-line setting (summary is fixed at 3 lines), no keyboard shortcuts at all (no global hotkeys, shortcuts dialog, or user-menu item), no end-of-article next card, no manual refresh menu item, no "open in new page" list option; `+` beside `订阅源` opens the add-feed dialog directly and folders are created only from `移动到`. Details live in `reader-spec`.
-- **Test layers**: fast isolated tests run during development and on every pull request push; Playwright end-to-end tests in `web/e2e/` run against the built binary and gate merging. Put each behavior in the cheapest layer that proves it. Details in `reader-engineering` Testing.
+- **UI decisions**: no thumbnails, no per-list summary-line setting (summary is fixed at 3 lines), no keyboard shortcuts at all (no global hotkeys, shortcuts dialog, or user-menu item), no end-of-article next card, no manual refresh menu item, no "open in new page" list option; `+` beside `订阅源` opens the add-feed dialog directly and folders are created only from `移动到`. Details live in `lantern-spec`.
+- **Test layers**: fast isolated tests run during development and on every pull request push; Playwright end-to-end tests in `web/e2e/` run against the built binary and gate merging. Put each behavior in the cheapest layer that proves it. Details in `lantern-engineering` Testing.
 - **Test isolation**: Go tests never touch disk, network, sockets, or real time; inject clocks, dialers, spools, and in-memory SQLite instead, and the suite must pass under `-race -timeout=30s`. Frontend UI/state tests `vi.mock` the `src/api/` modules; only `test/api-*` tests stub `fetch`. End-to-end tests are the only exception.
 - **Resource bounds**: every outbound HTTP request, feed parse, image download, list `limit`, and refresh worker pool must have explicit bounds/timeouts.
 

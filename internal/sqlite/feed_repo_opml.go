@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 type opmlImporter struct {

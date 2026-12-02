@@ -8,8 +8,8 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"github.com/eternasuno/reader/internal/domain"
-	"github.com/eternasuno/reader/internal/sqlite/migrations"
+	"github.com/eternasuno/lantern/internal/domain"
+	"github.com/eternasuno/lantern/internal/sqlite/migrations"
 )
 
 func TestOpenMigratesDatabase(t *testing.T) {

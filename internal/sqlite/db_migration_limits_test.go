@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
-	"github.com/eternasuno/reader/internal/sqlite/migrations"
+	"github.com/eternasuno/lantern/internal/domain"
+	"github.com/eternasuno/lantern/internal/sqlite/migrations"
 )
 
 func TestSnapshotLimitMigration(t *testing.T) {

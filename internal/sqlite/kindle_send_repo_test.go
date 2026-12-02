@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestKindleSendRepoCreateAndRecover(t *testing.T) {

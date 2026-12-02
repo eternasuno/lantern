@@ -1,11 +1,11 @@
 ---
-name: reader-database
-description: Conditional file of reader-engineering. Read when modifying SQLite connections, migrations, schema, indexes, snapshot queries, or repository implementations.
+name: lantern-database
+description: Conditional file of lantern-engineering. Read when modifying SQLite connections, migrations, schema, indexes, snapshot queries, or repository implementations.
 ---
 
 # Database (`internal/sqlite`)
 
-Single SQLite database file (`<DATA_DIR>/reader.db`) using `modernc.org/sqlite`. Because this is a single-user, single-instance deployment, no separate auth database is needed.
+Single SQLite database file (`<DATA_DIR>/lantern.db`) using `modernc.org/sqlite`. Because this is a single-user, single-instance deployment, no separate auth database is needed.
 
 ## Connection, Pragmas & Startup Migration
 

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func browserlessString(browserless *domain.BrowserlessSettings) string {

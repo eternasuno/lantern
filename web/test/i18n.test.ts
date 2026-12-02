@@ -119,18 +119,18 @@ describe('locale switching', () => {
     setLocale('en');
     expect(locale()).toBe('en');
     expect(t('errors.InvalidCredentials')).toBe('Incorrect password.');
-    expect(localStorage.getItem('reader.locale')).toBe('en');
+    expect(localStorage.getItem('lantern.locale')).toBe('en');
     expect(document.documentElement.lang).toBe('en');
     toggleLocale();
     expect(locale()).toBe('zh-CN');
-    expect(localStorage.getItem('reader.locale')).toBe('zh-CN');
+    expect(localStorage.getItem('lantern.locale')).toBe('zh-CN');
     expect(document.documentElement.lang).toBe('zh-CN');
   });
 });
 
 describe('locale detection', () => {
   it('restores a persisted locale on a fresh module load', async () => {
-    localStorage.setItem('reader.locale', 'en');
+    localStorage.setItem('lantern.locale', 'en');
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('zh-CN');
     expect((await freshModule()).locale()).toBe('en');
     expect(document.documentElement.lang).toBe('en');

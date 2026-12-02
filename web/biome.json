@@ -105,7 +105,7 @@
                 "patterns": [
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }
@@ -142,11 +142,11 @@
                       "**/routes/**",
                       "**/routes"
                     ],
-                    "message": "api/ must not use Solid, the router, or other web modules; it only exposes Promise-returning functions (reader-engineering: Frontend Architecture)"
+                    "message": "api/ must not use Solid, the router, or other web modules; it only exposes Promise-returning functions (lantern-engineering: Frontend Architecture)"
                   },
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }
@@ -181,11 +181,11 @@
                       "**/routes/**",
                       "**/routes"
                     ],
-                    "message": "i18n/ must not import api, state, ui, components, or routes (reader-engineering: Frontend Architecture)"
+                    "message": "i18n/ must not import api, state, ui, components, or routes (lantern-engineering: Frontend Architecture)"
                   },
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }
@@ -220,11 +220,11 @@
                       "**/routes/**",
                       "**/routes"
                     ],
-                    "message": "ui/ carries no domain: it may not use the api client, i18n, state, components, or routes (reader-engineering: ui.md)"
+                    "message": "ui/ carries no domain: it may not use the api client, i18n, state, components, or routes (lantern-engineering: ui.md)"
                   },
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }
@@ -253,11 +253,11 @@
                       "**/routes/**",
                       "**/routes"
                     ],
-                    "message": "state/ must not import @solidjs/router, components, or routes (reader-engineering: Frontend Architecture)"
+                    "message": "state/ must not import @solidjs/router, components, or routes (lantern-engineering: Frontend Architecture)"
                   },
                   {
                     "group": ["**/test/**", "**/test"],
-                    "message": "src/ must not import test/ code (reader-engineering: Testing)"
+                    "message": "src/ must not import test/ code (lantern-engineering: Testing)"
                   }
                 ]
               }

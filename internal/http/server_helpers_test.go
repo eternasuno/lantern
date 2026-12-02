@@ -15,11 +15,11 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/eternasuno/reader/internal/sqlite"
+	"github.com/eternasuno/lantern/internal/sqlite"
 )
 
 const (
-	testAppURL        = "https://reader.example.com"
+	testAppURL        = "https://lantern.example.com"
 	testPassword      = "correct horse battery staple"
 	testSessionSecret = "0123456789abcdef0123456789abcdef"
 

@@ -3,7 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
-	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/lantern/internal/domain"
 	"net/http"
 	"net/http/httptest"
 	"runtime"

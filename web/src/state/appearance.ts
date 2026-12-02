@@ -5,8 +5,8 @@
 import { createSignal, flush } from 'solid-js';
 import { getItem, removeItem, setItem } from './storage';
 
-export const APPEARANCE_STORAGE_KEY = 'reader.appearance';
-const THEME_STORAGE_KEY = 'reader.theme';
+export const APPEARANCE_STORAGE_KEY = 'lantern.appearance';
+const THEME_STORAGE_KEY = 'lantern.theme';
 
 export type ReaderTheme = 'auto' | 'light' | 'dark';
 export type ReaderFontSize = 'sm' | 'md' | 'lg' | 'xl';

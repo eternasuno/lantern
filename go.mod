@@ -1,4 +1,4 @@
-module github.com/eternasuno/reader
+module github.com/eternasuno/lantern
 
 go 1.27.3
 
