@@ -1,70 +1,30 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Settings } from '../src/api';
 import type { SettingsDrafts } from '../src/state';
 
-type StateModule = typeof import('../src/state');
+import { createStateTestContext } from './support/state-fixture';
+
 type StoreSetter = import('solid-js').StoreSetter<SettingsDrafts>;
 
-let state: StateModule;
-let solid: typeof import('solid-js');
-let fetchMock: ReturnType<typeof vi.fn>;
+const ctx = createStateTestContext();
 let drafts: SettingsDrafts;
 let setDrafts: StoreSetter;
-let disposeRoot: (() => void) | undefined;
 
 const createDraftStore = (initial: Settings | null = null) =>
-  solid.createRoot((dispose) => {
-    const [store, setStore] = solid.createStore<SettingsDrafts>(
-      state.draftsFromSettings(initial)
+  ctx.solid.createRoot((dispose) => {
+    const [store, setStore] = ctx.solid.createStore<SettingsDrafts>(
+      ctx.state.draftsFromSettings(initial)
     );
     return { store, setStore, dispose };
   });
 
-const fresh = async (): Promise<void> => {
-  disposeRoot?.();
-  vi.resetModules();
-  solid = await import('solid-js');
-  state = await import('../src/state');
+beforeEach(async () => {
+  await ctx.reset();
   const created = createDraftStore();
   drafts = created.store;
   setDrafts = created.setStore;
-  disposeRoot = created.dispose;
-};
-
-afterEach(() => {
-  disposeRoot?.();
-  disposeRoot = undefined;
+  onTestFinished(created.dispose);
 });
-
-beforeEach(async () => {
-  fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
-  localStorage.clear();
-  await fresh();
-});
-
-const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-
-const noContent = (): Response => new Response(null, { status: 204 });
-
-const queue = (body: unknown, status = 200): void => {
-  fetchMock.mockResolvedValueOnce(json(body, status));
-};
-
-const pending = (): { resolve: (response: Response) => void } => {
-  let resolveFn: (response: Response) => void = () => {};
-  const promise = new Promise<Response>((resolve) => {
-    resolveFn = resolve;
-  });
-  fetchMock.mockImplementationOnce(() => promise);
-  return { resolve: resolveFn };
-};
-
-const fetchCount = (): number => fetchMock.mock.calls.length;
 
 const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
   retention: 100,
@@ -91,25 +51,31 @@ const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
 });
 
 const load = async (loaded: Settings = makeSettings()): Promise<void> => {
-  queue(loaded);
-  queue({ running: false, items: [] });
-  await state.loadSettings((next) => {
-    setDrafts(() => state.draftsFromSettings(next));
+  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
+  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+    running: false,
+    items: [],
   });
-  solid.flush();
+  await ctx.state.loadSettings((next) => {
+    setDrafts(() => ctx.state.draftsFromSettings(next));
+  });
+  ctx.solid.flush();
 };
 
 describe('settings load and derived flags', () => {
   it('loads settings, drafts, derived flags and Kindle sends', async () => {
     const loaded = makeSettings();
-    queue(loaded);
-    queue({ running: true, items: [] });
-    await state.loadSettings((next) => {
-      setDrafts(() => state.draftsFromSettings(next));
+    vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
+    vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+      running: true,
+      items: [],
     });
-    solid.flush();
+    await ctx.state.loadSettings((next) => {
+      setDrafts(() => ctx.state.draftsFromSettings(next));
+    });
+    ctx.solid.flush();
 
-    expect(state.settings()?.retention).toBe(100);
+    expect(ctx.state.settings()?.retention).toBe(100);
     expect(drafts.retention).toBe('100');
     expect(drafts.browserlessUrl).toBe('https://browserless.example.com');
     expect(drafts.browserlessToken).toBe('');
@@ -125,22 +91,22 @@ describe('settings load and derived flags', () => {
     expect(drafts.scheduleEnabled).toBe(true);
     expect(drafts.scheduleHour).toBe(8);
     expect(drafts.scheduleMinute).toBe(0);
-    expect(state.settings()?.browserless?.tokenConfigured).toBe(true);
-    expect(state.isSmtpConfigured()).toBe(true);
-    expect(state.canSendToKindle()).toBe(true);
-    expect(state.kindleRunning()).toBe(true);
-    expect(state.isSaving()).toBe(false);
-    expect(state.hasAnyUnsavedChanges(drafts)).toBe(false);
+    expect(ctx.state.settings()?.browserless?.tokenConfigured).toBe(true);
+    expect(ctx.state.isSmtpConfigured()).toBe(true);
+    expect(ctx.state.canSendToKindle()).toBe(true);
+    expect(ctx.state.kindleRunning()).toBe(true);
+    expect(ctx.state.isSaving()).toBe(false);
+    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(false);
   });
 
   it('derives availability flags when services or kindle are missing', async () => {
     await load(makeSettings({ smtp: undefined, kindle: undefined }));
-    expect(state.isSmtpConfigured()).toBe(false);
-    expect(state.canSendToKindle()).toBe(false);
+    expect(ctx.state.isSmtpConfigured()).toBe(false);
+    expect(ctx.state.canSendToKindle()).toBe(false);
 
     await load(makeSettings({ kindle: undefined }));
-    expect(state.isSmtpConfigured()).toBe(true);
-    expect(state.canSendToKindle()).toBe(false);
+    expect(ctx.state.isSmtpConfigured()).toBe(true);
+    expect(ctx.state.canSendToKindle()).toBe(false);
   });
 });
 
@@ -148,11 +114,11 @@ describe('Browserless drafts from settings', () => {
   it('starts Browserless drafts blank when Browserless is not configured', async () => {
     await load(makeSettings({ browserless: undefined }));
 
-    expect(state.settings()?.browserless).toBeUndefined();
+    expect(ctx.state.settings()?.browserless).toBeUndefined();
     expect(drafts.browserlessUrl).toBe('');
     expect(drafts.browserlessToken).toBe('');
     expect(drafts.browserlessResidentialProxy).toBe(false);
-    expect(state.hasAnyUnsavedChanges(drafts)).toBe(false);
+    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(false);
   });
 });
 
@@ -161,24 +127,24 @@ describe('dirty tracking', () => {
     await load();
 
     setDrafts((d) => ({ ...d, retention: '50' }));
-    solid.flush();
-    expect(state.isSectionDirty('articles', drafts)).toBe(true);
-    expect(state.hasAnyUnsavedChanges(drafts)).toBe(true);
+    ctx.solid.flush();
+    expect(ctx.state.isSectionDirty('articles', drafts)).toBe(true);
+    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(true);
     setDrafts((d) => ({ ...d, retention: '100' }));
-    solid.flush();
-    expect(state.isSectionDirty('articles', drafts)).toBe(false);
+    ctx.solid.flush();
+    expect(ctx.state.isSectionDirty('articles', drafts)).toBe(false);
 
     setDrafts((d) => ({ ...d, kindleEmail: 'other@kindle.com' }));
-    solid.flush();
-    expect(state.isSectionDirty('kindle', drafts)).toBe(true);
+    ctx.solid.flush();
+    expect(ctx.state.isSectionDirty('kindle', drafts)).toBe(true);
   });
 });
 
 /** Applies a draft patch and reports whether the services section is dirty. */
 const servicesDirtyAfter = (patch: Partial<SettingsDrafts>): boolean => {
   setDrafts((d) => ({ ...d, ...patch }));
-  solid.flush();
-  return state.isSectionDirty('services', drafts);
+  ctx.solid.flush();
+  return ctx.state.isSectionDirty('services', drafts);
 };
 
 describe('services dirty tracking', () => {
@@ -215,7 +181,7 @@ describe('services dirty tracking', () => {
 describe('Browserless dirty tracking', () => {
   it('compares unconfigured Browserless drafts against blank defaults', async () => {
     await load(makeSettings({ browserless: undefined }));
-    expect(state.isSectionDirty('services', drafts)).toBe(false);
+    expect(ctx.state.isSectionDirty('services', drafts)).toBe(false);
 
     expect(
       servicesDirtyAfter({ browserlessUrl: 'https://browserless.example.com' })
@@ -248,13 +214,13 @@ describe('draft reset', () => {
       scheduleHour: 12,
       scheduleMinute: 30,
     }));
-    solid.flush();
-    expect(state.hasAnyUnsavedChanges(drafts)).toBe(true);
+    ctx.solid.flush();
+    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(true);
 
-    state.resetSectionDraft('articles', setDrafts);
-    state.resetSectionDraft('services', setDrafts);
-    state.resetSectionDraft('kindle', setDrafts);
-    solid.flush();
+    ctx.state.resetSectionDraft('articles', setDrafts);
+    ctx.state.resetSectionDraft('services', setDrafts);
+    ctx.state.resetSectionDraft('kindle', setDrafts);
+    ctx.solid.flush();
 
     expect(drafts.retention).toBe('100');
     expect(drafts.browserlessUrl).toBe('https://browserless.example.com');
@@ -267,7 +233,7 @@ describe('draft reset', () => {
     expect(drafts.scheduleEnabled).toBe(true);
     expect(drafts.scheduleHour).toBe(8);
     expect(drafts.scheduleMinute).toBe(0);
-    expect(state.hasAnyUnsavedChanges(drafts)).toBe(false);
+    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(false);
   });
 });
 
@@ -275,21 +241,29 @@ describe('save guard', () => {
   it('allows only one save at a time', async () => {
     await load();
     setDrafts((d) => ({ ...d, retention: '50' }));
-    solid.flush();
+    ctx.solid.flush();
 
-    const slow = pending();
-    const saving = state.saveRetention(drafts);
-    solid.flush();
-    expect(state.isSaving()).toBe(true);
-    expect(state.savingAction()).toBe('retention');
+    const slow = Promise.withResolvers<void>();
+    vi.mocked(ctx.api.settingsApi.updateRetention).mockReturnValueOnce(
+      slow.promise
+    );
+    const saving = ctx.state.saveRetention(drafts);
+    ctx.solid.flush();
+    expect(ctx.state.isSaving()).toBe(true);
+    expect(ctx.state.savingAction()).toBe('retention');
 
-    await expect(state.saveBrowserless(drafts, setDrafts)).resolves.toBe(false);
-    expect(fetchCount()).toBe(3);
+    await expect(ctx.state.saveBrowserless(drafts, setDrafts)).resolves.toBe(
+      false
+    );
+    expect(ctx.api.settingsApi.updateRetention).toHaveBeenCalledTimes(1);
+    expect(ctx.api.settingsApi.saveBrowserless).not.toHaveBeenCalled();
+    expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(1);
+    expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(1);
 
-    slow.resolve(noContent());
+    slow.resolve();
     await saving;
-    solid.flush();
-    expect(state.isSaving()).toBe(false);
+    ctx.solid.flush();
+    expect(ctx.state.isSaving()).toBe(false);
   });
 });
 
@@ -301,17 +275,17 @@ describe('secret draft disposal', () => {
       browserlessToken: 'browserless-secret',
       smtpPassword: 'smtp-secret',
     }));
-    solid.flush();
-    expect(state.hasAnyUnsavedChanges(drafts)).toBe(true);
+    ctx.solid.flush();
+    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(true);
 
-    state.clearSecretDrafts(setDrafts);
-    solid.flush();
+    ctx.state.clearSecretDrafts(setDrafts);
+    ctx.solid.flush();
     expect(drafts.browserlessToken).toBe('');
     expect(drafts.browserlessUrl).toBe('https://browserless.example.com');
     expect(drafts.smtpPassword).toBe('');
-    expect(state.hasAnyUnsavedChanges(drafts)).toBe(false);
+    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(false);
 
-    const nextVisit = createDraftStore(state.settings());
+    const nextVisit = createDraftStore(ctx.state.settings());
     expect(nextVisit.store.retention).toBe('100');
     expect(nextVisit.store.smtpHost).toBe('smtp.example.com');
     expect(nextVisit.store.browserlessUrl).toBe(

@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { deferApiResult, queueFeedBatches } from './support/library-api-mocks';
 import {
   createStateTestContext,
   feedOrder,
-  jsonResponse,
   makeItem,
   makePage,
   savedOrder,
@@ -19,38 +19,51 @@ const boundary = uuid(2000);
 beforeEach(ctx.reset);
 
 const loadLater = async (): Promise<void> => {
-  ctx.queue(savedOrder(pages, boundary));
+  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
+    savedOrder(pages, boundary)
+  );
   await ctx.state.loadScopeFirstPage({ kind: 'later' }, true);
 };
-
-const requestedIds = (call: number): Array<string> =>
-  (ctx.requestUrl(call).split('?ids=')[1] ?? '').split(',');
 
 it('services an uncached window requested synchronously after a cached window', async () => {
   const { state } = ctx;
   await loadLater();
-  ctx.queue({ items: pages.slice(0, 21) });
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
+    items: pages.slice(0, 21),
+  });
   state.requestWindow({ start: 0, end: 0 });
   await vi.waitFor(() => expect(state.articleById(ids[0])).not.toBeNull());
 
-  ctx.queue({ items: pages.slice(429) });
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
+    items: pages.slice(429),
+  });
   state.requestWindow({ start: 0, end: 0 });
   state.requestWindow({ start: 449, end: 449 });
 
-  await vi.waitFor(() => expect(ctx.fetchCount()).toBe(3));
-  expect(requestedIds(2)).toEqual(ids.slice(429));
+  await vi.waitFor(() =>
+    expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(2)
+  );
+  expect(ctx.api.savedPagesApi.byIds).toHaveBeenNthCalledWith(
+    2,
+    ids.slice(429),
+    expect.anything()
+  );
   await vi.waitFor(() => expect(state.articleById(ids[449])).not.toBeNull());
-  expect(ctx.fetchCount()).toBe(3);
+  expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(2);
 });
 
 it('clears a window error when scrolling back to a fully cached range', async () => {
   const { state } = ctx;
   await loadLater();
-  ctx.queue({ items: pages.slice(0, 21) });
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
+    items: pages.slice(0, 21),
+  });
   state.requestWindow({ start: 0, end: 0 });
   await vi.waitFor(() => expect(state.articleById(ids[0])).not.toBeNull());
 
-  ctx.queue({ error: 'SavedPageRepositoryError' }, 500);
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockRejectedValueOnce(
+    new ctx.api.ApiError('SavedPageRepositoryError', 500)
+  );
   state.requestWindow({ start: 449, end: 449 });
   await vi.waitFor(() =>
     expect(state.windowError()).toBe('SavedPageRepositoryError')
@@ -58,8 +71,24 @@ it('clears a window error when scrolling back to a fully cached range', async ()
 
   state.requestWindow({ start: 0, end: 0 });
   await vi.waitFor(() => expect(state.windowError()).toBeNull());
-  expect(ctx.fetchCount()).toBe(3);
+  expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(2);
 });
+
+const loadThousandRecords = async (
+  items: Array<ReturnType<typeof makeItem>>
+) => {
+  const { state } = ctx;
+  vi.mocked(ctx.api.feedItemsApi.order).mockResolvedValueOnce(
+    feedOrder(items, boundary)
+  );
+  await state.loadScopeFirstPage({ kind: 'all' }, false);
+  queueFeedBatches(ctx.api.feedItemsApi.byIds, items.slice(0, 1000));
+
+  state.requestWindow({ start: 0, end: 979 });
+  await vi.waitFor(() =>
+    expect(state.articleById(items[999].id)).not.toBeNull()
+  );
+};
 
 it('evicts an idle unknown off-window record and drops its entry after an older GET releases', async () => {
   const { state } = ctx;
@@ -70,61 +99,80 @@ it('evicts an idle unknown off-window record and drops its entry after an older 
   );
   const first = items[0].id;
   const last = items[1000].id;
-  ctx.queue(feedOrder(items, boundary));
-  await state.loadScopeFirstPage({ kind: 'all' }, false);
-  for (let offset = 0; offset < 1000; offset += 200) {
-    ctx.queue({ items: items.slice(offset, offset + 200) });
-  }
+  await loadThousandRecords(items);
 
-  state.requestWindow({ start: 0, end: 979 });
-  await vi.waitFor(() =>
-    expect(state.articleById(items[999].id)).not.toBeNull()
-  );
-
-  const older = ctx.pending();
+  const older = deferApiResult(ctx.api.feedItemsApi.byIds);
   state.requestWindow({ start: 1000, end: 1000 });
-  expect(requestedIds(6)).toEqual([last]);
-  ctx.fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-  const recovery = ctx.pending();
+  expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
+    6,
+    [last],
+    expect.anything()
+  );
+  vi.mocked(ctx.api.feedItemsApi.setRead).mockRejectedValueOnce(
+    new ctx.api.ApiError('NetworkError', 0)
+  );
+  const recovery = deferApiResult(ctx.api.feedItemsApi.byIds);
   await expect(state.toggleArticleRead(first, true)).resolves.toBe(false);
   await vi.waitFor(() => expect(queueIdle()).toBe(true));
   expect(entries.get(first)).toHaveProperty('confirmed', undefined);
   expect(state.articleById(first)).not.toBeNull();
 
-  older.resolve(jsonResponse({ items: [items[1000]] }));
-  await vi.waitFor(() => expect(ctx.fetchCount()).toBe(9));
-  expect(requestedIds(8)).toEqual(items.slice(980).map(({ id }) => id));
+  older.resolve({ items: [items[1000]] });
+  await vi.waitFor(() =>
+    expect(ctx.api.feedItemsApi.byIds).toHaveBeenCalledTimes(7)
+  );
+  expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
+    7,
+    items.slice(980).map(({ id }) => id),
+    expect.anything()
+  );
   expect(state.articleById(first)).toBeNull();
   expect(entries.has(first)).toBe(false);
   expect(state.rowIds()).toContain(first);
-  recovery.resolve(jsonResponse({ items: items.slice(980) }));
+  recovery.resolve({ items: items.slice(980) });
   await state.retryLoad();
 });
 
 it('retries only missing window IDs and keeps cached records fresh', async () => {
   const { state } = ctx;
   await loadLater();
-  ctx.queue({ items: pages.slice(0, 21) });
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
+    items: pages.slice(0, 21),
+  });
   state.requestWindow({ start: 0, end: 0 });
   await vi.waitFor(() => expect(state.articleById(ids[0])).not.toBeNull());
 
-  ctx.queue({ items: pages.slice(429) });
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
+    items: pages.slice(429),
+  });
   state.requestWindow({ start: 449, end: 449 });
   await vi.waitFor(() => expect(state.articleById(ids[449])).not.toBeNull());
 
-  ctx.queue({ error: 'SavedPageRepositoryError' }, 500);
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockRejectedValueOnce(
+    new ctx.api.ApiError('SavedPageRepositoryError', 500)
+  );
   state.requestWindow({ start: 0, end: 1 });
   await vi.waitFor(() =>
     expect(state.windowError()).toBe('SavedPageRepositoryError')
   );
-  expect(requestedIds(3)).toEqual(ids.slice(21, 22));
+  expect(ctx.api.savedPagesApi.byIds).toHaveBeenNthCalledWith(
+    3,
+    ids.slice(21, 22),
+    expect.anything()
+  );
 
-  ctx.queue({ items: pages.slice(0, 22) });
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
+    items: pages.slice(0, 22),
+  });
   await state.retryLoad();
-  expect(requestedIds(4)).toEqual(ids.slice(21, 22));
+  expect(ctx.api.savedPagesApi.byIds).toHaveBeenNthCalledWith(
+    4,
+    ids.slice(21, 22),
+    expect.anything()
+  );
   expect(state.articleById(ids[21])).not.toBeNull();
   expect(state.windowError()).toBeNull();
 
   state.requestWindow({ start: 449, end: 449 });
-  expect(ctx.fetchCount()).toBe(5);
+  expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(4);
 });

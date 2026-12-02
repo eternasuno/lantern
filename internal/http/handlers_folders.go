@@ -3,7 +3,7 @@ package httpserver
 import (
 	"net/http"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 type folderJSON struct {

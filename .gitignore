@@ -1,77 +1,9 @@
-# Dependencies
-node_modules/
-jspm_packages/
-.pnpm-store/
-
-# Logs
-logs/
-*.log
-npm-debug.log*
-pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
-
-# Environment
 .env
-.env.*
-!.env.example
-
-# Build output
-/reader
-dist/
-build/
-.output/
-*.tsbuildinfo
-
-# Turborepo
-.turbo/
-
-# Vite / Solid
-.vite/
-.solid/
-vite.config.ts.timestamp-*
-
-# SQLite data (reader.db)
 .data/
-
-# Test coverage
-coverage/
-.vitest/
-*.lcov
-.nyc_output
-
-# Caches
-.cache/
-
-# Editor and OS files
-.DS_Store
-Thumbs.db
-.idea/
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
-*.swp
-
-# Misc tooling caches
-.eslintcache
-.stylelintcache
-.npm
-.node_repl_history
-*.tgz
-
-# Crash dumps from embedded DB experiments
-/core
-
-# Devenv
 .devenv*
-devenv.local.nix
-devenv.local.yaml
-
-# direnv
 .direnv
-
+/lantern
+node_modules/
+web/dist/
 .maki
-
-# Reference repositories for agents (clone-reference-repositories skill)
 .slim/

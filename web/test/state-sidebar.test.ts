@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createStateTestContext,
   makeFeed,
@@ -49,7 +49,8 @@ describe('sidebar loading', () => {
 
 describe('sidebar failures', () => {
   it('keeps previous data when a sidebar request fails and applies partial successes', async () => {
-    const { state, solid, fetchMock } = ctx;
+    const { state, solid, api } = ctx;
+    const { feedsApi, foldersApi, savedPagesApi } = api;
     ctx.queueSidebar({
       feeds: [makeFeed({ id: 'f1' })],
       folders: [makeFolder('d1')],
@@ -58,9 +59,11 @@ describe('sidebar failures', () => {
     await state.refreshSidebar();
     solid.flush();
 
-    fetchMock.mockImplementation(() =>
-      Promise.reject(new TypeError('offline'))
-    );
+    const offline = new api.ApiError('NetworkError', 0);
+    vi.mocked(feedsApi.list).mockRejectedValueOnce(offline);
+    vi.mocked(foldersApi.list).mockRejectedValueOnce(offline);
+    vi.mocked(feedsApi.unreadCounts).mockRejectedValueOnce(offline);
+    vi.mocked(savedPagesApi.unreadCount).mockRejectedValueOnce(offline);
     await state.refreshSidebar();
     solid.flush();
 
@@ -68,11 +71,16 @@ describe('sidebar failures', () => {
     expect(state.savedUnreadCount()).toBe(2);
 
     // Partial success: feeds + saved succeed, folders + counts fail.
-    fetchMock.mockReset();
-    ctx.queue({ items: [makeFeed({ id: 'f1' }), makeFeed({ id: 'f2' })] });
-    fetchMock.mockRejectedValueOnce(new TypeError('folders failed'));
-    fetchMock.mockRejectedValueOnce(new TypeError('counts failed'));
-    ctx.queue({ count: 7, boundary: '019363b8-0000-7000-8000-000000000007' });
+    vi.mocked(feedsApi.list).mockResolvedValueOnce([
+      makeFeed({ id: 'f1' }),
+      makeFeed({ id: 'f2' }),
+    ]);
+    vi.mocked(foldersApi.list).mockRejectedValueOnce(offline);
+    vi.mocked(feedsApi.unreadCounts).mockRejectedValueOnce(offline);
+    vi.mocked(savedPagesApi.unreadCount).mockResolvedValueOnce({
+      count: 7,
+      boundary: '019363b8-0000-7000-8000-000000000007',
+    });
     await state.refreshSidebar();
     solid.flush();
 
@@ -85,6 +93,7 @@ describe('sidebar failures', () => {
 describe('folder collapse persistence', () => {
   it('persists folder collapse state', async () => {
     const { state, solid } = ctx;
+    ctx.queueSidebar();
     await state.refreshSidebar();
     solid.flush();
 

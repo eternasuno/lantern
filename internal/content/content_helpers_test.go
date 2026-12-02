@@ -3,8 +3,8 @@ package content
 import (
 	"errors"
 	"fmt"
+	"github.com/eternasuno/reader/internal/domain"
 	"io"
-	"reader/internal/domain"
 	"strings"
 	"testing"
 	"time"

@@ -2,10 +2,10 @@ package httpserver
 
 import (
 	"bytes"
+	"github.com/eternasuno/reader/internal/domain"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"reader/internal/domain"
 	"strings"
 	"testing"
 )

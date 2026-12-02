@@ -1,3 +1,8 @@
+/**
+ * Apply the saved position once in the post-commit microtask. The browser would clamp the
+ * offset if restored before the virtual spacer has its height.
+ */
+
 import type { VirtualItem } from '@tanstack/virtual-core';
 import { elementScroll } from '@tanstack/virtual-core';
 import type { ScrollOptions, ScrollVirtualizer } from './virtual-list-core';

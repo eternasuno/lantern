@@ -1,3 +1,8 @@
+/**
+ * Read `props.keys` directly in the options effect so it sees same-flush writes. A Solid memo can
+ * lag those writes. Report an empty range on disposal only when the caller opted into restore.
+ */
+
 import type { JSX } from '@solidjs/web';
 import type { VirtualItem } from '@tanstack/virtual-core';
 import {

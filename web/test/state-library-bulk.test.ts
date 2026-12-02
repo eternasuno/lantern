@@ -1,16 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Feed, FeedItem, FeedUnreadCount, SavedPage } from '../src/api';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   feedOrder,
-  jsonResponse,
   loadWindowedScope,
   makeFeed,
   makeItem,
   makePage,
   mountLibraryViewport,
   mountTestWindow,
-  noContentResponse,
   savedOrder,
   uuid,
   waitForWindow,
@@ -22,47 +20,27 @@ const B3 = '019363b8-0000-7000-8000-000000000003';
 
 const ctx = createStateTestContext();
 
-interface ReadRoutes {
-  feeds?: Array<Feed>;
-  counts?: Array<FeedUnreadCount>;
-  saved: number;
-  page: Array<SavedPage | FeedItem>;
-}
-
-/** Answers every GET by URL so sidebar refresh and reloads do not depend on request order. */
-const routeReads = (routes: ReadRoutes): void => {
-  const bodies: Record<string, () => unknown> = {
-    '/api/feeds': () => ({ items: routes.feeds ?? [] }),
-    '/api/folders': () => ({ items: [] }),
-    '/api/feeds/unread-counts': () => ({
-      items: routes.counts ?? [],
-      boundary: B2,
-    }),
-    '/api/saved-pages/unread-count': () => ({
-      count: routes.saved,
-      boundary: B2,
-    }),
-  };
-  ctx.fetchMock.mockImplementation((input: unknown, init?: RequestInit) => {
-    if ((init?.method ?? 'GET') !== 'GET') {
-      return Promise.resolve(noContentResponse());
-    }
-    const url = String(input);
-    const body = bodies[url];
-    if (body) return Promise.resolve(jsonResponse(body()));
-    if (url.startsWith('/api/saved-pages/order?'))
-      return Promise.resolve(
-        jsonResponse(savedOrder(routes.page as Array<SavedPage>, B2))
-      );
-    if (url.includes('/order?'))
-      return Promise.resolve(jsonResponse(feedOrder(routes.page, B2)));
-    return Promise.resolve(jsonResponse({ items: routes.page }));
-  });
-};
-
 beforeEach(async () => {
   await ctx.reset();
 });
+
+const mockFeedReload = (): void => {
+  ctx.queueSidebar({
+    feeds: [makeFeed({ id: uuid(1001) }), makeFeed({ id: uuid(1002) })],
+    counts: [
+      { feedId: uuid(1001), count: 0 },
+      { feedId: uuid(1002), count: 1 },
+    ],
+    saved: 0,
+  });
+  const readItems = [
+    makeItem({ id: uuid(1007), feedId: uuid(1001), read: true }),
+  ];
+  vi.mocked(ctx.api.feedsApi.itemsOrder).mockResolvedValue(
+    feedOrder(readItems, B2)
+  );
+  vi.mocked(ctx.api.feedItemsApi.byIds).mockResolvedValue({ items: readItems });
+};
 
 it('is pessimistic and reloads the active feed scope after confirmation', async () => {
   const { state, solid } = ctx;
@@ -79,30 +57,24 @@ it('is pessimistic and reloads the active feed scope after confirmation', async 
     ],
   });
 
-  const markReq = ctx.pending();
-  const before = ctx.fetchCount();
+  const markReq = deferResult(ctx.api.feedsApi.markAllRead);
   const marking = state.markScopeAllRead({
     kind: 'feed',
     feedId: uuid(1001),
   });
   solid.flush();
 
-  expect(ctx.requestUrl(before)).toBe(`/api/feeds/${uuid(1001)}/read-all`);
+  expect(ctx.api.feedsApi.markAllRead).toHaveBeenCalledExactlyOnceWith(
+    uuid(1001),
+    uuid(0)
+  );
   expect(state.articleById(uuid(1007))?.read).toBe(false);
   expect(state.feedUnreadCount(uuid(1001))).toBe(1);
   expect(state.feedUnreadCount(uuid(1002))).toBe(1);
   expect(state.isMarkingScope({ kind: 'feed', feedId: uuid(1001) })).toBe(true);
 
-  routeReads({
-    feeds: [makeFeed({ id: uuid(1001) }), makeFeed({ id: uuid(1002) })],
-    counts: [
-      { feedId: uuid(1001), count: 0 },
-      { feedId: uuid(1002), count: 1 },
-    ],
-    saved: 0,
-    page: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
-  });
-  markReq.resolve(noContentResponse());
+  mockFeedReload();
+  markReq.resolve();
   await marking;
   await vi.waitFor(() => expect(state.feedUnreadCount(uuid(1001))).toBe(0));
   solid.flush();
@@ -118,6 +90,15 @@ it('is pessimistic and reloads the active feed scope after confirmation', async 
   releaseLibrary();
 });
 
+const mockReadSavedPages = (
+  items: ReadonlyArray<ReturnType<typeof makePage>>
+): void => {
+  const { savedPagesApi } = ctx.api;
+  const readItems = items.map((item) => ({ ...item, read: true }));
+  vi.mocked(savedPagesApi.order).mockResolvedValue(savedOrder(readItems, B2));
+  vi.mocked(savedPagesApi.byIds).mockResolvedValue({ items: readItems });
+};
+
 describe('saved mark-all', () => {
   it('reloads saved pages and refreshes count only after server confirmation', async () => {
     const { state, solid } = ctx;
@@ -126,28 +107,28 @@ describe('saved mark-all', () => {
     const unmountWindow = mountTestWindow(state);
     const stopPolling = sidebarRefresh.mountSidebarRefresh();
     const items = [makePage({ id: uuid(1018) })];
-    ctx.queue(savedOrder(items, B1));
-    ctx.queue({ items });
+    vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
+      savedOrder(items, B1)
+    );
+    vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
     await loadWindowedScope(state, { kind: 'later' }, false);
     ctx.queueSidebar({ saved: 1 });
     await state.refreshSidebar();
     solid.flush();
 
-    const markReq = ctx.pending();
-    const before = ctx.fetchCount();
+    const markReq = deferResult(ctx.api.savedPagesApi.markAllRead);
     const marking = state.markScopeAllRead();
     solid.flush();
 
-    expect(ctx.requestUrl(before)).toBe('/api/saved-pages/read-all');
-    expect(ctx.requestBody(before)).toEqual({ before: B1 });
+    expect(ctx.api.savedPagesApi.markAllRead).toHaveBeenCalledExactlyOnceWith(
+      B1
+    );
     expect(state.savedUnreadCount()).toBe(1);
     expect(state.articleById(state.rowIds()[0])?.read).toBe(false);
 
-    routeReads({
-      saved: 0,
-      page: [makePage({ id: uuid(1018), read: true })],
-    });
-    markReq.resolve(noContentResponse());
+    mockReadSavedPages(items);
+    ctx.queueSidebar({ saved: 0 });
+    markReq.resolve();
     await marking;
     await waitForWindow(state);
     await vi.waitFor(() => expect(state.savedUnreadCount()).toBe(0));
@@ -173,12 +154,18 @@ describe('mark-all failure', () => {
       counts: [{ feedId: uuid(1001), count: 1 }],
     });
 
-    const before = ctx.fetchCount();
-    ctx.queue({ error: 'FeedItemRepositoryError' }, 500);
+    vi.mocked(ctx.api.feedItemsApi.markAllRead).mockRejectedValueOnce(
+      new ctx.api.ApiError('FeedItemRepositoryError', 500)
+    );
     await state.markScopeAllRead({ kind: 'all' });
     solid.flush();
 
-    expect(ctx.fetchCount()).toBe(before + 1);
+    expect(ctx.api.feedItemsApi.markAllRead).toHaveBeenCalledExactlyOnceWith(
+      uuid(0)
+    );
+    expect(ctx.api.feedItemsApi.order).toHaveBeenCalledTimes(1);
+    expect(ctx.api.feedItemsApi.byIds).toHaveBeenCalledTimes(1);
+    expect(ctx.api.feedsApi.unreadCounts).toHaveBeenCalledTimes(1);
     expect(state.articleById(state.rowIds()[0])?.read).toBe(false);
     expect(state.feedUnreadCount(uuid(1001))).toBe(1);
     expect(state.isMarkingScope({ kind: 'all' })).toBe(false);
@@ -196,18 +183,20 @@ describe('stale scope rollback guard', () => {
       items: [makePage({ id: uuid(1018) })],
     });
 
-    const failure = ctx.pending();
+    const failure = deferResult(ctx.api.savedPagesApi.setRead);
     state.markReadAbove();
     solid.flush();
 
     const items = [makeItem({ id: uuid(1007), feedId: uuid(1001) })];
-    ctx.queue(feedOrder(items, B1));
-    ctx.queue({ items });
+    vi.mocked(ctx.api.feedItemsApi.order).mockResolvedValueOnce(
+      feedOrder(items, B1)
+    );
+    vi.mocked(ctx.api.feedItemsApi.byIds).mockResolvedValueOnce({ items });
     await loadWindowedScope(state, { kind: 'all' }, false);
     solid.flush();
 
     ctx.queueSidebar({ saved: 1 });
-    failure.resolve(jsonResponse({ error: 'SavedPageRepositoryError' }, 500));
+    failure.reject(new ctx.api.ApiError('SavedPageRepositoryError', 500));
     await vi.waitFor(() => expect(ui.currentToast()).not.toBeNull());
     solid.flush();
 
@@ -226,8 +215,7 @@ describe('bulk vs newer toggle: failure', () => {
       feeds: [],
       saved: 2,
     });
-    const before = ctx.fetchCount();
-    const bulkReq = ctx.pending();
+    const bulkReq = deferResult(ctx.api.savedPagesApi.markIdsRead);
 
     state.markReadAbove();
     solid.flush();
@@ -235,7 +223,7 @@ describe('bulk vs newer toggle: failure', () => {
     solid.flush();
     expect(state.articleById(uuid(1018))?.read).toBe(false);
 
-    bulkReq.resolve(jsonResponse({ error: 'SavedPageRepositoryError' }, 500));
+    bulkReq.reject(new ctx.api.ApiError('SavedPageRepositoryError', 500));
     await expect(toggling).resolves.toBe(true);
     solid.flush();
 
@@ -244,62 +232,33 @@ describe('bulk vs newer toggle: failure', () => {
       false,
     ]);
     expect(state.savedUnreadCount()).toBe(2);
-    expect(ctx.fetchCount()).toBe(before + 1);
+    expect(ctx.api.savedPagesApi.markIdsRead).toHaveBeenCalledExactlyOnceWith([
+      uuid(1018),
+      uuid(1019),
+    ]);
+    expect(ctx.api.savedPagesApi.setRead).not.toHaveBeenCalled();
+    expect(ctx.api.savedPagesApi.order).toHaveBeenCalledTimes(1);
+    expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
+    expect(ctx.api.savedPagesApi.unreadCount).toHaveBeenCalledTimes(1);
   });
 });
-
-const routeBulkToggle = () => {
-  let resolveBulk!: () => void;
-  let resolveToggle!: () => void;
-  const sent: Array<string> = [];
-  ctx.fetchMock.mockImplementation((input: unknown, init?: RequestInit) => {
-    const url = String(input);
-    const method = init?.method ?? 'GET';
-    sent.push(`${method} ${url}`);
-    if (url === '/api/saved-pages/read-all') {
-      return new Promise<Response>((res) => {
-        resolveBulk = () => res(noContentResponse());
-      });
-    }
-    if (url === `/api/saved-pages/${B1}` && method === 'PATCH') {
-      return new Promise<Response>((res) => {
-        resolveToggle = () => res(noContentResponse());
-      });
-    }
-    const path = url.split('?')[0];
-    const items = [
-      makePage({ id: B1, read: true }),
-      makePage({ id: B3, read: true }),
-    ];
-    const responses: Record<string, unknown> = {
-      '/api/saved-pages/order': savedOrder(items, B2),
-      '/api/saved-pages': { items },
-      '/api/saved-pages/unread-count': { count: 1, boundary: B2 },
-    };
-    return Promise.resolve(
-      jsonResponse(responses[path] ?? { items: [], boundary: B2 })
-    );
-  });
-  return {
-    sent,
-    resolveBulk: () => resolveBulk(),
-    resolveToggle: () => resolveToggle(),
-  };
-};
 
 describe('bulk vs newer toggle: success', () => {
   it('sends a toggle made during markScopeAllRead after the barrier succeeds', async () => {
     const { state, solid } = ctx;
-    const releaseLibrary = state.trackLibraryMount();
-    const unmountWindow = mountTestWindow(state);
+    const releaseLibrary = mountLibraryViewport(state);
     ctx.queueSidebar({ saved: 2 });
     await state.refreshSidebar();
     const items = [makePage({ id: B1 }), makePage({ id: B3 })];
-    ctx.queue(savedOrder(items, B2));
-    ctx.queue({ items });
+    const { savedPagesApi } = ctx.api;
+    vi.mocked(savedPagesApi.order).mockResolvedValueOnce(savedOrder(items, B2));
+    vi.mocked(savedPagesApi.byIds).mockResolvedValueOnce({ items });
     await loadWindowedScope(state, { kind: 'later' }, false);
     solid.flush();
-    const routed = routeBulkToggle();
+    const bulk = deferResult(savedPagesApi.markAllRead);
+    const toggle = deferResult(savedPagesApi.setRead);
+    mockReadSavedPages(items);
+    ctx.queueSidebar({ saved: 1 });
 
     const marking = state.markScopeAllRead({ kind: 'later' });
     solid.flush();
@@ -313,13 +272,14 @@ describe('bulk vs newer toggle: success', () => {
     solid.flush();
     expect(state.savedUnreadCount()).toBe(2);
 
-    routed.resolveBulk();
+    expect(savedPagesApi.setRead).not.toHaveBeenCalled();
+    bulk.resolve();
     await vi.waitFor(() =>
-      expect(routed.sent).toContain(`PATCH /api/saved-pages/${B1}`)
+      expect(savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(B1, false)
     );
     await marking;
 
-    routed.resolveToggle();
+    toggle.resolve();
     await expect(markUnread).resolves.toBe(true);
     solid.flush();
 
@@ -328,7 +288,6 @@ describe('bulk vs newer toggle: success', () => {
       false,
       true,
     ]);
-    unmountWindow();
     releaseLibrary();
   });
 });

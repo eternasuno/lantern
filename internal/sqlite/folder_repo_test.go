@@ -5,10 +5,12 @@ import (
 	"slices"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestFolderRepoLifecycle(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Folders()
@@ -54,6 +56,8 @@ func TestFolderRepoLifecycle(t *testing.T) {
 }
 
 func TestFolderRepoRename(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 	repo := store.Folders()
@@ -99,6 +103,8 @@ func TestFolderRepoRename(t *testing.T) {
 }
 
 func TestFolderRepoDeleteKeepsFeedsAtTopLevel(t *testing.T) {
+	t.Parallel()
+
 	store := newTestStore(t)
 	ctx := context.Background()
 
