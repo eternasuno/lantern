@@ -2,6 +2,10 @@
  * Library list loading and local row mutations (`LIB-SCOPE-1`, `LIB-LIST-1`, `LIB-RELOAD-1`,
  * `LIB-FILTER-1`, `SP-ADD-1`, `FD-PREF-1`). Row actions live in `library-actions.ts` and are
  * re-exported here so `state/index.ts` keeps one public surface.
+ *
+ * Capture the unread-only `keep` ID at dispatch and recheck it at commit, including deferred
+ * commits. If the route changed, a full load refetches, an in-place reload falls back to a full
+ * load, and a live refresh drops the result. The stale snapshot may lack the newly opened row.
  */
 
 import { flush } from 'solid-js';

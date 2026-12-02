@@ -1,3 +1,11 @@
+/**
+ * Save the anchor and measured sizes, clear pending scroll work, then unsubscribe in one cleanup.
+ * An owned `onSettled` disposes before the parent cleanup and can leave `scrollElement` null
+ * before the anchor is saved. Seed saved sizes before first measurement and suppress range
+ * publication until restore lands. Replace `getItemKey` on key changes to rebuild positions
+ * while retaining sizes by key.
+ */
+
 import type { VirtualizerOptions } from '@tanstack/virtual-core';
 import {
   measureElement,
