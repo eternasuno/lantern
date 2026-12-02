@@ -4,17 +4,17 @@ description: Install Nix and devenv, and restore the Nix store, Go, and pnpm cac
 runs:
   using: composite
   steps:
-    - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+    - uses: cachix/install-nix-action@v32.1.0
 
     # The Nix store holds the whole devenv toolchain (Go, Node, pnpm, Chromium).
     # Pull requests restore main's store; GitHub evicts stale keys (LRU).
-    - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+    - uses: nix-community/cache-nix-action@v7.0.2
       with:
         primary-key: nix-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock') }}
         restore-prefixes-first-match: nix-${{ runner.os }}-
         gc-max-store-size-linux: 4G
 
-    - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+    - uses: cachix/cachix-action@v17
       with:
         name: devenv
 
@@ -24,7 +24,7 @@ runs:
       run: nix profile add --accept-flake-config github:cachix/devenv/v2.4.0
 
     # devenv sets GOPATH to .devenv/state/go; pnpm uses its default store.
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - uses: actions/cache@v6.1.0
       with:
         path: |
           .devenv/state/go/pkg/mod
