@@ -25,7 +25,7 @@ importers:
         version: 2.0.4
     devDependencies:
       '@biomejs/biome':
-        specifier: ^2.6.9
+        specifier: 2.6.9
         version: 2.6.9
       '@solidjs/diagnostics':
         specifier: ^2.0.4
