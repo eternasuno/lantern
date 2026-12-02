@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestKindleSendRepoPrunesHistory(t *testing.T) {

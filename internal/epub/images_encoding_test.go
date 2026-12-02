@@ -3,10 +3,10 @@ package epub
 import (
 	"bytes"
 	"context"
+	"github.com/eternasuno/reader/internal/domain"
 	"image"
 	"image/color"
 	"image/jpeg"
-	"reader/internal/domain"
 	"testing"
 )
 

@@ -10,21 +10,22 @@ import (
 func TestNewServerValidatesConfig(t *testing.T) {
 	t.Parallel()
 
+	clock := func() time.Time { return time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC) }
 	for _, rawAppURL := range []string{testAppURL, "HTTP://EXAMPLE.COM", "HtTpS://reader.example.com:8443"} {
 		if _, err := NewServer(Config{
 			AppURL:        rawAppURL,
 			SessionSecret: []byte(testSessionSecret),
-			Now:           time.Now,
+			Now:           clock,
 		}); err != nil {
 			t.Fatalf("expected valid config for %q: %v", rawAppURL, err)
 		}
 	}
 
-	if _, err := NewServer(Config{AppURL: "://bad", SessionSecret: []byte(testSessionSecret), Now: time.Now}); err == nil {
+	if _, err := NewServer(Config{AppURL: "://bad", SessionSecret: []byte(testSessionSecret), Now: clock}); err == nil {
 		t.Fatal("expected error for invalid app url")
 	}
 
-	if _, err := NewServer(Config{AppURL: "/relative", SessionSecret: []byte(testSessionSecret), Now: time.Now}); err == nil {
+	if _, err := NewServer(Config{AppURL: "/relative", SessionSecret: []byte(testSessionSecret), Now: clock}); err == nil {
 		t.Fatal("expected error for app url without host")
 	}
 
@@ -44,7 +45,7 @@ func TestNewServerValidatesConfig(t *testing.T) {
 		_, err := NewServer(Config{
 			AppURL:        rawAppURL,
 			SessionSecret: []byte(testSessionSecret),
-			Now:           time.Now,
+			Now:           clock,
 		})
 		if err == nil {
 			t.Fatalf("NewServer(%q) succeeded, want error", rawAppURL)

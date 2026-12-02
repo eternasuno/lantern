@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 var errExtractionsStillRunning = errors.New("extractions still running after cancellation grace")

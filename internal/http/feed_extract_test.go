@@ -3,9 +3,9 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"github.com/eternasuno/reader/internal/domain"
 	"net/http"
 	"net/http/httptest"
-	"reader/internal/domain"
 	"runtime"
 	"strconv"
 	"strings"

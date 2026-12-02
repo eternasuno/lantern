@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -90,11 +90,15 @@ var (
 )
 
 func New(cfg Config) *Client {
+	return newWithDialer(cfg, newNetworkDialer)
+}
+
+func newWithDialer(cfg Config, newDialer dialerFactory) *Client {
 	resolved := applyConfigDefaults(cfg)
 
 	return &Client{
-		httpClient:         newHTTPClient(resolved.AllowPrivateNetwork),
-		browserlessClient:  newBrowserlessClient(),
+		httpClient:         newHTTPClient(resolved.AllowPrivateNetwork, newDialer),
+		browserlessClient:  newBrowserlessClient(newDialer),
 		feedTimeout:        resolved.FeedTimeout,
 		webpageTimeout:     resolved.WebpageTimeout,
 		imageTimeout:       resolved.ImageTimeout,

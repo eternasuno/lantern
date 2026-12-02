@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestFeedItemGetByIDs(t *testing.T) {

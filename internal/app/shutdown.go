@@ -12,9 +12,12 @@ import (
 var errShutdownDeadline = errors.New("shutdown deadline exceeded")
 
 func shutdownAll(server *http.Server, tracker *handlerTracker, handler ShutdownHandler, stopWorkers func(), timeout time.Duration) error {
-	start := time.Now()
-	rootCtx, cancelRoot := context.WithDeadline(context.Background(), start.Add(timeout))
+	rootCtx, cancelRoot := context.WithTimeout(context.Background(), timeout)
 	defer cancelRoot()
+
+	// Anchor each phase to shutdown start, including phases created after a drain.
+	rootDeadline, _ := rootCtx.Deadline()
+	start := rootDeadline.Add(-timeout)
 
 	httpCtx, cancelHTTP := context.WithDeadline(rootCtx, start.Add(timeout/2))
 	defer cancelHTTP()

@@ -13,7 +13,7 @@ import (
 
 	gomail "github.com/wneessen/go-mail"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const (
@@ -85,7 +85,7 @@ func (s *Sender) SendEPUB(ctx context.Context, delivery domain.KindleDelivery, b
 		return sanitizedError("build message", err)
 	}
 
-	msgCtx, cancel := context.WithDeadline(ctx, time.Now().Add(s.timeout))
+	msgCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
 	tracker := &connTracker{}

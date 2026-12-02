@@ -3,11 +3,9 @@ package fetcher
 import (
 	"context"
 	"errors"
-	"net"
+	"github.com/eternasuno/reader/internal/domain"
 	"net/http"
-	"net/http/httptest"
 	"net/netip"
-	"reader/internal/domain"
 	"strings"
 	"testing"
 )
@@ -103,13 +101,12 @@ func TestCheckDialAddress(t *testing.T) {
 }
 
 func TestPrivateNetworkBlocked(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Write([]byte("<html><body>should not be reached</body></html>"))
 	}))
-	defer server.Close()
 
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 	ctx := context.Background()
 
 	_, _, err := client.FetchFeed(ctx, mustNormalizedURL(t, server.URL+"/feed.xml"))
@@ -129,30 +126,24 @@ func TestPrivateNetworkBlocked(t *testing.T) {
 }
 
 func TestDialChecksResolvedAddress(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("unexpected"))
 	}))
-	defer server.Close()
 
-	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	client := New(Config{})
-	_, _, err = client.FetchFeed(context.Background(), mustNormalizedURL(t, "http://localhost:"+port+"/feed"))
+	network := pipeNetwork{hosts: map[string][]string{"localhost": {"127.0.0.1"}}, servers: []*pipeServer{server}}
+	client := network.client(t, Config{})
+	_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, "http://localhost:8080/feed"))
 	if !errors.Is(err, domain.ErrBlockedAddress) {
 		t.Fatalf("expected resolved loopback to be blocked, got %v", err)
 	}
 }
 
 func TestFetchDirectBlockedAddressMatchesSentinel(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("unexpected"))
 	}))
-	defer server.Close()
 
-	client := New(Config{})
+	client := newTestClient(t, Config{}, server)
 	_, _, err := client.FetchDirect(context.Background(), mustNormalizedURL(t, server.URL+"/page"))
 	requireDomainCode(t, err, domain.ErrWebpageFetcherError)
 
@@ -182,11 +173,14 @@ func TestCheckedDialerKeepsBlockedSentinelAcrossResolvedAddresses(t *testing.T) 
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dialer := newCheckedDialer(blockHosts(tt.blocked))
-			dialer.dialer.Resolver = startStubDNS(t, tt.answers).resolver()
-			address := net.JoinHostPort("multi.test", loopbackPort(t, tt.listening))
+			network := pipeNetwork{hosts: map[string][]string{"multi.test": tt.answers}}
+			if tt.listening {
+				server := serveHTTP(t, privateTestAddress, http.NotFoundHandler())
+				network.servers = []*pipeServer{server}
+			}
 
-			conn, err := dialer.DialContext(context.Background(), "tcp", address)
+			dialer := newCheckedDialer(blockHosts(tt.blocked), network.dialer)
+			conn, err := dialer.DialContext(context.Background(), "tcp", "multi.test:8080")
 			if conn != nil {
 				_ = conn.Close()
 			}

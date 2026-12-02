@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestSavedPageCreateAndDuplicate(t *testing.T) {

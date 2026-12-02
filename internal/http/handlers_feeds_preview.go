@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const maxPreviewTitles = 3

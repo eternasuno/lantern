@@ -1,5 +1,9 @@
 /**
  * Shared entry registry, snapshot sequence stamps, and store display patching for `read-sync.ts`.
+ * A snapshot may update the confirmed value only if dispatched after the last settlement and no
+ * write is in flight. Pending intents still control display. A successful barrier also stamps
+ * older snapshots for rows without an entry, using the incoming record's kind and feed to match.
+ * Sidebar counts are reconciled after the queue drains.
  */
 
 import type { LibraryArticle } from './library-store';

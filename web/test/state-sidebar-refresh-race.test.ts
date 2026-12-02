@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { queueDeferredSidebar } from './support/e-sidebar-mocks';
 import {
   createStateTestContext,
   makeFeed,
@@ -6,9 +7,6 @@ import {
 } from './support/state-fixture';
 
 const ctx = createStateTestContext();
-
-const feedsListCallCount = (): number =>
-  ctx.fetchMock.mock.calls.filter(([url]) => url === '/api/feeds').length;
 
 beforeEach(async () => {
   await ctx.reset();
@@ -69,15 +67,15 @@ describe('sidebar refresh race on removal', () => {
     're-fetches instead of restoring a $kind removed while refresh is in flight',
     async ({ stale, fresh, remove, assertCleared, assertFinal }) => {
       const { state, solid } = ctx;
-      const staleRound = ctx.queueDeferredSidebar(stale);
-      const freshRound = ctx.queueDeferredSidebar(fresh);
+      const staleRound = queueDeferredSidebar(ctx.api, stale);
+      const freshRound = queueDeferredSidebar(ctx.api, fresh);
 
       const pending = state.refreshSidebar();
       remove(state);
 
       staleRound.resolve();
       await vi.waitFor(() => {
-        expect(feedsListCallCount()).toBe(2);
+        expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
       });
       assertCleared(state);
 
@@ -86,7 +84,7 @@ describe('sidebar refresh race on removal', () => {
       solid.flush();
 
       assertFinal(state);
-      expect(feedsListCallCount()).toBe(2);
+      expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
     }
   );
 });
@@ -94,7 +92,7 @@ describe('sidebar refresh race on removal', () => {
 describe('sidebar refresh coalescing', () => {
   it('coalesces concurrent refreshSidebar calls into one request round', async () => {
     const { state, solid } = ctx;
-    const round = ctx.queueDeferredSidebar({
+    const round = queueDeferredSidebar(ctx.api, {
       feeds: [makeFeed({ id: 'A' })],
       counts: [{ feedId: 'A', count: 5 }],
       saved: 2,
@@ -102,13 +100,13 @@ describe('sidebar refresh coalescing', () => {
 
     const first = state.refreshSidebar();
     const second = state.refreshSidebar();
-    expect(feedsListCallCount()).toBe(1);
+    expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(1);
 
     round.resolve();
     await Promise.all([first, second]);
     solid.flush();
 
-    expect(feedsListCallCount()).toBe(1);
+    expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(1);
     expect(state.feedUnreadCount('A')).toBe(5);
     expect(state.savedUnreadCount()).toBe(2);
   });
@@ -126,7 +124,7 @@ describe('sidebar snapshot field invalidation', () => {
     await state.refreshSidebar();
     solid.flush();
 
-    const stale = ctx.queueDeferredSidebar({
+    const stale = queueDeferredSidebar(ctx.api, {
       feeds: [makeFeed({ id: 'A', readerMode: 'default' })],
       folders: [makeFolder('F1'), makeFolder('F2')],
       counts: [{ feedId: 'A', count: 3 }],
@@ -153,11 +151,11 @@ describe('sidebar snapshot field invalidation', () => {
 describe('sidebar refresh rerun after local mutation', () => {
   it('reruns refresh when called after a local mutation while an older refresh is in flight', async () => {
     const { state, solid } = ctx;
-    const round1 = ctx.queueDeferredSidebar({
+    const round1 = queueDeferredSidebar(ctx.api, {
       counts: [{ feedId: 'A', count: 3 }],
       saved: 1,
     });
-    const round2 = ctx.queueDeferredSidebar({
+    const round2 = queueDeferredSidebar(ctx.api, {
       counts: [{ feedId: 'A', count: 4 }],
       saved: 5,
     });
@@ -168,7 +166,7 @@ describe('sidebar refresh rerun after local mutation', () => {
 
     round1.resolve();
     await vi.waitFor(() => {
-      expect(feedsListCallCount()).toBe(2);
+      expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
     });
     round2.resolve();
     await Promise.all([first, second]);
@@ -182,13 +180,13 @@ describe('sidebar refresh rerun after local mutation', () => {
 describe('sidebar post-mutation invalidation', () => {
   it('requests exactly one trailing round when invalidateSidebar runs during an in-flight read', async () => {
     const { state, solid } = ctx;
-    const staleRound = ctx.queueDeferredSidebar({
+    const staleRound = queueDeferredSidebar(ctx.api, {
       feeds: [makeFeed({ id: 'A' })],
       folders: [],
       counts: [{ feedId: 'A', count: 1 }],
       saved: 0,
     });
-    const freshRound = ctx.queueDeferredSidebar({
+    const freshRound = queueDeferredSidebar(ctx.api, {
       feeds: [makeFeed({ id: 'A' }), makeFeed({ id: 'B', folderId: 'F1' })],
       folders: [makeFolder('F1')],
       counts: [
@@ -201,18 +199,18 @@ describe('sidebar post-mutation invalidation', () => {
     const readRefresh = state.refreshSidebar();
     const firstWriteRefresh = state.invalidateSidebar();
     const secondWriteRefresh = state.invalidateSidebar();
-    expect(feedsListCallCount()).toBe(1);
+    expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(1);
 
     staleRound.resolve();
     await vi.waitFor(() => {
-      expect(feedsListCallCount()).toBe(2);
+      expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
     });
 
     freshRound.resolve();
     await Promise.all([readRefresh, firstWriteRefresh, secondWriteRefresh]);
     solid.flush();
 
-    expect(feedsListCallCount()).toBe(2);
+    expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
     expect(state.feeds().map((feed) => feed.id)).toEqual(['A', 'B']);
     expect(state.folders().map((folder) => folder.id)).toEqual(['F1']);
   });
@@ -223,14 +221,18 @@ describe('OPML import sidebar invalidation', () => {
     const { state, solid } = ctx;
     const { useOpmlImport } = await import('../src/routes/importOpml');
 
-    const preImport = ctx.queueDeferredSidebar({
+    const preImport = queueDeferredSidebar(ctx.api, {
       feeds: [makeFeed({ id: 'A' })],
       counts: [{ feedId: 'A', count: 1 }],
     });
     const inFlightRead = state.refreshSidebar();
 
-    ctx.queue({ importedFeeds: 1, skippedFeeds: 0, createdFolders: 1 });
-    const postImport = ctx.queueDeferredSidebar({
+    vi.mocked(ctx.api.feedsApi.importOpml).mockResolvedValueOnce({
+      importedFeeds: 1,
+      skippedFeeds: 0,
+      createdFolders: 1,
+    });
+    const postImport = queueDeferredSidebar(ctx.api, {
       feeds: [makeFeed({ id: 'A' }), makeFeed({ id: 'B', folderId: 'F1' })],
       folders: [makeFolder('F1')],
       counts: [
@@ -246,21 +248,19 @@ describe('OPML import sidebar invalidation', () => {
     opml.onChange({ currentTarget: input } as unknown as Event);
 
     await vi.waitFor(() => {
-      expect(
-        ctx.fetchMock.mock.calls.some(([url]) => url === '/api/opml')
-      ).toBe(true);
+      expect(ctx.api.feedsApi.importOpml).toHaveBeenCalledWith(file);
     });
 
     preImport.resolve();
     await vi.waitFor(() => {
-      expect(feedsListCallCount()).toBe(2);
+      expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
     });
 
     postImport.resolve();
     await inFlightRead;
     solid.flush();
 
-    expect(feedsListCallCount()).toBe(2);
+    expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(2);
     expect(state.feeds().map((feed) => feed.id)).toEqual(['A', 'B']);
     expect(state.folders().map((folder) => folder.id)).toEqual(['F1']);
   });

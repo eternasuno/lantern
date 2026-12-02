@@ -20,15 +20,16 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"reader/internal/app"
-	"reader/internal/content"
-	"reader/internal/epub"
-	"reader/internal/fetcher"
-	httpserver "reader/internal/http"
-	"reader/internal/mail"
-	"reader/internal/sqlite"
-	"reader/internal/worker"
-	"reader/web"
+	"github.com/eternasuno/reader/internal/app"
+	"github.com/eternasuno/reader/internal/content"
+	"github.com/eternasuno/reader/internal/domain"
+	"github.com/eternasuno/reader/internal/epub"
+	"github.com/eternasuno/reader/internal/fetcher"
+	httpserver "github.com/eternasuno/reader/internal/http"
+	"github.com/eternasuno/reader/internal/mail"
+	"github.com/eternasuno/reader/internal/sqlite"
+	"github.com/eternasuno/reader/internal/worker"
+	"github.com/eternasuno/reader/web"
 )
 
 const (
@@ -64,7 +65,7 @@ type appDependencies struct {
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("reader exited", "error", err)
+		slog.Error("lantern exited", "error", err)
 
 		os.Exit(1)
 	}
@@ -84,32 +85,34 @@ func run() (err error) {
 		return err
 	}
 
-	defer func() {
-		if closeErr := lockFile.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("close data directory lock: %w", closeErr)
-		}
-	}()
+	defer closeOnExit(lockFile.Close, "close data directory lock", &err)
 
 	store, err := sqlite.Open(ctx, filepath.Join(cfg.DataDir, databaseFileName))
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
 
-	defer func() {
-		if closeErr := store.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("close database: %w", closeErr)
-		}
-	}()
+	defer closeOnExit(store.Close, "close database", &err)
 
-	spoolDir := filepath.Join(cfg.DataDir, epubSpoolDirName)
-	if err := recoverStartupState(ctx, store, spoolDir, time.Now().UTC()); err != nil {
+	clock := domain.Clock(time.Now)
+	if err := recoverStartupState(ctx, store, clock); err != nil {
 		return err
 	}
 
-	return serveApp(ctx, cfg, store)
+	if err := epub.PrepareSpoolDir(filepath.Join(cfg.DataDir, epubSpoolDirName)); err != nil {
+		return fmt.Errorf("prepare epub spool: %w", err)
+	}
+
+	return serveApp(ctx, cfg, store, clock)
 }
 
-func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store) error {
+func closeOnExit(closeResource func() error, operation string, exitErr *error) {
+	if err := closeResource(); err != nil && *exitErr == nil {
+		*exitErr = fmt.Errorf("%s: %w", operation, err)
+	}
+}
+
+func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store, clock domain.Clock) error {
 	runCtx, cancelRun := context.WithCancelCause(ctx)
 	defer cancelRun(nil)
 
@@ -118,11 +121,11 @@ func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store) error {
 	appCtx, cancelApp := context.WithCancel(context.Background())
 	defer cancelApp()
 
-	deps := buildAppDependencies(appCtx, cfg, store, func(err error) {
+	deps := buildAppDependencies(appCtx, cfg, store, clock, func(err error) {
 		slog.Error("fatal error; shutting down", "error", err)
 		cancelRun(err)
 	})
-	handler, err := buildAppHandler(cfg, store, deps)
+	handler, err := buildAppHandler(cfg, store, deps, clock)
 	if err != nil {
 		return err
 	}
@@ -146,7 +149,9 @@ func fatalExitError(runCtx context.Context, shutdownErr error) error {
 	return shutdownErr
 }
 
-func recoverStartupState(ctx context.Context, store *sqlite.Store, spoolDir string, now time.Time) error {
+func recoverStartupState(ctx context.Context, store *sqlite.Store, clock domain.Clock) error {
+	now := clock().UTC()
+
 	// Mark leftover "running" Kindle sends as failed before workers start so a
 	// crash cannot leave an in-progress job blocking future deliveries.
 	if err := store.KindleSends().RecoverRunningOnStartup(ctx, now); err != nil {
@@ -157,10 +162,6 @@ func recoverStartupState(ctx context.Context, store *sqlite.Store, spoolDir stri
 	// feed from ever being claimed again.
 	if err := store.Feeds().RecoverRunningRefreshes(ctx, now); err != nil {
 		return fmt.Errorf("recover feed refreshes: %w", err)
-	}
-
-	if err := epub.PrepareSpoolDir(spoolDir); err != nil {
-		return fmt.Errorf("prepare epub spool: %w", err)
 	}
 
 	return nil
@@ -183,7 +184,7 @@ func startWorkers(appCtx context.Context, cancelApp context.CancelFunc, deps app
 	}
 }
 
-func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.Store, onFatal func(error)) appDependencies {
+func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.Store, clock domain.Clock, onFatal func(error)) appDependencies {
 	sanitizer := content.NewSanitizer()
 	feedParser := content.NewFeedParser(sanitizer)
 	settings := store.Settings()
@@ -198,6 +199,7 @@ func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.S
 			Feeds:   store.Feeds(),
 			Fetcher: fetchClient,
 			Parser:  feedParser,
+			Now:     clock,
 			OnFatal: onFatal,
 		}),
 		kindleSender: worker.NewKindleSender(worker.KindleConfig{
@@ -207,15 +209,17 @@ func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.S
 			WebpageExtractor: webpageExtractor,
 			EPUBBuilder: epub.NewBuilder(epub.Config{
 				ImageFetcher: fetchClient,
+				Now:          clock,
 				SpoolDir:     filepath.Join(cfg.DataDir, epubSpoolDirName),
 			}),
 			MailSender: mail.NewSender(mail.Config{}),
+			Now:        clock,
 			OnFatal:    onFatal,
 		}),
 	}
 }
 
-func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies) (*httpserver.Server, error) {
+func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies, clock domain.Clock) (*httpserver.Server, error) {
 	staticFS, err := fs.Sub(web.DistFS, staticAssetsDirectory)
 	if err != nil {
 		return nil, fmt.Errorf("prepare static assets: %w", err)
@@ -225,7 +229,7 @@ func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies) (
 		AppPassword:      cfg.AppPassword,
 		AppURL:           cfg.AppURL,
 		SessionSecret:    cfg.SessionSecret,
-		Now:              time.Now,
+		Now:              clock,
 		HealthCheck:      func(ctx context.Context) error { return store.ReadDB().PingContext(ctx) },
 		StaticFS:         staticFS,
 		Folders:          store.Folders(),

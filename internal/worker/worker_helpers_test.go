@@ -3,13 +3,11 @@ package worker
 import (
 	"context"
 	"errors"
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 	"sync"
 	"testing"
 	"time"
 )
-
-const testWaitTimeout = 3 * time.Second
 
 func ptrTo[T any](value T) *T {
 	return &value
@@ -26,21 +24,6 @@ func testURL(t *testing.T, raw string) domain.NormalizedURL {
 	return normalized
 }
 
-func waitFor(t *testing.T, condition func() bool, message string) {
-	t.Helper()
-
-	deadline := time.Now().Add(testWaitTimeout)
-	for time.Now().Before(deadline) {
-		if condition() {
-			return
-		}
-
-		time.Sleep(2 * time.Millisecond)
-	}
-
-	t.Fatalf("timed out waiting for %s", message)
-}
-
 func requireErrorCode(t *testing.T, err error, code domain.ErrorCode) {
 	t.Helper()
 
@@ -55,13 +38,18 @@ func requireErrorCode(t *testing.T, err error, code domain.ErrorCode) {
 }
 
 type fatalRecorder struct {
-	mu   sync.Mutex
-	errs []error
+	mu    sync.Mutex
+	errs  []error
+	first chan struct{}
 }
 
 func (r *fatalRecorder) Record(err error) {
 	r.mu.Lock()
 	r.errs = append(r.errs, err)
+	if r.first != nil && len(r.errs) == 1 {
+		close(r.first)
+	}
+
 	r.mu.Unlock()
 }
 
@@ -82,6 +70,10 @@ func (r *fatalRecorder) Errors() []error {
 func newTestKindleSender(t *testing.T, cfg KindleConfig) *KindleSender {
 	t.Helper()
 
+	if cfg.Now == nil {
+		cfg.Now = func() time.Time { return time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC) }
+	}
+
 	if cfg.BaseCtx == nil {
 		cfg.BaseCtx = context.Background()
 	}
@@ -92,7 +84,14 @@ func newTestKindleSender(t *testing.T, cfg KindleConfig) *KindleSender {
 		}
 	}
 
-	return NewKindleSender(cfg)
+	sender := NewKindleSender(cfg)
+	sender.waitBackoff = skipBackoff
+
+	return sender
+}
+
+func skipBackoff(ctx context.Context, _ time.Duration) bool {
+	return ctx.Err() == nil
 }
 
 func newTestRefreshQueue(t *testing.T, cfg RefreshConfig) *RefreshQueue {
@@ -133,7 +132,7 @@ func configuredDeliverySettings() domain.Settings {
 }
 
 // sequenceClock returns each time in order, then repeats the last one.
-func sequenceClock(times ...time.Time) func() time.Time {
+func sequenceClock(times ...time.Time) domain.Clock {
 	var (
 		mu   sync.Mutex
 		next int

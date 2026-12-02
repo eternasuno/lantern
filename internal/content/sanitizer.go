@@ -12,7 +12,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 // maxSanitizedHTMLBytes caps serialized/sanitized HTML at 4x the 10 MiB fetch

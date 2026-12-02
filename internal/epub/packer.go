@@ -5,10 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 const measureUpperBoundIndex = 987654
@@ -27,7 +26,6 @@ type packer struct {
 	closed            bool
 	measureCount      int
 	flateWriter       *flate.Writer
-	removeFile        func(string) error
 }
 
 type draftBook struct {
@@ -37,7 +35,7 @@ type draftBook struct {
 	navMetaSinceAnchor int64
 	anchoredZip64      bool
 	spoolPath          string
-	spoolFile          *os.File
+	spoolFile          spoolFile
 	spoolSize          int64
 	entries            []spooledEntry
 	chapters           []chapterMeta
@@ -68,8 +66,7 @@ func newPacker(builder *Builder, dateStr string, locale bookLocale) *packer {
 		locale:        locale,
 		measureTitle:  measureTitle,
 		failedImages:  make(map[string]struct{}),
-		removeFile:    os.Remove,
-		imageDeadline: time.Now().Add(builder.imagePrepTimeout),
+		imageDeadline: builder.now().Add(builder.imagePrepTimeout),
 	}
 }
 
@@ -214,7 +211,7 @@ func (p *packer) commitCandidate(
 func (p *packer) ensureCurrentBook() *draftBook {
 	if p.current == nil {
 		p.current = &draftBook{
-			identity:    newBookIdentity(),
+			identity:    newBookIdentity(p.builder.now()),
 			imgRewrites: make(map[string]string),
 		}
 	}
@@ -296,7 +293,7 @@ func (p *packer) ReadBook(ctx context.Context, index int) (domain.EPUBBook, erro
 		chapters:   item.chapters,
 		images:     item.images,
 	}
-	data, err := writeFinalArchive(ctx, meta, item.spoolPath, item.entries, int64(p.builder.maxEPUBBytes))
+	data, err := writeFinalArchive(ctx, meta, p.builder.spool, item.spoolPath, item.entries, int64(p.builder.maxEPUBBytes))
 	removeErr := p.consumeFinishedBook(item)
 	if err != nil {
 		return domain.EPUBBook{}, err

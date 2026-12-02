@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   feedOrder,
-  jsonResponse,
   makeFeed,
   makeItem,
-  noContentResponse,
   requireArticle,
   uuid,
 } from './support/state-fixture';
@@ -33,7 +32,7 @@ const readStates = (
   rows: ReadonlyArray<{ id: string; read: boolean }>
 ): Array<[string, boolean]> => rows.map((row) => [row.id, row.read]);
 
-const failed = (): Response => jsonResponse({ error: 'FolderNotFound' }, 404);
+const failed = () => new ctx.api.ApiError('FolderNotFound', 404);
 
 describe('feed move rollback keeps a read toggle on a retained article', () => {
   it('keeps a read toggle that settled while the retained article was moving', async () => {
@@ -41,17 +40,17 @@ describe('feed move rollback keeps a read toggle on a retained article', () => {
     await loadFolder();
     state.retainReaderArticle(uuid(1007));
 
-    const move = ctx.pending();
-    const toggle = ctx.pending();
+    const move = deferResult(ctx.api.feedsApi.moveToFolder);
+    const toggle = deferResult(ctx.api.feedItemsApi.setRead);
     const moving = state.moveFeedToFolder(target, null);
     const toggling = state.toggleArticleRead(uuid(1007), true);
     solid.flush();
 
-    toggle.resolve(noContentResponse());
+    toggle.resolve();
     await expect(toggling).resolves.toBe(true);
     solid.flush();
 
-    move.resolve(failed());
+    move.reject(failed());
     await expect(moving).resolves.toBe(false);
     solid.flush();
 
@@ -70,19 +69,19 @@ describe('feed move rollback keeps a read toggle after the reader moves on', () 
     await loadFolder();
     state.retainReaderArticle(uuid(1007));
 
-    const move = ctx.pending();
-    const toggle = ctx.pending();
+    const move = deferResult(ctx.api.feedsApi.moveToFolder);
+    const toggle = deferResult(ctx.api.feedItemsApi.setRead);
     const moving = state.moveFeedToFolder(target, null);
     solid.flush();
     state.retainReaderArticle(uuid(1008));
     const toggling = state.toggleArticleRead(uuid(1007), true);
     solid.flush();
 
-    toggle.resolve(noContentResponse());
+    toggle.resolve();
     await expect(toggling).resolves.toBe(true);
     solid.flush();
 
-    move.resolve(failed());
+    move.reject(failed());
     await expect(moving).resolves.toBe(false);
     solid.flush();
 
@@ -100,23 +99,23 @@ describe('feed move rollback with an overlapping move', () => {
     const { state, solid } = ctx;
     await loadFolder();
 
-    const firstMove = ctx.pending();
-    const secondMove = ctx.pending();
-    const toggle = ctx.pending();
+    const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+    const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
+    const toggle = deferResult(ctx.api.feedItemsApi.setRead);
     const p1 = state.moveFeedToFolder(target, 'd2');
     const p2 = state.moveFeedToFolder(target, 'd1');
     const toggling = state.toggleArticleRead(uuid(1007), true);
     solid.flush();
 
-    toggle.resolve(noContentResponse());
+    toggle.resolve();
     await expect(toggling).resolves.toBe(true);
     solid.flush();
 
-    secondMove.resolve(failed());
+    secondMove.reject(failed());
     await expect(p2).resolves.toBe(false);
     solid.flush();
 
-    firstMove.resolve(failed());
+    firstMove.reject(failed());
     await expect(p1).resolves.toBe(false);
     solid.flush();
 
@@ -142,7 +141,7 @@ describe('feed move rollback membership and order', () => {
       feeds: [target, sibling],
     });
 
-    ctx.queue({ error: 'FolderNotFound' }, 404);
+    vi.mocked(ctx.api.feedsApi.moveToFolder).mockRejectedValueOnce(failed());
     await expect(state.moveFeedToFolder(target, null)).resolves.toBe(false);
     solid.flush();
 
@@ -154,22 +153,22 @@ it('filters a snapshot using moves made since dispatch and restores its IDs on r
   const { state } = ctx;
   ctx.queueSidebar({ feeds: [target, sibling] });
   await state.refreshSidebar();
-  const snapshot = ctx.pending();
+  const snapshot = deferResult(ctx.api.foldersApi.itemsOrder);
   const loading = state.loadScopeFirstPage(
     { kind: 'folder', folderId: 'd1' },
     false
   );
-  const move = ctx.pending();
+  const move = deferResult(ctx.api.feedsApi.moveToFolder);
   const moving = state.moveFeedToFolder(target, null);
   const moved = makeItem({ id: uuid(60), feedId: target.id });
   const kept = makeItem({ id: uuid(61), feedId: sibling.id });
-  snapshot.resolve(jsonResponse(feedOrder([moved, kept])));
+  snapshot.resolve(feedOrder([moved, kept]));
   await loading;
   expect(state.rowIds()).toEqual([kept.id]);
   expect(state.feedIdOf(moved.id)).toBe(target.id);
   const revision = state.listRevision();
 
-  move.resolve(failed());
+  move.reject(failed());
   await moving;
   expect(state.rowIds()).toEqual([moved.id, kept.id]);
   expect(state.groupStartIds()).toEqual(new Set([moved.id, kept.id]));
@@ -182,15 +181,22 @@ it('keeps a moved feed hidden when an already dispatched batch settles', async (
   await state.refreshSidebar();
   const moved = makeItem({ id: uuid(60), feedId: target.id });
   const kept = makeItem({ id: uuid(61), feedId: sibling.id });
-  ctx.queue(feedOrder([moved, kept]));
-  const batch = ctx.pending();
+  vi.mocked(ctx.api.foldersApi.itemsOrder).mockResolvedValueOnce(
+    feedOrder([moved, kept])
+  );
+  const batch = deferResult(ctx.api.feedItemsApi.byIds);
   await state.loadScopeFirstPage({ kind: 'folder', folderId: 'd1' }, false);
   state.requestWindow({ start: 0, end: 1 });
-  expect(ctx.requestUrl(5)).toContain(moved.id);
-  ctx.queueEmpty();
+  expect(ctx.api.feedItemsApi.byIds).toHaveBeenCalledWith(
+    [moved.id, kept.id],
+    expect.objectContaining({ signal: expect.any(AbortSignal) })
+  );
+  vi.mocked(ctx.api.feedsApi.moveToFolder).mockResolvedValueOnce(undefined);
   await state.moveFeedToFolder(target, null);
-  batch.resolve(jsonResponse({ items: [moved, kept] }));
+  batch.resolve({ items: [moved, kept] });
   await vi.waitFor(() => expect(state.articleById(kept.id)).not.toBeNull());
   expect(state.rowIds()).toEqual([kept.id]);
-  expect(ctx.fetchCount()).toBe(7);
+  expect(ctx.api.feedItemsApi.byIds).toHaveBeenCalledTimes(1);
+  expect(ctx.api.foldersApi.itemsOrder).toHaveBeenCalledTimes(1);
+  expect(ctx.api.feedsApi.moveToFolder).toHaveBeenCalledTimes(1);
 });

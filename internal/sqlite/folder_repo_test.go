@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestFolderRepoLifecycle(t *testing.T) {

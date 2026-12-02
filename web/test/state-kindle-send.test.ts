@@ -1,58 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Settings } from '../src/api';
-import { makeKindleSettings as makeSettings } from './support/state-fixture';
+import type { KindleSendRecord, Settings } from '../src/api';
+import {
+  createStateTestContext,
+  makeKindleSettings as makeSettings,
+} from './support/state-fixture';
 
-type StateModule = typeof import('../src/state');
-type I18nModule = typeof import('../src/i18n');
-type UiModule = typeof import('../src/ui');
-
-let state: StateModule;
-let solid: typeof import('solid-js');
-let i18n: I18nModule;
-let ui: UiModule;
-let fetchMock: ReturnType<typeof vi.fn>;
-
-const fresh = async (): Promise<void> => {
-  vi.resetModules();
-  solid = await import('solid-js');
-  i18n = await import('../src/i18n');
-  ui = await import('../src/ui');
-  state = await import('../src/state');
-};
+const ctx = createStateTestContext();
 
 beforeEach(async () => {
-  fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
-  localStorage.clear();
-  await fresh();
+  await ctx.reset();
 });
-const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
 
-const queue = (body: unknown, status = 200): void => {
-  fetchMock.mockResolvedValueOnce(json(body, status));
-};
-
-const requestUrl = (call = 0): string =>
-  String(fetchMock.mock.calls[call]?.[0]);
-
-const fetchCount = (): number => fetchMock.mock.calls.length;
-const pending = (): { resolve: (response: Response) => void } => {
-  let resolveFn: (response: Response) => void = () => {};
-  const promise = new Promise<Response>((resolve) => {
-    resolveFn = resolve;
-  });
-  fetchMock.mockImplementationOnce(() => promise);
-  return { resolve: resolveFn };
-};
 const load = async (loaded: Settings = makeSettings()): Promise<void> => {
-  queue(loaded);
-  queue({ running: false, items: [] });
-  await state.loadSettings();
-  solid.flush();
+  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
+  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+    running: false,
+    items: [],
+  });
+  await ctx.state.loadSettings();
+  ctx.solid.flush();
 };
 
 describe('manual send', () => {
@@ -66,17 +32,17 @@ describe('manual send', () => {
       bookCount: 0,
       startedAt: '2026-11-19T08:00:00Z',
     };
-    queue({ item: record });
+    vi.mocked(ctx.api.kindleApi.sendNow).mockResolvedValueOnce(record);
 
-    await expect(state.triggerKindleSend()).resolves.toBe(true);
-    solid.flush();
+    await expect(ctx.state.triggerKindleSend()).resolves.toBe(true);
+    ctx.solid.flush();
 
-    expect(requestUrl(2)).toBe('/api/kindle/send');
-    expect(state.kindleSends().map((send) => send.id)).toEqual(['s1']);
-    expect(state.kindleRunning()).toBe(true);
-    expect(state.kindleSending()).toBe(false);
-    expect(ui.currentToast()?.message).toBe(
-      String(i18n.t('kindle.queuedToast'))
+    expect(ctx.api.kindleApi.sendNow).toHaveBeenCalledWith();
+    expect(ctx.state.kindleSends().map((send) => send.id)).toEqual(['s1']);
+    expect(ctx.state.kindleRunning()).toBe(true);
+    expect(ctx.state.kindleSending()).toBe(false);
+    expect(ctx.ui.currentToast()?.message).toBe(
+      String(ctx.i18n.t('kindle.queuedToast'))
     );
   });
 });
@@ -92,17 +58,27 @@ describe('send conflict', () => {
       bookCount: 0,
       startedAt: '2026-11-19T08:00:00Z',
     };
-    queue({ error: 'KindleSendInProgress' }, 409);
-    queue({ running: true, items: [running] });
+    vi.mocked(ctx.api.kindleApi.sendNow).mockRejectedValueOnce(
+      new ctx.api.ApiError('KindleSendInProgress', 409)
+    );
+    vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+      running: true,
+      items: [running],
+    });
 
-    await expect(state.triggerKindleSend()).resolves.toBe(false);
-    solid.flush();
+    await expect(ctx.state.triggerKindleSend()).resolves.toBe(false);
+    ctx.solid.flush();
 
-    expect(requestUrl(3)).toBe('/api/kindle/sends');
-    expect(state.kindleRunning()).toBe(true);
-    expect(state.kindleSends()).toHaveLength(1);
-    expect(ui.currentToast()?.message).toBe(
-      i18n.translateErrorCode('KindleSendInProgress')
+    expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(2);
+    expect(
+      vi.mocked(ctx.api.kindleApi.listSends).mock.invocationCallOrder[1]
+    ).toBeGreaterThan(
+      vi.mocked(ctx.api.kindleApi.sendNow).mock.invocationCallOrder[0]
+    );
+    expect(ctx.state.kindleRunning()).toBe(true);
+    expect(ctx.state.kindleSends()).toHaveLength(1);
+    expect(ctx.ui.currentToast()?.message).toBe(
+      ctx.i18n.translateErrorCode('KindleSendInProgress')
     );
   });
 });
@@ -110,29 +86,28 @@ describe('send conflict', () => {
 describe('send guard', () => {
   it('does not queue a second send while one is in flight', async () => {
     await load();
-    const slow = pending();
-    const sending = state.triggerKindleSend();
-    solid.flush();
-    expect(state.kindleSending()).toBe(true);
+    const slow = Promise.withResolvers<KindleSendRecord>();
+    vi.mocked(ctx.api.kindleApi.sendNow).mockReturnValueOnce(slow.promise);
+    const sending = ctx.state.triggerKindleSend();
+    ctx.solid.flush();
+    expect(ctx.state.kindleSending()).toBe(true);
 
-    await expect(state.triggerKindleSend()).resolves.toBe(false);
-    expect(fetchCount()).toBe(3);
+    await expect(ctx.state.triggerKindleSend()).resolves.toBe(false);
+    expect(ctx.api.kindleApi.sendNow).toHaveBeenCalledTimes(1);
+    expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(1);
+    expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(1);
 
-    slow.resolve(
-      json({
-        item: {
-          id: 's1',
-          trigger: 'manual',
-          status: 'running',
-          articleCount: 0,
-          bookCount: 0,
-          startedAt: '2026-11-19T08:00:00Z',
-        },
-      })
-    );
+    slow.resolve({
+      id: 's1',
+      trigger: 'manual',
+      status: 'running',
+      articleCount: 0,
+      bookCount: 0,
+      startedAt: '2026-11-19T08:00:00Z',
+    });
     await sending;
-    solid.flush();
-    expect(state.kindleSending()).toBe(false);
+    ctx.solid.flush();
+    expect(ctx.state.kindleSending()).toBe(false);
   });
 });
 
@@ -147,18 +122,23 @@ describe('refreshKindleSends', () => {
       bookCount: 1,
       startedAt: '2026-11-20T08:00:00Z',
     };
-    queue({ running: false, items: [done] });
+    vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+      running: false,
+      items: [done],
+    });
 
-    await state.refreshKindleSends();
-    solid.flush();
+    await ctx.state.refreshKindleSends();
+    ctx.solid.flush();
 
-    expect(requestUrl(2)).toBe('/api/kindle/sends');
-    expect(state.kindleRunning()).toBe(false);
-    expect(state.kindleSends().map((send) => send.id)).toEqual(['s2']);
+    expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(2);
+    expect(ctx.state.kindleRunning()).toBe(false);
+    expect(ctx.state.kindleSends().map((send) => send.id)).toEqual(['s2']);
 
-    queue({ error: 'SettingRepositoryError' }, 500);
-    await state.refreshKindleSends();
-    solid.flush();
-    expect(state.kindleSends().map((send) => send.id)).toEqual(['s2']);
+    vi.mocked(ctx.api.kindleApi.listSends).mockRejectedValueOnce(
+      new ctx.api.ApiError('SettingRepositoryError', 500)
+    );
+    await ctx.state.refreshKindleSends();
+    ctx.solid.flush();
+    expect(ctx.state.kindleSends().map((send) => send.id)).toEqual(['s2']);
   });
 });

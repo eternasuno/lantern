@@ -2,12 +2,11 @@ package sqlite
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
-	"reader/internal/domain"
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestFeedRepoCreate(t *testing.T) {
@@ -108,22 +107,9 @@ func TestFeedRepoCreateCountsExcessStoredItems(t *testing.T) {
 	}
 
 	heavy := createFeed(t, store, "Excess", nil)
-	tx, err := store.WriteDB().BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin seed: %v", err)
-	}
+	seedFeedItemRows(t, store.WriteDB(), heavy.ID, domain.FeedItemBudget-1)
 
-	for n := range domain.FeedItemBudget - 1 {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO feed_item (id, feed_id, url, title) VALUES (?, ?, ?, 'Item')`, domain.NewID(), heavy.ID, fmt.Sprintf("https://example.com/excess/%d", n)); err != nil {
-			t.Fatalf("seed excess item: %v", err)
-		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		t.Fatalf("commit seed: %v", err)
-	}
-
-	_, err = store.Feeds().Create(ctx, domain.Feed{
+	_, err := store.Feeds().Create(ctx, domain.Feed{
 		ID: domain.NewID(), URL: mustURL(t, "https://example.com/second"), Title: "Second",
 		ReaderMode: domain.ReaderModeDefault, Order: domain.SortOrderNewest,
 	}, refreshAt(1))
