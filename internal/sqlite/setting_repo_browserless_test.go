@@ -52,8 +52,8 @@ func TestSettingRepoBrowserlessRoundTrip(t *testing.T) {
 
 	requireBrowserless(t, repo, &full)
 
-	if got := countRows(t, store, `SELECT COUNT(*) FROM setting WHERE browserless_residential_proxy = 1`); got != 1 {
-		t.Fatalf("rows with residential proxy stored as 1 = %d, want 1", got)
+	if got := countRows(t, store, `SELECT COUNT(*) FROM setting WHERE json_extract(browserless, '$.residentialProxy') = 1`); got != 1 {
+		t.Fatalf("rows with residential proxy stored as true = %d, want 1", got)
 	}
 
 	changed := domain.BrowserlessSettings{URL: "http://browserless.internal:3000/base"}
@@ -78,7 +78,7 @@ func TestSettingRepoBrowserlessWithoutTokenStoresNoToken(t *testing.T) {
 	requireBrowserless(t, repo, &service)
 }
 
-func TestSettingRepoBrowserlessBlankTokenKeepsStoredToken(t *testing.T) {
+func TestSettingRepoBrowserlessNilTokenKeepsStoredToken(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
@@ -90,16 +90,11 @@ func TestSettingRepoBrowserlessBlankTokenKeepsStoredToken(t *testing.T) {
 		t.Fatalf("update browserless: %v", err)
 	}
 
-	for name, token := range map[string]*string{"nil": nil, "blank": ptr("   "), "empty": ptr("")} {
-		t.Run(name, func(t *testing.T) {
-			update := domain.BrowserlessSettings{URL: service.URL, Token: token}
-			if err := repo.UpdateBrowserless(ctx, update); err != nil {
-				t.Fatalf("update browserless: %v", err)
-			}
-
-			requireBrowserless(t, repo, &service)
-		})
+	if err := repo.UpdateBrowserless(ctx, domain.BrowserlessSettings{URL: service.URL}); err != nil {
+		t.Fatalf("update browserless without token: %v", err)
 	}
+
+	requireBrowserless(t, repo, &service)
 
 	rotated := domain.BrowserlessSettings{URL: service.URL, Token: ptr("token-2")}
 	if err := repo.UpdateBrowserless(ctx, rotated); err != nil {
@@ -155,9 +150,9 @@ func TestSettingRepoDeleteBrowserlessClearsEverythingElseStays(t *testing.T) {
 
 	requireBrowserless(t, repo, nil)
 
-	cleared := `SELECT COUNT(*) FROM setting WHERE browserless_url IS NULL AND browserless_token IS NULL AND browserless_residential_proxy = 0`
+	cleared := `SELECT COUNT(*) FROM setting WHERE browserless IS NULL`
 	if got := countRows(t, store, cleared); got != 1 {
-		t.Fatalf("setting rows with cleared browserless columns = %d, want 1", got)
+		t.Fatalf("setting rows with cleared browserless = %d, want 1", got)
 	}
 
 	settings, err := repo.Get(ctx)

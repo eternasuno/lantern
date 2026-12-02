@@ -1,50 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Settings } from '../src/api';
-import type { SettingsDrafts } from '../src/state';
-import {
-  createStateTestContext,
-  makeKindleSettings,
-} from './support/state-fixture';
-
-type StoreSetter = import('solid-js').StoreSetter<SettingsDrafts>;
+import { describe, expect, it, vi } from 'vitest';
+import { createSettingsDraftFixture } from './support/settings-draft-fixture';
+import { makeKindleSettings } from './support/state-fixture';
 
 vi.mock('../src/state/browserTimezone', () => ({
   browserTimezone: () => 'Europe/Paris',
 }));
 
-const ctx = createStateTestContext();
-let drafts: SettingsDrafts;
-let setDrafts: StoreSetter;
-let disposeRoot: (() => void) | undefined;
-
-beforeEach(async () => {
-  await ctx.reset();
-  disposeRoot = ctx.solid.createRoot((dispose) => {
-    const [store, setStore] = ctx.solid.createStore<SettingsDrafts>(
-      ctx.state.draftsFromSettings(null)
-    );
-    drafts = store;
-    setDrafts = setStore;
-    return dispose;
-  });
-});
-
-afterEach(() => {
-  disposeRoot?.();
-  disposeRoot = undefined;
-});
-
-const load = async (loaded: Settings = makeKindleSettings()): Promise<void> => {
-  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
-  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
-    running: false,
-    items: [],
-  });
-  await ctx.state.loadSettings((next) => {
-    setDrafts(() => ctx.state.draftsFromSettings(next));
-  });
-  ctx.solid.flush();
-};
+const fixture = createSettingsDraftFixture(makeKindleSettings);
+const { ctx, load, edit } = fixture;
 
 const loadWithoutSchedule = (): Promise<void> =>
   load(
@@ -53,33 +16,29 @@ const loadWithoutSchedule = (): Promise<void> =>
     })
   );
 
-const edit = (patch: Partial<SettingsDrafts>): void => {
-  setDrafts((d) => ({ ...d, ...patch }));
-  ctx.solid.flush();
-};
-
-const kindleDirty = (): boolean => ctx.state.isSectionDirty('kindle', drafts);
+const kindleDirty = (): boolean =>
+  ctx.state.isSectionDirty('kindle', fixture.drafts);
 
 describe('kindle drafts from settings', () => {
   it('defaults to the device time zone with scheduled sending off at 08:00 when Kindle is not configured', async () => {
     await load(makeKindleSettings({ kindle: undefined }));
 
-    expect(drafts.kindleEmail).toBe('');
-    expect(drafts.kindleLanguage).toBe('zh');
-    expect(drafts.timezone).toBe('Europe/Paris');
-    expect(drafts.scheduleEnabled).toBe(false);
-    expect(drafts.scheduleHour).toBe(8);
-    expect(drafts.scheduleMinute).toBe(0);
+    expect(fixture.drafts.kindleEmail).toBe('');
+    expect(fixture.drafts.kindleLanguage).toBe('zh');
+    expect(fixture.drafts.timezone).toBe('Europe/Paris');
+    expect(fixture.drafts.scheduleEnabled).toBe(false);
+    expect(fixture.drafts.scheduleHour).toBe(8);
+    expect(fixture.drafts.scheduleMinute).toBe(0);
     expect(kindleDirty()).toBe(false);
   });
 
   it('loads a Kindle address without a schedule as disabled with the default time and device time zone', async () => {
     await loadWithoutSchedule();
 
-    expect(drafts.timezone).toBe('Europe/Paris');
-    expect(drafts.scheduleEnabled).toBe(false);
-    expect(drafts.scheduleHour).toBe(8);
-    expect(drafts.scheduleMinute).toBe(0);
+    expect(fixture.drafts.timezone).toBe('Europe/Paris');
+    expect(fixture.drafts.scheduleEnabled).toBe(false);
+    expect(fixture.drafts.scheduleHour).toBe(8);
+    expect(fixture.drafts.scheduleMinute).toBe(0);
     expect(kindleDirty()).toBe(false);
   });
 
@@ -94,10 +53,10 @@ describe('kindle drafts from settings', () => {
       })
     );
 
-    expect(drafts.timezone).toBe('Asia/Tokyo');
-    expect(drafts.scheduleEnabled).toBe(true);
-    expect(drafts.scheduleHour).toBe(21);
-    expect(drafts.scheduleMinute).toBe(45);
+    expect(fixture.drafts.timezone).toBe('Asia/Tokyo');
+    expect(fixture.drafts.scheduleEnabled).toBe(true);
+    expect(fixture.drafts.scheduleHour).toBe(21);
+    expect(fixture.drafts.scheduleMinute).toBe(45);
   });
 
   it('loads the saved primary language', async () => {
@@ -107,7 +66,7 @@ describe('kindle drafts from settings', () => {
       })
     );
 
-    expect(drafts.kindleLanguage).toBe('ja');
+    expect(fixture.drafts.kindleLanguage).toBe('ja');
     expect(kindleDirty()).toBe(false);
   });
 });
@@ -123,7 +82,7 @@ describe('kindle dirty tracking', () => {
 
     edit(patch);
     expect(kindleDirty()).toBe(true);
-    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(true);
+    expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(true);
   });
 
   it('marks Kindle dirty when the primary language changes, with or without a schedule', async () => {

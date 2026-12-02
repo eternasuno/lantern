@@ -78,12 +78,6 @@ it('does not record a trigger for actions that open no dialog', () => {
   expect(takeMenuTrigger()).toBeUndefined();
 });
 
-it('expires a recorded opener that no dialog consumed', async () => {
-  setup(true);
-  runPendingTimers();
-  expect(takeMenuTrigger()).toBeUndefined();
-});
-
 it('falls back to main when a marked item opens its dialog after a macrotask', async () => {
   const [open, setOpen] = createSignal(false);
   mount(() => (

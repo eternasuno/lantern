@@ -36,7 +36,6 @@ type draftBook struct {
 	anchoredZip64      bool
 	spoolPath          string
 	spoolFile          spoolFile
-	spoolSize          int64
 	entries            []spooledEntry
 	chapters           []chapterMeta
 	images             []imageManifestItem
@@ -101,24 +100,18 @@ func (p *packer) addCandidate(ctx context.Context, cand *preparedCandidate) erro
 	}
 
 	if len(cur.chapters) > 0 {
-		cur, fitted, measured, hadImages, err = p.rolloverAndRetry(ctx, cand)
+		if err := p.finalizeCurrentBook(); err != nil {
+			return err
+		}
+
+		cur = p.ensureCurrentBook()
+		fitted, measured, hadImages, err = p.tryAddToBook(ctx, cur, cand, false)
 		if err != nil || fitted {
 			return err
 		}
 	}
 
 	return p.retrySingleArticleTextOnly(ctx, cur, cand, measured, hadImages)
-}
-
-func (p *packer) rolloverAndRetry(ctx context.Context, cand *preparedCandidate) (*draftBook, bool, int64, bool, error) {
-	if err := p.finalizeCurrentBook(); err != nil {
-		return nil, false, 0, false, err
-	}
-
-	cur := p.ensureCurrentBook()
-	fitted, measured, hadImages, err := p.tryAddToBook(ctx, cur, cand, false)
-
-	return cur, fitted, measured, hadImages, err
 }
 
 func (p *packer) retrySingleArticleTextOnly(

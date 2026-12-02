@@ -42,8 +42,6 @@ export interface IconProps {
   size?: number;
   strokeWidth?: number;
   class?: string;
-  /** Accessible name. Omit to render the icon as decorative (`aria-hidden`). */
-  label?: string;
 }
 
 type IconShape =
@@ -238,9 +236,7 @@ export function Icon(props: IconProps): JSX.Element {
       stroke-linejoin="round"
       style={{ width: `${size() / 16}rem`, height: `${size() / 16}rem` }}
       class={['inline-block shrink-0', props.class]}
-      role={props.label ? 'img' : undefined}
-      aria-label={props.label}
-      aria-hidden={props.label ? undefined : 'true'}
+      aria-hidden="true"
     >
       <For each={SHAPES[props.name]}>{(shape) => renderShape(shape)}</For>
     </svg>

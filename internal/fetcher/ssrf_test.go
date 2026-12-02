@@ -19,7 +19,9 @@ func TestIsBlockedIP(t *testing.T) {
 		"169.254.169.254",
 		"100.64.0.1",
 		"0.0.0.0",
+		"0.1.2.3",
 		"224.0.0.1",
+		"239.1.2.3",
 		"198.18.0.1",
 		"255.255.255.255",
 		"::1",
@@ -30,6 +32,7 @@ func TestIsBlockedIP(t *testing.T) {
 		"240.0.0.1",
 		"fc00::1",
 		"ff02::1",
+		"ff0e::1",
 		"64:ff9b::127.0.0.1",
 		"64:ff9b::192.0.2.1",
 		"64:ff9b:1::1",
@@ -115,6 +118,10 @@ func TestPrivateNetworkBlocked(t *testing.T) {
 	_, _, err = client.FetchDirect(ctx, mustNormalizedURL(t, server.URL+"/page"))
 	requireDomainCode(t, err, domain.ErrWebpageFetcherError)
 
+	if !errors.Is(err, domain.ErrBlockedAddress) {
+		t.Fatalf("expected errors.Is(err, domain.ErrBlockedAddress), got %v", err)
+	}
+
 	_, _, _, err = client.FetchImage(ctx, server.URL+"/image.png")
 	if err == nil {
 		t.Fatal("expected image fetch against loopback to fail")
@@ -135,20 +142,6 @@ func TestDialChecksResolvedAddress(t *testing.T) {
 	_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, "http://localhost:8080/feed"))
 	if !errors.Is(err, domain.ErrBlockedAddress) {
 		t.Fatalf("expected resolved loopback to be blocked, got %v", err)
-	}
-}
-
-func TestFetchDirectBlockedAddressMatchesSentinel(t *testing.T) {
-	server := serveHTTP(t, privateTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("unexpected"))
-	}))
-
-	client := newTestClient(t, Config{}, server)
-	_, _, err := client.FetchDirect(context.Background(), mustNormalizedURL(t, server.URL+"/page"))
-	requireDomainCode(t, err, domain.ErrWebpageFetcherError)
-
-	if !errors.Is(err, domain.ErrBlockedAddress) {
-		t.Fatalf("expected errors.Is(err, domain.ErrBlockedAddress), got %v", err)
 	}
 }
 

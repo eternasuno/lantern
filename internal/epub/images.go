@@ -160,7 +160,7 @@ func (b *Builder) prepareOneImage(ctx context.Context, rawURL string, budget *de
 		return preparedImage{}
 	}
 
-	return b.optimizeOrKeepImage(ctx, data, fmtInfo, cfg, budget)
+	return b.optimizeOrKeepImage(ctx, data, fmtInfo, cfg, budget, encodeDownscaledJPEG)
 }
 
 func (b *Builder) acceptIfWithinBookLimit(img preparedImage) preparedImage {

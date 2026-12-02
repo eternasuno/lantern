@@ -1,10 +1,7 @@
 package domain
 
 import (
-	"bytes"
 	"encoding/xml"
-	"errors"
-	"io"
 	"strings"
 	"testing"
 )
@@ -350,50 +347,22 @@ func TestOPMLExportIncludesHeadBeforeBodyAndRoundTrips(t *testing.T) {
 func requireOPMLExportHeadBeforeBody(t *testing.T, data []byte) {
 	t.Helper()
 
-	decoder := xml.NewDecoder(bytes.NewReader(data))
-	var children []string
-	var titleText string
-	var depth int
-	var inTitle bool
-
-	for {
-		tok, err := decoder.Token()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-
-		if err != nil {
-			t.Fatalf("decode exported opml: %v\n%s", err, data)
-		}
-
-		switch typed := tok.(type) {
-		case xml.StartElement:
-			depth++
-			if depth == 2 {
-				children = append(children, typed.Name.Local)
-			}
-
-			if depth == 3 && len(children) > 0 && children[len(children)-1] == "head" && typed.Name.Local == "title" {
-				inTitle = true
-			}
-		case xml.CharData:
-			if inTitle {
-				titleText += string(typed)
-			}
-		case xml.EndElement:
-			if inTitle && depth == 3 {
-				inTitle = false
-			}
-
-			depth--
-		}
+	var document struct {
+		Children []struct {
+			XMLName xml.Name
+			Titles  []string `xml:"title"`
+		} `xml:",any"`
+	}
+	if err := xml.Unmarshal(data, &document); err != nil {
+		t.Fatalf("decode exported opml: %v\n%s", err, data)
 	}
 
-	if strings.Join(children, ",") != "head,body" {
+	children := document.Children
+	if len(children) != 2 || children[0].XMLName.Local != "head" || children[1].XMLName.Local != "body" {
 		t.Fatalf("opml child elements = %v, want [head body]\n%s", children, data)
 	}
 
-	if titleText != "Lantern" {
-		t.Fatalf("opml head title = %q, want %q\n%s", titleText, "Lantern", data)
+	if title := strings.Join(children[0].Titles, ""); title != "Lantern" {
+		t.Fatalf("opml head title = %q, want %q\n%s", title, "Lantern", data)
 	}
 }

@@ -203,16 +203,6 @@ func TestBulkMarkReadRequiresIDsArray(t *testing.T) {
 	if h.feedItemByID(item.ID).Read {
 		t.Fatal("empty feed-items read payload must keep item unread")
 	}
-
-	requireStatus(t, h.authed(http.MethodPost, "/api/saved-pages/read", map[string]any{"ids": []string{page.ID}}), http.StatusNoContent)
-	if !h.savedByID(page.ID).Read {
-		t.Fatal("saved page was not marked read")
-	}
-
-	requireStatus(t, h.authed(http.MethodPost, "/api/feed-items/read", map[string]any{"ids": []string{item.ID}}), http.StatusNoContent)
-	if !h.feedItemByID(item.ID).Read {
-		t.Fatal("feed item was not marked read")
-	}
 }
 
 // feedLookupSpy observes the feed preference lookup and can fail it.

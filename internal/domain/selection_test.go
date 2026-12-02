@@ -33,21 +33,6 @@ func selectionStoredRefs(letters []string) []StoredRef {
 	return refs
 }
 
-func selectionStoredItems(letters []string) []FeedItem {
-	items := make([]FeedItem, len(letters))
-	for i, letter := range letters {
-		items[i] = FeedItem{
-			ID:     selectionTestID(len(letters) - i),
-			FeedID: "feed-1",
-			URL:    selectionTestURL("https://example.com/" + letter),
-			Title:  strings.ToUpper(letter),
-			Read:   i%2 == 1,
-		}
-	}
-
-	return items
-}
-
 func selectionEntries(letters []string) []ParsedFeedEntry {
 	entries := make([]ParsedFeedEntry, len(letters))
 	for i, letter := range letters {
@@ -60,18 +45,6 @@ func selectionEntries(letters []string) []ParsedFeedEntry {
 	return entries
 }
 
-func selectionLetter(t *testing.T, item FeedItem) string {
-	t.Helper()
-
-	raw := item.URL.Raw()
-	index := strings.LastIndex(raw, "/")
-	if index < 0 || index == len(raw)-1 {
-		t.Fatalf("unexpected item url %q", raw)
-	}
-
-	return raw[index+1:]
-}
-
 func selectionCounter(start int) func() string {
 	value := start
 
@@ -82,83 +55,40 @@ func selectionCounter(start int) func() string {
 	}
 }
 
-func selectionRetainedIDs(t *testing.T, stored []FeedItem, deleteIDs []string) map[string]struct{} {
-	t.Helper()
-
-	deleted := make(map[string]struct{}, len(deleteIDs))
-	for _, id := range deleteIDs {
-		if _, duplicate := deleted[id]; duplicate {
-			t.Fatalf("duplicate delete id %q", id)
-		}
-
-		deleted[id] = struct{}{}
-	}
-
-	retained := make(map[string]struct{}, len(stored))
-	for _, item := range stored {
-		if _, ok := deleted[item.ID]; ok {
-			continue
-		}
-
-		retained[item.ID] = struct{}{}
-	}
-
-	for id := range deleted {
-		found := slices.ContainsFunc(stored, func(item FeedItem) bool { return item.ID == id })
-		if !found {
-			t.Fatalf("delete id %q does not belong to the stored items", id)
-		}
-	}
-
-	return retained
-}
-
 func TestPlanFeedSyncSelectionKeepsPositionsAndPrunesOldest(t *testing.T) {
 	cases := []struct {
-		name   string
-		stored string
-		source string
-		want   string
+		name       string
+		stored     string
+		source     string
+		wantNew    string
+		wantDelete []string
 	}{
-		{name: "empty stored", stored: "", source: "d c b a", want: "d c b"},
-		{name: "newer source entry", stored: "d c b", source: "e d c b", want: "e d c"},
-		{name: "single source entry", stored: "e d c", source: "f", want: "f e d"},
-		{name: "reordered source", stored: "e d c", source: "c e d", want: "e d c"},
-		{name: "inserted source entry", stored: "e d c", source: "e x d c", want: "x e d"},
+		{name: "empty stored", source: "d c b a", wantNew: "d c b"},
+		{name: "newer source entry", stored: "d c b", source: "e d c b", wantNew: "e", wantDelete: []string{"id-001"}},
+		{name: "single source entry", stored: "e d c", source: "f", wantNew: "f", wantDelete: []string{"id-001"}},
+		{name: "reordered source", stored: "e d c", source: "c e d"},
+		{name: "inserted source entry", stored: "e d c", source: "e x d c", wantNew: "x", wantDelete: []string{"id-001"}},
 	}
 
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			stored := selectionStoredItems(strings.Fields(testCase.stored))
-			refs := selectionStoredRefs(strings.Fields(testCase.stored))
-			entries := selectionEntries(strings.Fields(testCase.source))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			refs := selectionStoredRefs(strings.Fields(tc.stored))
+			entries := selectionEntries(strings.Fields(tc.source))
 			newItems, deleteIDs := PlanFeedSync("feed-1", entries, refs, 3, selectionCounter(100))
 
-			retained := selectionRetainedIDs(t, stored, deleteIDs)
-			remaining := make([]FeedItem, 0, len(stored)+len(newItems))
-			for _, item := range stored {
-				if _, ok := retained[item.ID]; ok {
-					remaining = append(remaining, item)
-				}
+			wantNew := selectionEntries(strings.Fields(tc.wantNew))
+			if !slices.EqualFunc(newItems, wantNew, func(item FeedItem, entry ParsedFeedEntry) bool {
+				return item.URL.Raw() == entry.URL.Raw()
+			}) {
+				t.Fatalf("new items = %v, want entries %q", newItems, tc.wantNew)
 			}
 
-			remaining = append(remaining, newItems...)
-			slices.SortFunc(remaining, func(a, b FeedItem) int {
-				return strings.Compare(b.ID, a.ID)
-			})
-
-			letters := make([]string, len(remaining))
-			for i, item := range remaining {
-				letters[i] = selectionLetter(t, item)
+			if len(refs) > 0 && len(newItems) > 0 && newItems[len(newItems)-1].ID <= refs[0].ID {
+				t.Fatalf("new items must sort ahead of stored items: %v", newItems)
 			}
 
-			got := strings.Join(letters, " ")
-			if got != testCase.want {
-				t.Fatalf("stored after sync = %q, want %q", got, testCase.want)
-			}
-
-			if len(remaining) > 3 {
-				t.Fatalf("retained %d items, want at most 3", len(remaining))
+			if !slices.Equal(deleteIDs, tc.wantDelete) {
+				t.Fatalf("deleted IDs = %v, want %v", deleteIDs, tc.wantDelete)
 			}
 		})
 	}

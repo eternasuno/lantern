@@ -43,9 +43,12 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 		t.Fatalf("claimed delivery = %+v", claimed.Delivery)
 	}
 
-	if claimed.ScheduleLocation != nil {
-		t.Fatalf("manual claim schedule location = %v, want none", claimed.ScheduleLocation)
+	if claimed.ScheduleLocation != nil || !claimed.ScheduledFor.IsZero() {
+		t.Fatalf("manual claim carries schedule data: %+v", claimed)
 	}
+
+	overdueAt := time.Date(2024, 4, 30, 9, 0, 0, 0, time.UTC)
+	requireNextSendAt(t, store, &overdueAt)
 
 	if _, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt.Add(time.Minute)); err == nil {
 		t.Fatal("expected a send in progress error")
@@ -63,8 +66,8 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 		t.Fatalf("expected due send to skip while manual send is running: %+v", skipped)
 	}
 
-	// Neither the manual claim nor the skipped scheduled claim touched the stored schedule.
-	requireNextSendAt(t, store, ptrTime(time.Date(2024, 4, 30, 9, 0, 0, 0, time.UTC)))
+	// A skipped scheduled claim leaves the occurrence due.
+	requireNextSendAt(t, store, &overdueAt)
 
 	recent, err := repo.ListRecent(ctx)
 	if err != nil {
@@ -92,6 +95,8 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 	if recent[0].FinishedAt == nil || !recent[0].FinishedAt.Equal(finishedAt) {
 		t.Fatalf("completed send finished at = %v, want %v", recent[0].FinishedAt, finishedAt)
 	}
+
+	requireNextSendAt(t, store, &overdueAt)
 
 	// With the manual send finished, the still-unclaimed occurrence fires once the slot is free.
 	dueClaimAt := time.Date(2024, 5, 1, 9, 30, 0, 0, time.UTC)

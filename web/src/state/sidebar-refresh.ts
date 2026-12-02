@@ -19,7 +19,7 @@ export type SidebarSnapshotResults = [
   PromiseSettledResult<SavedPageUnreadCount>,
 ];
 
-export interface SidebarRefreshStore {
+interface SidebarRefreshStore {
   captureEpochs: () => Record<SnapshotField, number>;
   hasEpochChanged: (start: Readonly<Record<SnapshotField, number>>) => boolean;
   applySnapshot: (
@@ -29,7 +29,7 @@ export interface SidebarRefreshStore {
   ) => boolean;
 }
 
-export interface SidebarRefreshOwner {
+interface SidebarRefreshOwner {
   refresh: () => Promise<void>;
   invalidate: () => Promise<void>;
   joinIfActive: () => Promise<void> | null;
@@ -220,7 +220,7 @@ const stopPolling = (): void => {
   stopDrainListener = null;
 };
 
-export const clearSidebarRefresh = (): void => {
+const clearSidebarRefresh = (): void => {
   activeMounts.clear();
   libraryTickListeners.clear();
   stopPolling();

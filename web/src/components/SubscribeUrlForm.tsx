@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { Input } from '../ui';
 import { DialogActions } from './DialogActions';
 
-export interface SubscribeUrlFormProps {
+interface SubscribeUrlFormProps {
   url: string;
   error?: string;
   busy: boolean;

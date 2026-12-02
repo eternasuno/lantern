@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, flush, Show } from 'solid-js';
+import { flush, Show } from 'solid-js';
 import type { Feed } from '../api';
 import { t } from '../i18n';
 import {
@@ -9,7 +9,7 @@ import {
   sidebarCollapsed,
   toggleSidebarCollapse,
 } from '../state';
-import { Button, Icon, Menu, MenuDivider, MenuItem } from '../ui';
+import { Button, Icon } from '../ui';
 import {
   activeFeed,
   failingFeed,
@@ -17,14 +17,12 @@ import {
   scopeUnreadCount,
 } from './articleListScope';
 import { FeedFailureMenu } from './FeedFailureMenu';
-import { FeedMoveSubpanel } from './FeedMoveSubpanel';
-import { FeedReaderModeSubpanel } from './FeedReaderModeSubpanel';
-import { ScopeMenuItems } from './ScopeRow';
+import { ScopeActionMenu } from './ScopeActionMenu';
 import { MarkingIndicator } from './SidebarRowEnd';
 
 const COUNT_CLASSES = 'text-sm font-normal tabular-nums text-base-content/50';
 
-export interface ArticleListHeaderProps {
+interface ArticleListHeaderProps {
   scope: LibraryScope;
   unreadOnly: boolean;
   drawerOpen: boolean;
@@ -142,128 +140,15 @@ export function ArticleListHeader(props: ArticleListHeaderProps): JSX.Element {
       >
         <Icon name="check-up" size={18} />
       </Button>
-      <ArticleHeaderMenu
+      <ScopeActionMenu
         scope={props.scope}
+        feed={activeFeed(props.scope)}
+        triggerClass="btn-sm max-md:size-10"
         onRequestAddLink={props.onRequestAddLink}
         onMoveFeed={props.onMoveFeed}
         onRequestNewFolder={props.onRequestNewFolder}
         onDeleteFeed={props.onDeleteFeed}
       />
     </header>
-  );
-}
-
-interface ArticleHeaderMenuProps {
-  scope: LibraryScope;
-  onRequestAddLink: () => void;
-  onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
-  onRequestNewFolder: (feed: Feed) => void;
-  onDeleteFeed: (feed: Feed) => void;
-}
-
-function ArticleHeaderMenu(props: ArticleHeaderMenuProps): JSX.Element {
-  const [panel, setPanel] = createSignal<'main' | 'move' | 'mode'>('main');
-  const feed = () => activeFeed(props.scope);
-
-  return (
-    <Menu
-      label={t('library.moreActions')}
-      triggerClass="btn-sm max-md:size-10"
-      onOpenChange={(open) => {
-        if (!open) setPanel('main');
-      }}
-    >
-      <Show
-        when={panel() === 'move' && feed()}
-        fallback={
-          <Show
-            when={panel() === 'mode' && feed()}
-            fallback={
-              <ArticleHeaderMainItems
-                scope={props.scope}
-                onRequestAddLink={props.onRequestAddLink}
-                onOpenMove={() => setPanel('move')}
-                onOpenMode={() => setPanel('mode')}
-                onDeleteFeed={props.onDeleteFeed}
-              />
-            }
-          >
-            {(target) => (
-              <FeedReaderModeSubpanel
-                feed={target()}
-                onBack={() => setPanel('main')}
-              />
-            )}
-          </Show>
-        }
-      >
-        {(target) => (
-          <FeedMoveSubpanel
-            feed={target()}
-            onBack={() => setPanel('main')}
-            onMove={props.onMoveFeed}
-            onRequestNewFolder={props.onRequestNewFolder}
-          />
-        )}
-      </Show>
-    </Menu>
-  );
-}
-
-interface ArticleHeaderMainItemsProps {
-  scope: LibraryScope;
-  onRequestAddLink: () => void;
-  onOpenMove: () => void;
-  onOpenMode: () => void;
-  onDeleteFeed: (feed: Feed) => void;
-}
-
-function ArticleHeaderMainItems(
-  props: ArticleHeaderMainItemsProps
-): JSX.Element {
-  return (
-    <>
-      <ScopeMenuItems scope={props.scope} feed={activeFeed(props.scope)} />
-      <Show when={props.scope.kind === 'later'}>
-        <MenuDivider />
-        <MenuItem opensDialog icon="plus" onSelect={props.onRequestAddLink}>
-          {t('later.addLinkTitle')}
-        </MenuItem>
-      </Show>
-      <Show when={activeFeed(props.scope)}>
-        {(feed) => (
-          <FeedMenuOptions
-            feed={feed()}
-            onOpenMove={props.onOpenMove}
-            onOpenMode={props.onOpenMode}
-            onDeleteFeed={props.onDeleteFeed}
-          />
-        )}
-      </Show>
-    </>
-  );
-}
-
-interface FeedMenuOptionsProps {
-  feed: Feed;
-  onOpenMove: () => void;
-  onOpenMode: () => void;
-  onDeleteFeed: (feed: Feed) => void;
-}
-
-function FeedMenuOptions(props: FeedMenuOptionsProps): JSX.Element {
-  return (
-    <>
-      <MenuDivider />
-      <MenuItem submenu onSelect={props.onOpenMove}>
-        {t('feeds.moveTo')}
-      </MenuItem>
-      <MenuItem submenu onSelect={props.onOpenMode}>
-        {t('feeds.defaultDisplay')}
-      </MenuItem>
-      <MenuItem icon="trash" onSelect={() => props.onDeleteFeed(props.feed)}>
-        {t('feeds.deleteFeedMenu')}
-      </MenuItem>
-    </>
   );
 }

@@ -11,15 +11,12 @@
       "package.json",
       "tsconfig.json",
       "tsconfig.node.json",
-      "tsconfig.test-node.json",
       "tsconfig.e2e.json",
       "biome.json"
     ]
   },
   "formatter": {
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 80
+    "indentStyle": "space"
   },
   "css": {
     "parser": {
@@ -29,7 +26,6 @@
   "javascript": {
     "formatter": {
       "quoteStyle": "single",
-      "semicolons": "always",
       "trailingCommas": "es5"
     }
   },
@@ -38,7 +34,6 @@
       "solid": "all"
     },
     "rules": {
-      "preset": "recommended",
       "complexity": {
         "noExcessiveCognitiveComplexity": {
           "level": "error",
@@ -61,9 +56,6 @@
       "performance": {
         "noAccumulatingSpread": "error",
         "useSolidForComponent": "error"
-      },
-      "security": {
-        "noSecrets": "off"
       },
       "style": {
         "useConsistentArrayType": {
@@ -118,9 +110,6 @@
       "includes": ["src/api/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noNodejsModules": "error"
-          },
           "style": {
             "noRestrictedImports": {
               "level": "error",
@@ -159,9 +148,6 @@
       "includes": ["src/i18n/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noNodejsModules": "error"
-          },
           "style": {
             "noRestrictedImports": {
               "level": "error",
@@ -198,9 +184,6 @@
       "includes": ["src/ui/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noNodejsModules": "error"
-          },
           "style": {
             "noRestrictedImports": {
               "level": "error",
@@ -237,9 +220,6 @@
       "includes": ["src/state/**"],
       "linter": {
         "rules": {
-          "correctness": {
-            "noNodejsModules": "error"
-          },
           "style": {
             "noRestrictedImports": {
               "level": "error",

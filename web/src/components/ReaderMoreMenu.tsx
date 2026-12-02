@@ -16,7 +16,7 @@ import { FeedReaderModeSubpanel } from './FeedReaderModeSubpanel';
 import { openInNewTab } from './openInNewTab';
 import { ReaderViewOptionsPanel } from './ReaderAppearanceMenu';
 
-export interface ReaderMoreMenuProps {
+interface ReaderMoreMenuProps {
   article: LibraryArticle;
   onDelete: () => void;
 }

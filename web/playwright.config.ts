@@ -18,9 +18,7 @@ const requireEnv = (name: string): string => {
 
 export default defineConfig({
   testDir: 'e2e',
-  fullyParallel: false,
   workers: 1,
-  retries: 0,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI
     ? [['github'], ['html', { open: 'never' }]]
@@ -48,12 +46,10 @@ export default defineConfig({
     {
       command: `node e2e/fixtures/server.ts ${FIXTURE_PORT}`,
       url: `${FIXTURE_URL}/healthz`,
-      reuseExistingServer: false,
     },
     {
       command: requireEnv('E2E_LANTERN_BIN'),
       url: `${APP_URL}/healthz`,
-      reuseExistingServer: false,
       env: {
         APP_PASSWORD,
         APP_URL,

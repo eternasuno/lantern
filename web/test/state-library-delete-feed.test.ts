@@ -40,7 +40,7 @@ describe('deleteFeed scope guard', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const del = deferResult(context.api.feedsApi.remove);
     const onNavigate = vi.fn();
-    const run = deleteFeed({ unreadOnly: false, onNavigate }, feedA);
+    const run = deleteFeed({ unreadOnly: () => false, onNavigate }, feedA);
     vi.mocked(context.api.savedPagesApi.order).mockResolvedValueOnce({
       ids: [],
       boundary: B,
@@ -64,7 +64,7 @@ describe('deleteFeed scope guard', () => {
     vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
     const onNavigate = vi.fn();
 
-    await deleteFeed({ unreadOnly: false, onNavigate }, feedA);
+    await deleteFeed({ unreadOnly: () => false, onNavigate }, feedA);
 
     expect(onNavigate).toHaveBeenCalledWith('/all?all');
   });
@@ -94,7 +94,7 @@ it('closes an open article from the deleted feed without switching away from the
   );
   const onNavigate = vi.fn();
 
-  await deleteFeed({ unreadOnly: false, onNavigate }, feedA);
+  await deleteFeed({ unreadOnly: () => false, onNavigate }, feedA);
 
   expect(onNavigate).toHaveBeenCalledWith('/all?all');
 });
@@ -126,7 +126,7 @@ it('does not navigate when deleting a feed while viewing a folder and another fe
   );
   const onNavigate = vi.fn();
 
-  await deleteFeed({ unreadOnly: false, onNavigate }, feedA);
+  await deleteFeed({ unreadOnly: () => false, onNavigate }, feedA);
 
   expect(onNavigate).not.toHaveBeenCalled();
 });

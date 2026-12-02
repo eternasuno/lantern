@@ -243,24 +243,13 @@ func withTx(ctx context.Context, db *sql.DB, apply func(tx *sql.Tx) error) error
 		return err
 	}
 
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	if err := apply(tx); err != nil {
 		return err
 	}
 
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-
-	committed = true
-
-	return nil
+	return tx.Commit()
 }
 
 func wrapRepositoryError(err error, code domain.ErrorCode) error {
@@ -319,24 +308,6 @@ func optionalTime(value *time.Time) any {
 	return timeToMillis(*value)
 }
 
-func optionalText(value sql.NullString) *string {
-	if !value.Valid {
-		return nil
-	}
-
-	text := value.String
-
-	return &text
-}
-
-func optionalString(value *string) any {
-	if value == nil {
-		return nil
-	}
-
-	return *value
-}
-
 func boolInt(value bool) int {
 	if value {
 		return 1
@@ -349,13 +320,13 @@ func intBool(value int64) bool {
 	return value != 0
 }
 
-func encodeIDs(ids []string) (string, error) {
+func encodeIDs(ids []string) string {
 	payload, err := json.Marshal(ids)
 	if err != nil {
-		return "", err
+		panic(err)
 	}
 
-	return string(payload), nil
+	return string(payload)
 }
 
 func getByIDs[T any](ctx context.Context, db *sql.DB, query string, ids []string, scan func(interface{ Scan(...any) error }) (T, error), code domain.ErrorCode) ([]T, error) {
@@ -364,12 +335,7 @@ func getByIDs[T any](ctx context.Context, db *sql.DB, query string, ids []string
 		return items, nil
 	}
 
-	payload, err := encodeIDs(ids)
-	if err != nil {
-		return nil, domain.NewError(code, err)
-	}
-
-	rows, err := db.QueryContext(ctx, query, payload)
+	rows, err := db.QueryContext(ctx, query, encodeIDs(ids))
 	if err != nil {
 		return nil, domain.NewError(code, err)
 	}
@@ -397,12 +363,7 @@ func markIDsRead(ctx context.Context, exec execer, query string, ids []string) e
 		return nil
 	}
 
-	payload, err := encodeIDs(ids)
-	if err != nil {
-		return err
-	}
-
-	_, err = exec.ExecContext(ctx, query, payload)
+	_, err := exec.ExecContext(ctx, query, encodeIDs(ids))
 
 	return err
 }

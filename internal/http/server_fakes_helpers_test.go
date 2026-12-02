@@ -11,73 +11,39 @@ import (
 
 type failingSavedPageRepo struct {
 	domain.SavedPageRepository
-	snapshotErr error
-	batchErr    error
-	createErr   error
-	unreadErr   error
+	err error
 }
 
-func (r *failingSavedPageRepo) Snapshot(ctx context.Context, params domain.SnapshotParams) ([]string, error) {
-	if r.snapshotErr != nil {
-		return nil, r.snapshotErr
-	}
-
-	return r.SavedPageRepository.Snapshot(ctx, params)
+func (r *failingSavedPageRepo) Snapshot(context.Context, domain.SnapshotParams) ([]string, error) {
+	return nil, r.err
 }
 
-func (r *failingSavedPageRepo) GetByIDs(ctx context.Context, ids []string) ([]domain.SavedPage, error) {
-	if r.batchErr != nil {
-		return nil, r.batchErr
-	}
-
-	return r.SavedPageRepository.GetByIDs(ctx, ids)
+func (r *failingSavedPageRepo) GetByIDs(context.Context, []string) ([]domain.SavedPage, error) {
+	return nil, r.err
 }
 
-func (r *failingSavedPageRepo) Create(ctx context.Context, page domain.SavedPage) (domain.SavedPage, error) {
-	if r.createErr != nil {
-		return domain.SavedPage{}, r.createErr
-	}
-
-	return r.SavedPageRepository.Create(ctx, page)
+func (r *failingSavedPageRepo) Create(context.Context, domain.SavedPage) (domain.SavedPage, error) {
+	return domain.SavedPage{}, r.err
 }
 
-func (r *failingSavedPageRepo) UnreadCount(ctx context.Context, boundary string) (int, error) {
-	if r.unreadErr != nil {
-		return 0, r.unreadErr
-	}
-
-	return r.SavedPageRepository.UnreadCount(ctx, boundary)
+func (r *failingSavedPageRepo) UnreadCount(context.Context, string) (int, error) {
+	return 0, r.err
 }
 
 // Adapter doubles used by the HTTP handlers for network, parsing, and worker observation.
 
 type fakeFeedFetcher struct {
-	mu       sync.Mutex
 	body     []byte
 	finalURL string
 	err      error
-	calls    int
-	fetch    func(ctx context.Context, target domain.NormalizedURL) ([]byte, string, error)
 }
 
-func (f *fakeFeedFetcher) FetchFeed(ctx context.Context, target domain.NormalizedURL) ([]byte, string, error) {
-	f.mu.Lock()
-	f.calls++
-	fetch := f.fetch
-	body := f.body
-	finalURL := f.finalURL
-	err := f.err
-	f.mu.Unlock()
-
-	if fetch != nil {
-		return fetch(ctx, target)
+func (f *fakeFeedFetcher) FetchFeed(context.Context, domain.NormalizedURL) ([]byte, string, error) {
+	if f.err != nil {
+		return nil, "", f.err
 	}
 
-	if err != nil {
-		return nil, "", err
-	}
-
-	return body, finalURL, nil
+	return f.body, f.finalURL, nil
 }
 
 // beforeExtract models the fetch phase (blocking, cancellation) that precedes the article result.
@@ -145,14 +111,13 @@ func (f *fakeRefresher) wakeCount() int {
 }
 
 type fakeKindleDispatcher struct {
-	running bool
-	record  domain.KindleSendRecord
-	err     error
-	calls   int
+	record domain.KindleSendRecord
+	err    error
+	calls  int
 }
 
 func (f *fakeKindleDispatcher) IsRunning() bool {
-	return f.running
+	return false
 }
 
 func (f *fakeKindleDispatcher) EnqueueManual(ctx context.Context) (domain.KindleSendRecord, error) {

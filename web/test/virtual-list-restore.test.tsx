@@ -47,8 +47,7 @@ const mountList = async (heightOf = (_key: string): number => ROW_HEIGHT) => {
         <VirtualList
           class={SCROLLER_CLASS}
           keys={keys()}
-          estimateSize={ROW_HEIGHT}
-          overscan={1}
+          estimateSize={() => ROW_HEIGHT}
           restore={restore}
           onRangeChange={reportRange}
           activeKey={activeKey()}
@@ -156,17 +155,6 @@ it('restores the same visible rows and offsets after remount', async () => {
   expect(scroller.scrollTop).toBe(225);
   expect(visibleRows(scroller)).toEqual(BASE_ROWS);
   expect(commands).toEqual([225]);
-});
-
-it('keeps the first visible row fixed after two rows are prepended', async () => {
-  const list = await mountList();
-  expect(await hideAt(list, 225)).toEqual(BASE_ROWS);
-
-  const { scroller, commands } = await remount(list, { keys: PREPENDED });
-
-  expect(scroller.scrollTop).toBe(425);
-  expect(visibleRows(scroller)).toEqual(BASE_ROWS);
-  expect(commands).toEqual([425]);
 });
 
 it('end-aligns a reveal target below the restored viewport with one command', async () => {

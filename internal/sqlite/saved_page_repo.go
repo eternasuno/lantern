@@ -105,7 +105,7 @@ func (r *SavedPageRepo) Create(ctx context.Context, page domain.SavedPage) (doma
 			page.ID,
 			page.URL.Raw(),
 			page.Title,
-			optionalString(page.Description),
+			page.Description,
 			page.Content,
 			optionalTime(page.PublishedAt),
 			boolInt(page.Read),
@@ -185,7 +185,7 @@ func scanSavedPage(row interface{ Scan(...any) error }) (domain.SavedPage, error
 		id          string
 		rawURL      string
 		title       string
-		description sql.NullString
+		description *string
 		content     string
 		publishedAt sql.NullInt64
 		read        int64
@@ -205,7 +205,7 @@ func scanSavedPage(row interface{ Scan(...any) error }) (domain.SavedPage, error
 		ID:          id,
 		URL:         parsedURL,
 		Title:       title,
-		Description: optionalText(description),
+		Description: description,
 		Content:     content,
 		PublishedAt: optionalMillis(publishedAt),
 		Read:        intBool(read),

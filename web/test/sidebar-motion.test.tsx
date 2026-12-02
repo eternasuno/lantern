@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { must } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 1 });
@@ -9,12 +10,6 @@ const mountApp = async (path: string) => {
   const result = mount(path);
   await settle(4);
   return result;
-};
-
-const must = <T extends Element>(root: ParentNode, selector: string): T => {
-  const found = root.querySelector<T>(selector);
-  if (!found) throw new Error(`missing ${selector}`);
-  return found;
 };
 
 const click = async (element: HTMLElement): Promise<void> => {
@@ -95,45 +90,41 @@ const expectOpenDrawer = (
   expect(backdrop.getAttribute('aria-hidden')).toBeNull();
 };
 
-describe('narrow-screen drawer and backdrop motion', () => {
-  it('keeps drawer and backdrop mounted while closed and flips classes on open/close', async () => {
-    const { container } = await mountApp('/all');
-    const sidebar = must<HTMLElement>(container, '[data-panel="sidebar"]');
-    const backdrop = must<HTMLButtonElement>(
-      container,
-      'button[aria-label="关闭导航"]'
-    );
-    const navToggle = must<HTMLButtonElement>(
-      container,
-      'button[aria-label="切换导航"]'
-    );
+it('Narrow-screen sidebar keeps the drawer and backdrop mounted and updates their classes on toggle', async () => {
+  const { container } = await mountApp('/all');
+  const sidebar = must<HTMLElement>(container, '[data-panel="sidebar"]');
+  const backdrop = must<HTMLButtonElement>(
+    container,
+    'button[aria-label="关闭导航"]'
+  );
+  const navToggle = must<HTMLButtonElement>(
+    container,
+    'button[aria-label="切换导航"]'
+  );
 
-    expectClosedDrawer(sidebar, backdrop);
+  expectClosedDrawer(sidebar, backdrop);
 
-    await click(navToggle);
-    expectOpenDrawer(sidebar, backdrop);
+  await click(navToggle);
+  expectOpenDrawer(sidebar, backdrop);
 
-    await click(backdrop);
-    expectClosedDrawer(sidebar, backdrop);
-    expect(document.activeElement).toBe(navToggle);
-  });
+  await click(backdrop);
+  expectClosedDrawer(sidebar, backdrop);
+  expect(document.activeElement).toBe(navToggle);
 });
 
-describe('narrow-screen drawer when desktop sidebar is collapsed', () => {
-  it('clears inert and aria-hidden while the drawer is open', async () => {
-    const { container } = await mountApp('/all');
-    const sidebar = must<HTMLElement>(container, '[data-panel="sidebar"]');
-    const navToggle = must<HTMLButtonElement>(
-      container,
-      'button[aria-label="切换导航"]'
-    );
+it('Opening the narrow-screen drawer clears inert and aria-hidden when the desktop sidebar is collapsed', async () => {
+  const { container } = await mountApp('/all');
+  const sidebar = must<HTMLElement>(container, '[data-panel="sidebar"]');
+  const navToggle = must<HTMLButtonElement>(
+    container,
+    'button[aria-label="切换导航"]'
+  );
 
-    await click(must<HTMLButtonElement>(container, '[data-sidebar-collapse]'));
-    expect(sidebar.hasAttribute('inert')).toBe(true);
+  await click(must<HTMLButtonElement>(container, '[data-sidebar-collapse]'));
+  expect(sidebar.hasAttribute('inert')).toBe(true);
 
-    await click(navToggle);
-    expect(sidebar.hasAttribute('inert')).toBe(false);
-    expect(sidebar.getAttribute('aria-hidden')).toBeNull();
-    expect(document.activeElement).toBe(sidebar);
-  });
+  await click(navToggle);
+  expect(sidebar.hasAttribute('inert')).toBe(false);
+  expect(sidebar.getAttribute('aria-hidden')).toBeNull();
+  expect(document.activeElement).toBe(sidebar);
 });

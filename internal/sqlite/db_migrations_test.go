@@ -34,16 +34,6 @@ func TestOpenMigratesDatabase(t *testing.T) {
 		t.Fatalf("read pool max open connections = %d, want %d", got, readPoolConnections)
 	}
 
-	for _, table := range []string{"folder", "feed", "feed_item", "saved_page", "feed_schedule", "feed_refresh", "setting", "kindle_schedule", "kindle_send"} {
-		var name string
-		err := store.ReadDB().
-			QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, table).
-			Scan(&name)
-		if err != nil {
-			t.Fatalf("table %q is missing: %v", table, err)
-		}
-	}
-
 	settings, err := store.Settings().Get(ctx)
 	if err != nil {
 		t.Fatalf("get settings: %v", err)
@@ -133,12 +123,8 @@ func TestOpenFailsAndRollsBackWhenInitMigrationFails(t *testing.T) {
 		t.Fatalf("error = %v, want migration error", err)
 	}
 
-	var folderCount int
-	if err := rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'folder'`).Scan(&folderCount); err != nil {
-		t.Fatalf("check folder table: %v", err)
-	}
-	if folderCount != 0 {
-		t.Fatalf("folder table count = %d, want 0 after rollback", folderCount)
+	if got := tableCount(t, rawDB, "folder"); got != 0 {
+		t.Fatalf("folder table count = %d, want 0 after rollback", got)
 	}
 
 	requireGooseVersions(t, rawDB, 0)
@@ -160,17 +146,22 @@ func TestOpenFreshDatabaseCreatesSchema(t *testing.T) {
 		t.Fatalf("schema objects with triggers or CHECK constraints = %v, want none", got)
 	}
 
-	if got := queryStrings(t, store.ReadDB(), `SELECT id || ':' || COALESCE(timezone, 'none') FROM setting`); !slices.Equal(got, []string{"1:none"}) {
-		t.Fatalf("seeded setting rows = %v, want the single row without a timezone", got)
+	if got := queryStrings(t, store.ReadDB(), `SELECT id || ':' || COALESCE(browserless, smtp, kindle, 'none') FROM setting`); !slices.Equal(got, []string{"1:none"}) {
+		t.Fatalf("seeded setting rows = %v, want the single unconfigured row", got)
 	}
 
-	requireBrowserlessColumns(t, store.ReadDB())
+	requireSettingColumns(t, store.ReadDB())
 
 	if got := queryStrings(t, store.ReadDB(), `SELECT name FROM pragma_table_info('feed_refresh') WHERE name = 'finished_at' AND "notnull" = 0`); !slices.Equal(got, []string{"finished_at"}) {
 		t.Fatalf("nullable feed_refresh columns = %v, want finished_at", got)
 	}
 
-	if got := queryStrings(t, store.ReadDB(), `SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('feed_schedule_next', 'kindle_schedule_setting') ORDER BY name`); !slices.Equal(got, []string{"feed_schedule_next", "kindle_schedule_setting"}) {
-		t.Fatalf("schedule indexes = %v, want feed_schedule_next and kindle_schedule_setting", got)
+	if got := queryStrings(t, store.ReadDB(), `SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('feed_schedule', 'kindle_schedule') AND sql IS NOT NULL ORDER BY name`); !slices.Equal(got, []string{"feed_schedule_next"}) {
+		t.Fatalf("explicit schedule indexes = %v, want feed_schedule_next", got)
+	}
+
+	wantScheduleColumns := []string{"setting_id:INTEGER:1", "next_send_at:INTEGER:0"}
+	if got := queryStrings(t, store.ReadDB(), `SELECT name || ':' || type || ':' || pk FROM pragma_table_info('kindle_schedule') ORDER BY cid`); !slices.Equal(got, wantScheduleColumns) {
+		t.Fatalf("kindle_schedule columns = %v, want %v", got, wantScheduleColumns)
 	}
 }

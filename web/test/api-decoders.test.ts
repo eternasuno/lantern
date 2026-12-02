@@ -106,15 +106,10 @@ describe('response unwrapping', () => {
     }
   );
 
-  it('imports OPML from a file', async () => {
+  it('decodes OPML import counts', async () => {
     const result = { importedFeeds: 2, skippedFeeds: 1, createdFolders: 1 };
     fetchMock.mockResolvedValueOnce(jsonResponse(result));
     await expect(feedsApi.importOpml(OPML_FILE)).resolves.toEqual(result);
-
-    const [call] = fetchMock.mock.calls;
-    const init = (call?.[1] ?? {}) as RequestInit;
-    expect([String(call?.[0]), init.method]).toEqual(['/api/opml', 'POST']);
-    expect((init.body as FormData).get('file')).toBe(OPML_FILE);
   });
 });
 
@@ -129,6 +124,16 @@ describe('no-content statuses', () => {
       code: 'InvalidResponse',
       status,
     });
+  });
+});
+
+it('rejects an explicit null folder ID in a feed response', async () => {
+  fetchMock.mockResolvedValueOnce(
+    jsonResponse({ items: [{ ...FEED_OK, folderId: null }] })
+  );
+  await expect(feedsApi.list()).rejects.toMatchObject({
+    code: 'InvalidResponse',
+    status: 200,
   });
 });
 

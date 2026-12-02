@@ -99,9 +99,7 @@ func TestSavedPageRepositoryErrorsAreSanitized(t *testing.T) {
 	h := newHarnessWith(t, func(cfg *Config) {
 		cfg.SavedPages = &failingSavedPageRepo{
 			SavedPageRepository: cfg.SavedPages,
-			snapshotErr:         repoErr,
-			batchErr:            repoErr,
-			unreadErr:           repoErr,
+			err:                 repoErr,
 		}
 	})
 

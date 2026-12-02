@@ -91,23 +91,6 @@ func (s *server) handleFolderDelete(w http.ResponseWriter, r *http.Request) {
 	writeNoContent(w)
 }
 
-func (s *server) handleFolderMarkRead(w http.ResponseWriter, r *http.Request) {
-	before, err := decodeReadAllBefore(w, r)
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	if err := s.cfg.FeedItems.MarkFolderRead(r.Context(), r.PathValue("id"), before); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
-}
-
 func (s *server) handleFolderItemSnapshot(w http.ResponseWriter, r *http.Request) {
 	params, err := parseSnapshotParams(r)
 	if err != nil {

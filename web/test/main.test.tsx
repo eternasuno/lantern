@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { must } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
 import { feedOrder, uuid } from './support/state-fixture';
 
@@ -9,12 +10,6 @@ const mountApp = async (path: string) => {
   const result = mount(path);
   await settle(4);
   return result;
-};
-
-const must = <T extends Element>(root: ParentNode, selector: string): T => {
-  const found = root.querySelector<T>(selector);
-  if (!found) throw new Error(`missing ${selector}`);
-  return found;
 };
 
 const typeInto = (root: ParentNode, selector: string, value: string): void => {
@@ -86,95 +81,54 @@ describe('app entry', () => {
   });
 });
 
-describe('service worker registration', () => {
-  it('catches service worker registration failures quietly in production', async () => {
-    const env = import.meta.env as { PROD: boolean };
-    const previousProd = env.PROD;
-    const swDesc = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
-    const register = vi.fn().mockRejectedValue(new Error('sw rejected'));
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const unhandled = vi.fn();
-    window.addEventListener('unhandledrejection', unhandled);
-    env.PROD = true;
-    Object.defineProperty(navigator, 'serviceWorker', {
-      configurable: true,
-      value: { register },
-    });
-    try {
-      vi.resetModules();
-      await import('../src/main');
-      window.dispatchEvent(new Event('load'));
-      await settle(2);
-      expect(register).toHaveBeenCalledExactlyOnceWith('/sw.js');
-      expect(warn).toHaveBeenCalledOnce();
-      expect(unhandled).not.toHaveBeenCalled();
-    } finally {
-      window.removeEventListener('unhandledrejection', unhandled);
-      env.PROD = previousProd;
-      if (swDesc) Object.defineProperty(navigator, 'serviceWorker', swDesc);
-      else delete (navigator as { serviceWorker?: unknown }).serviceWorker;
-    }
+it('catches service worker registration failures quietly in production', async () => {
+  const env = import.meta.env as { PROD: boolean };
+  const previousProd = env.PROD;
+  const swDesc = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+  const register = vi.fn().mockRejectedValue(new Error('sw rejected'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const unhandled = vi.fn();
+  window.addEventListener('unhandledrejection', unhandled);
+  env.PROD = true;
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: { register },
   });
+  try {
+    vi.resetModules();
+    await import('../src/main');
+    window.dispatchEvent(new Event('load'));
+    await settle(2);
+    expect(register).toHaveBeenCalledExactlyOnceWith('/sw.js');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('unhandledrejection', unhandled);
+    env.PROD = previousProd;
+    if (swDesc) Object.defineProperty(navigator, 'serviceWorker', swDesc);
+    else delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+  }
 });
 
-describe('session guard redirect', () => {
-  it('returns to /login when a request reports an expired session', async () => {
-    const { ApiError, feedItemsApi } = harness.api;
-    vi.mocked(feedItemsApi.setRead).mockImplementation(async () => {
-      harness.notifyUnauthorized();
-      throw new ApiError('Unauthorized', 401);
-    });
-
-    const { history } = await mountApp('/all?all');
-
-    await harness.modules.state.toggleArticleRead('item-1', true);
-    await settle(4);
-
-    expect(feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith(
-      'item-1',
-      true
-    );
-    expect(history.get()).toBe('/login?next=%2Fall%3Fall');
+it('SessionGuard returns to /login when a request reports an expired session', async () => {
+  const { ApiError, feedItemsApi } = harness.api;
+  vi.mocked(feedItemsApi.setRead).mockImplementation(async () => {
+    harness.notifyUnauthorized();
+    throw new ApiError('Unauthorized', 401);
   });
-});
 
-/** The first attempt fails with `InvalidCredentials`, the second one succeeds. */
-const respondFailedThenSignedIn = (): void => {
-  const { ApiError, authApi } = harness.api;
-  let signedIn = false;
-  vi.mocked(authApi.getSession).mockImplementation(async () => ({
-    authenticated: signedIn,
-  }));
-  vi.mocked(authApi.login)
-    .mockRejectedValueOnce(new ApiError('InvalidCredentials', 401))
-    .mockImplementation(async () => {
-      signedIn = true;
-    });
-};
+  const { history } = await mountApp('/all?all');
+
+  await harness.modules.state.toggleArticleRead('item-1', true);
+  await settle(4);
+
+  expect(feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith('item-1', true);
+  expect(history.get()).toBe('/login?next=%2Fall%3Fall');
+});
 
 const panel = (root: ParentNode, name: string): HTMLElement =>
   must<HTMLElement>(root, `[data-panel="${name}"]`);
 
-describe('session guard sign in', () => {
-  it('keeps quick-save fragment draft in memory across failed login and returns to /save', async () => {
-    respondFailedThenSignedIn();
-    const { container, history } = await mountApp(
-      '/save#url=https%3A%2F%2Fexample.com%2Fpost%3Fa%3D1%26b%3D2'
-    );
-    expect(history.get()).toBe('/login?next=%2Fsave');
-
-    await submitLogin(container, 'wrong-password');
-    expect(container.textContent).toContain('密码不正确');
-    expect(history.get()).toBe('/login?next=%2Fsave');
-
-    await submitLogin(container);
-    expect(history.get()).toBe('/save');
-    expect(container.textContent).toContain('保存到稍后阅读');
-    expect(must<HTMLInputElement>(container, 'input[type="url"]').value).toBe(
-      'https://example.com/post?a=1&b=2'
-    );
-  });
-});
 describe('session guard login errors', () => {
   it('reports a rate-limited login inline', async () => {
     const { ApiError, authApi } = harness.api;
@@ -203,40 +157,36 @@ describe('session guard login errors', () => {
   });
 });
 
-describe('library layout', () => {
-  it('renders the responsive three-panel layout and loads the route scope', async () => {
-    const { container } = await mountApp('/all/item-1');
+it('Library layout renders the responsive three panels and loads the route scope', async () => {
+  const { container } = await mountApp('/all/item-1');
 
-    for (const name of ['sidebar', 'list', 'reader']) panel(container, name);
-    expect(
-      must(container, '[aria-label="切换导航"]').closest('[data-panel="list"]')
-    ).not.toBeNull();
+  for (const name of ['sidebar', 'list', 'reader']) panel(container, name);
+  expect(
+    must(container, '[aria-label="切换导航"]').closest('[data-panel="list"]')
+  ).not.toBeNull();
 
-    const { feedItemsApi, feedsApi, foldersApi } = harness.api;
-    // A malformed article ID is never sent as `keep`, so the list still loads.
-    expect(feedItemsApi.order).toHaveBeenCalledExactlyOnceWith({
-      unread: true,
-    });
-    expect(feedItemsApi.getById).toHaveBeenCalledWith('item-1');
-    expect(feedsApi.list).toHaveBeenCalledWith();
-    expect(foldersApi.list).toHaveBeenCalledWith();
+  const { feedItemsApi, feedsApi, foldersApi } = harness.api;
+  // A malformed article ID is never sent as `keep`, so the list still loads.
+  expect(feedItemsApi.order).toHaveBeenCalledExactlyOnceWith({
+    unread: true,
   });
+  expect(feedItemsApi.getById).toHaveBeenCalledWith('item-1');
+  expect(feedsApi.list).toHaveBeenCalledWith();
+  expect(foldersApi.list).toHaveBeenCalledWith();
 });
 
-describe('library panels', () => {
-  it('moves focus out of a panel that the route change hid', async () => {
-    const { container, history } = await mountApp('/all');
-    const listPanel = panel(container, 'list');
-    const readerPanel = panel(container, 'reader');
-    listPanel.focus();
-    listPanel.style.display = 'none';
-    expect(document.activeElement).toBe(listPanel);
+it('Library moves focus out of a panel that the route change hid', async () => {
+  const { container, history } = await mountApp('/all');
+  const listPanel = panel(container, 'list');
+  const readerPanel = panel(container, 'reader');
+  listPanel.focus();
+  listPanel.style.display = 'none';
+  expect(document.activeElement).toBe(listPanel);
 
-    history.set({ value: '/all/item-1' });
-    await settle(4);
-    expect(document.activeElement).toBe(readerPanel);
-    expect(listPanel.style.display).toBe('none');
-  });
+  history.set({ value: '/all/item-1' });
+  await settle(4);
+  expect(document.activeElement).toBe(readerPanel);
+  expect(listPanel.style.display).toBe('none');
 });
 
 describe('library reload', () => {

@@ -14,15 +14,19 @@ func TestCheckScheduleStartsDueSend(t *testing.T) {
 
 	now := time.Date(2026, 3, 14, 17, 0, 0, 0, time.UTC)
 
-	settings := &fakeSettingRepository{settings: scheduledDeliverySettings(dueShanghaiOccurrence())}
+	claim := scheduledClaim()
+	claim.Delivery.KindleEmail = "new@kindle.com"
 	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-	sends := &fakeKindleSendRepository{settingsRepo: settings, savedPages: []domain.SavedPage{page}}
-	builder := &fakeEPUBBuilder{}
+	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{claim}, savedPages: []domain.SavedPage{page}}
+	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+		return []domain.EPUBBook{{SavedPageIDs: []string{"page-1"}, ArticleCount: 1}}, nil
+	}}
+	mailer := &fakeMailSender{}
 
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends: sends,
 		EPUBBuilder: builder,
-		MailSender:  &fakeMailSender{},
+		MailSender:  mailer,
 		Now:         func() time.Time { return now },
 	})
 
@@ -56,19 +60,9 @@ func TestCheckScheduleStartsDueSend(t *testing.T) {
 		t.Fatalf("epub date = %q, want 2026-03-14 (the claimed occurrence's date in the schedule timezone)", got)
 	}
 
-	// The claim advances the stored next send time, so the same occurrence is not due again.
-	if got := storedNextSendAt(t, settings); !got.Equal(nextShanghaiOccurrence()) {
-		t.Fatalf("stored next send time = %v, want %v", got, nextShanghaiOccurrence())
-	}
-
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("second CheckSchedule() error = %v", err)
-	}
-
-	sender.Wait()
-
-	if created := sends.createdList(); len(created) != 1 {
-		t.Fatalf("created sends after second check = %d, want 1", len(created))
+	mails := mailer.sentList()
+	if len(mails) != 1 || mails[0].delivery.KindleEmail != claim.Delivery.KindleEmail {
+		t.Fatalf("sent mails = %+v, want one delivery to %s", mails, claim.Delivery.KindleEmail)
 	}
 }
 
@@ -80,9 +74,8 @@ func TestScheduledBookDateIgnoresClockCrossingLocalMidnightAfterClaim(t *testing
 	claimedAt := time.Date(2026, 3, 14, 15, 30, 0, 0, time.UTC)
 	afterMidnight := time.Date(2026, 3, 14, 16, 30, 0, 0, time.UTC)
 
-	settings := &fakeSettingRepository{settings: scheduledDeliverySettings(dueShanghaiOccurrence())}
 	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-	sends := &fakeKindleSendRepository{settingsRepo: settings, savedPages: []domain.SavedPage{page}}
+	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{scheduledClaim()}, savedPages: []domain.SavedPage{page}}
 	builder := &fakeEPUBBuilder{}
 
 	sender := newTestKindleSender(t, KindleConfig{
@@ -110,73 +103,21 @@ func TestScheduledBookDateIgnoresClockCrossingLocalMidnightAfterClaim(t *testing
 func TestCheckScheduleSkipsWhenNotDueOrUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 3, 14, 10, 30, 0, 0, time.UTC)
+	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{{}}}
+	sender := newTestKindleSender(t, KindleConfig{KindleSends: sends})
 
-	cases := []struct {
-		name      string
-		configure func(settings *domain.Settings)
-	}{
-		{
-			name: "missing smtp and kindle",
-			configure: func(settings *domain.Settings) {
-				settings.SMTP = nil
-				settings.Kindle = nil
-			},
-		},
-		{
-			name: "smtp configured but kindle nil",
-			configure: func(settings *domain.Settings) {
-				settings.Kindle = nil
-			},
-		},
-		{
-			name: "kindle configured but smtp nil",
-			configure: func(settings *domain.Settings) {
-				settings.SMTP = nil
-			},
-		},
-		{
-			name: "next send time still in the future",
-			configure: func(settings *domain.Settings) {
-				settings.Kindle.NextSendAt = ptrTo(nextShanghaiOccurrence())
-			},
-		},
-		{
-			name: "schedule without a stored next send time",
-			configure: func(settings *domain.Settings) {
-				settings.Kindle.NextSendAt = nil
-			},
-		},
-		{
-			name: "scheduled sending off",
-			configure: func(settings *domain.Settings) {
-				settings.Kindle.Schedule = nil
-				settings.Kindle.NextSendAt = nil
-			},
-		},
+	if err := sender.CheckSchedule(context.Background()); err != nil {
+		t.Fatalf("CheckSchedule() error = %v", err)
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+	sender.Wait()
 
-			deliverySettings := scheduledDeliverySettings(dueShanghaiOccurrence())
-			tc.configure(&deliverySettings)
-			sends := &fakeKindleSendRepository{settingsRepo: &fakeSettingRepository{settings: deliverySettings}}
+	if len(sends.dueSlotBusy) != 1 || sends.dueSlotBusy[0] {
+		t.Fatalf("claim slot flags = %v, want one idle claim attempt", sends.dueSlotBusy)
+	}
 
-			sender := newTestKindleSender(t, KindleConfig{
-				KindleSends: sends,
-				Now:         func() time.Time { return now },
-			})
-
-			if err := sender.CheckSchedule(context.Background()); err != nil {
-				t.Fatalf("CheckSchedule() error = %v", err)
-			}
-
-			if created := sends.createdList(); len(created) != 0 {
-				t.Fatalf("created sends = %d, want 0", len(created))
-			}
-		})
+	if completed := sends.completedList(); len(completed) != 0 || sender.IsRunning() {
+		t.Fatalf("completed sends = %+v, slot busy = %v after an empty claim", completed, sender.IsRunning())
 	}
 }
 
@@ -186,8 +127,7 @@ func TestCheckScheduleReturnsClaimError(t *testing.T) {
 	want := errors.New("claim failed")
 	now := time.Date(2026, 3, 14, 10, 30, 0, 0, time.UTC)
 
-	settings := &fakeSettingRepository{settings: scheduledDeliverySettings(dueShanghaiOccurrence())}
-	sends := &fakeKindleSendRepository{settingsRepo: settings, claimErr: want}
+	sends := &fakeKindleSendRepository{claimErr: want}
 
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends: sends,
@@ -203,119 +143,12 @@ func TestCheckScheduleReturnsClaimError(t *testing.T) {
 	}
 }
 
-func TestCheckScheduleDoesNotSendToOldAddressAfterSettingsChange(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 3, 14, 10, 30, 0, 0, time.UTC)
-	deliverySettings := scheduledDeliverySettings(dueShanghaiOccurrence())
-	deliverySettings.Kindle.KindleEmail = "old@kindle.com"
-
-	settings := &fakeSettingRepository{settings: deliverySettings}
-	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-	mailer := &fakeMailSender{}
-
-	sends := &fakeKindleSendRepository{
-		settingsRepo: settings,
-		savedPages:   []domain.SavedPage{page},
-		beforeClaim: func() {
-			// Simulate user editing Kindle email between scheduler wakeup and claim transaction.
-			updated := *deliverySettings.Kindle
-			updated.KindleEmail = "new@kindle.com"
-			_ = settings.UpdateKindle(context.Background(), updated, now)
-		},
-	}
-
-	sender := newTestKindleSender(t, KindleConfig{
-		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
-			return []domain.EPUBBook{{SavedPageIDs: []string{"page-1"}, ArticleCount: 1}}, nil
-		}},
-		MailSender: mailer,
-		Now:        func() time.Time { return now },
-	})
-
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("CheckSchedule() error = %v", err)
-	}
-
-	sender.Wait()
-
-	mails := mailer.sentList()
-	if len(mails) != 1 || mails[0].delivery.KindleEmail != "new@kindle.com" {
-		t.Fatalf("sent mails = %+v, want delivery to new@kindle.com only", mails)
-	}
-}
-
-func TestCheckScheduleDefersWhileRunningThenFiresOnLaterTick(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 3, 14, 10, 30, 0, 0, time.UTC)
-
-	settings := &fakeSettingRepository{settings: scheduledDeliverySettings(dueShanghaiOccurrence())}
-	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-	sends := &fakeKindleSendRepository{settingsRepo: settings, savedPages: []domain.SavedPage{page}}
-
-	started := make(chan struct{}, 1)
-	release := make(chan struct{})
-	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
-		started <- struct{}{}
-		<-release
-
-		return nil, nil
-	}}
-
-	sender := newTestKindleSender(t, KindleConfig{
-		KindleSends: sends,
-		EPUBBuilder: builder,
-		MailSender:  &fakeMailSender{},
-		Now:         func() time.Time { return now },
-	})
-
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	<-started
-
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("CheckSchedule() while busy error = %v", err)
-	}
-
-	created := sends.createdList()
-	if len(created) != 1 || created[0].Trigger != domain.KindleTriggerManual {
-		t.Fatalf("created sends = %+v, want the manual send only", created)
-	}
-
-	if got := storedNextSendAt(t, settings); !got.Equal(dueShanghaiOccurrence()) {
-		t.Fatalf("stored next send time after a busy tick = %v, want %v (a busy tick must leave the schedule due)", got, dueShanghaiOccurrence())
-	}
-
-	close(release)
-	sender.Wait()
-
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("CheckSchedule() after the manual send finished error = %v", err)
-	}
-
-	sender.Wait()
-
-	created = sends.createdList()
-	if len(created) != 2 || created[1].Trigger != domain.KindleTriggerScheduled {
-		t.Fatalf("created sends = %+v, want manual then scheduled", created)
-	}
-
-	if got := storedNextSendAt(t, settings); !got.Equal(nextShanghaiOccurrence()) {
-		t.Fatalf("stored next send time after the later tick = %v, want %v", got, nextShanghaiOccurrence())
-	}
-}
-
 func TestCheckScheduleDoesNotOrphanRunningRowWhileJobReleasesSlot(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 3, 14, 10, 30, 0, 0, time.UTC)
 
-	settings := &fakeSettingRepository{settings: scheduledDeliverySettings(dueShanghaiOccurrence())}
-	sends := &fakeKindleSendRepository{settingsRepo: settings}
+	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{{}, scheduledClaim()}}
 
 	// Pause the first job after its terminal status is committed but before it
 	// can take the sender mutex to release the in-process slot.
@@ -327,7 +160,10 @@ func TestCheckScheduleDoesNotOrphanRunningRowWhileJobReleasesSlot(t *testing.T) 
 	sends.afterComplete = func() {
 		pauseOnce.Do(func() {
 			close(committed)
-			<-release
+			select {
+			case <-release:
+			case <-t.Context().Done():
+			}
 		})
 	}
 
@@ -352,8 +188,12 @@ func TestCheckScheduleDoesNotOrphanRunningRowWhileJobReleasesSlot(t *testing.T) 
 		t.Fatalf("CheckSchedule() while the slot is releasing error = %v", err)
 	}
 
-	if created := sends.createdList(); len(created) != 1 {
-		t.Fatalf("created sends = %d, want 1 (manual only)", len(created))
+	if len(sends.dueSlotBusy) != 1 || !sends.dueSlotBusy[0] {
+		t.Fatalf("claim slot flags = %v, want one busy claim attempt", sends.dueSlotBusy)
+	}
+
+	if completed := sends.completedList(); len(completed) != 1 || !sender.IsRunning() {
+		t.Fatalf("completed sends = %+v, slot busy = %v, want only the manual send and a busy slot", completed, sender.IsRunning())
 	}
 
 	if sends.hasRunningRow() {
@@ -367,12 +207,15 @@ func TestCheckScheduleDoesNotOrphanRunningRowWhileJobReleasesSlot(t *testing.T) 
 		t.Fatalf("after release: slot busy = %v, running row = %v, want both clear", sender.IsRunning(), sends.hasRunningRow())
 	}
 
-	// The deferred occurrence is still due and starts on the freed slot.
 	if err := sender.CheckSchedule(context.Background()); err != nil {
 		t.Fatalf("CheckSchedule() on the freed slot error = %v", err)
 	}
 
 	sender.Wait()
+
+	if len(sends.dueSlotBusy) != 2 || sends.dueSlotBusy[1] {
+		t.Fatalf("claim slot flags = %v, want a second attempt with a free slot", sends.dueSlotBusy)
+	}
 
 	created := sends.createdList()
 	if len(created) != 2 || created[1].Trigger != domain.KindleTriggerScheduled {

@@ -6,67 +6,68 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
-func TestStartSchedulerChecksImmediately(t *testing.T) {
+func TestStartSchedulerChecksImmediatelyAndEveryMinute(t *testing.T) {
 	t.Parallel()
 
-	beforeDue := time.Date(2026, 3, 14, 0, 30, 0, 0, time.UTC)
-	afterDue := time.Date(2026, 3, 14, 10, 30, 0, 0, time.UTC)
-
-	for _, tc := range []struct {
-		name  string
-		clock []time.Time
-	}{
-		{"startup", []time.Time{afterDue}},
-		// The startup check finds nothing due; the clock then passes the stored
-		// next send time and a later tick must pick it up.
-		{"periodic", []time.Time{beforeDue, afterDue}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, name := range []string{"startup", "periodic"} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			settings := &fakeSettingRepository{settings: scheduledDeliverySettings(dueShanghaiOccurrence())}
-			completed := make(chan struct{}, 100)
-			sends := &fakeKindleSendRepository{settingsRepo: settings, afterComplete: func() { completed <- struct{}{} }}
-			sender := newTestKindleSender(t, KindleConfig{KindleSends: sends, EPUBBuilder: &fakeEPUBBuilder{}, MailSender: &fakeMailSender{}, Now: sequenceClock(tc.clock...)})
+			synctest.Test(t, func(t *testing.T) {
+				claims := []domain.ClaimedKindleSend{scheduledClaim()}
+				if name == "periodic" {
+					claims = append([]domain.ClaimedKindleSend{{}}, claims...)
+				}
 
-			ticks := make(chan time.Time)
-			sender.startTicker = func(time.Duration) (<-chan time.Time, func()) { return ticks, func() {} }
+				sends := &fakeKindleSendRepository{dueClaims: claims}
+				sender := newTestKindleSender(t, KindleConfig{
+					KindleSends: sends,
+					EPUBBuilder: &fakeEPUBBuilder{},
+					MailSender:  &fakeMailSender{},
+					Now:         time.Now,
+				})
 
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			done := make(chan struct{})
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				startedAt := time.Now()
+				go sender.StartScheduler(ctx)
 
-			go func() { sender.StartScheduler(ctx); close(done) }()
+				synctest.Wait()
+				if got := len(sends.dueSlotBusy); got != 1 {
+					t.Fatalf("startup schedule checks = %d, want 1", got)
+				}
 
-			if tc.name == "periodic" {
-				ticks <- afterDue
-			}
+				wantStartedAt := startedAt
+				if name == "periodic" {
+					time.Sleep(time.Minute - time.Nanosecond)
+					synctest.Wait()
+					if len(sends.dueSlotBusy) != 1 || len(sends.createdList()) != 0 {
+						t.Fatal("scheduler checked again before one minute elapsed")
+					}
 
-			<-completed
+					time.Sleep(time.Nanosecond)
+					synctest.Wait()
+					if got := len(sends.dueSlotBusy); got != 2 {
+						t.Fatalf("schedule checks at one minute = %d, want 2", got)
+					}
 
-			cancel()
+					wantStartedAt = startedAt.Add(time.Minute)
+				}
 
-			<-done
+				created := sends.createdList()
+				if len(created) != 1 || !created[0].StartedAt.Equal(wantStartedAt) {
+					t.Fatalf("created sends = %+v, want one started at %v", created, wantStartedAt)
+				}
 
-			sender.Wait()
-
-			if got := len(sends.createdList()); got != 1 {
-				t.Fatalf("created sends = %d, want exactly 1 (later ticks must not resend the occurrence)", got)
-			}
+				if completed := sends.completedList(); len(completed) != 1 || completed[0].status != domain.KindleStatusSucceeded {
+					t.Fatalf("completed sends = %+v, want one successful send", completed)
+				}
+			})
 		})
-	}
-}
-
-func TestNewKindleSenderDefaultsToOneMinuteScheduleTick(t *testing.T) {
-	t.Parallel()
-
-	sender := newTestKindleSender(t, KindleConfig{})
-
-	if sender.tickInterval != time.Minute {
-		t.Fatalf("default tick interval = %v, want %v", sender.tickInterval, time.Minute)
 	}
 }
 
@@ -74,8 +75,7 @@ func TestCheckScheduleLoggedConsecutiveFailuresAndReset(t *testing.T) {
 	t.Parallel()
 
 	dbErr := domain.NewError(domain.ErrSettingRepositoryError, errors.New("db error for https://alice:secret@example.com/db"))
-	settings := &fakeSettingRepository{}
-	sends := &fakeKindleSendRepository{settingsRepo: settings}
+	sends := &fakeKindleSendRepository{}
 
 	var fatals fatalRecorder
 
@@ -136,8 +136,7 @@ func TestCheckScheduleLoggedIgnoresCanceledFailures(t *testing.T) {
 	t.Parallel()
 
 	dbErr := domain.NewError(domain.ErrSettingRepositoryError, errors.New("schedule query failed"))
-	settings := &fakeSettingRepository{}
-	sends := &fakeKindleSendRepository{settingsRepo: settings}
+	sends := &fakeKindleSendRepository{}
 
 	var fatals fatalRecorder
 
@@ -186,7 +185,7 @@ func TestCheckScheduleLoggedIgnoresCanceledFailures(t *testing.T) {
 func TestCheckScheduleLoggedNeverFatalForNonDatabaseErrors(t *testing.T) {
 	t.Parallel()
 
-	sends := &fakeKindleSendRepository{settingsRepo: &fakeSettingRepository{}}
+	sends := &fakeKindleSendRepository{}
 
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends: sends,

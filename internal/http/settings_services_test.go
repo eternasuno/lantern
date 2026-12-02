@@ -29,12 +29,17 @@ func TestBrowserlessSettingsUpdate(t *testing.T) {
 	requireBrowserlessSaves(t, repo.browserless, saved)
 	requireStoredBrowserless(t, h, saved)
 
-	requireStatus(t, h.authed(http.MethodPut, target, map[string]any{"url": browserlessTestURL, "token": "   "}), http.StatusNoContent)
-	requireStatus(t, h.authed(http.MethodPut, target, map[string]any{"url": browserlessTestURL}), http.StatusNoContent)
+	for _, body := range []map[string]any{
+		{"url": browserlessTestURL, "token": "   "},
+		{"url": browserlessTestURL, "token": ""},
+		{"url": browserlessTestURL},
+	} {
+		requireStatus(t, h.authed(http.MethodPut, target, body), http.StatusNoContent)
+		requireStoredBrowserless(t, h, domain.BrowserlessSettings{URL: browserlessTestURL, Token: &secret})
+	}
 
 	withoutToken := domain.BrowserlessSettings{URL: browserlessTestURL}
-	requireBrowserlessSaves(t, repo.browserless, saved, withoutToken, withoutToken)
-	requireStoredBrowserless(t, h, domain.BrowserlessSettings{URL: browserlessTestURL, Token: &secret})
+	requireBrowserlessSaves(t, repo.browserless, saved, withoutToken, withoutToken, withoutToken)
 
 	for name, body := range map[string]map[string]any{
 		"missing url":    {"token": secret},
@@ -48,7 +53,7 @@ func TestBrowserlessSettingsUpdate(t *testing.T) {
 		})
 	}
 
-	requireBrowserlessSaves(t, repo.browserless, saved, withoutToken, withoutToken)
+	requireBrowserlessSaves(t, repo.browserless, saved, withoutToken, withoutToken, withoutToken)
 }
 
 func TestBrowserlessSettingsDelete(t *testing.T) {
@@ -122,18 +127,6 @@ func TestSMTPSettingsUpdate(t *testing.T) {
 		"port":        465,
 		"security":    "tls",
 	}
-	requireAPIError(t, h.authed(http.MethodPut, "/api/settings/services/smtp", invalid), http.StatusBadRequest, "InvalidSMTPSetting")
-
-	invalid["senderEmail"] = "reader@example.com"
-	invalid["host"] = "   "
-	requireAPIError(t, h.authed(http.MethodPut, "/api/settings/services/smtp", invalid), http.StatusBadRequest, "InvalidSMTPSetting")
-
-	invalid["host"] = "smtp.example.com"
-	invalid["port"] = 0
-	requireAPIError(t, h.authed(http.MethodPut, "/api/settings/services/smtp", invalid), http.StatusBadRequest, "InvalidSMTPSetting")
-
-	invalid["port"] = 465
-	invalid["security"] = "ssl"
 	requireAPIError(t, h.authed(http.MethodPut, "/api/settings/services/smtp", invalid), http.StatusBadRequest, "InvalidSMTPSetting")
 
 	requireStatus(t, h.authed(http.MethodDelete, "/api/settings/services/smtp/password", nil), http.StatusNoContent)

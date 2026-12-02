@@ -183,7 +183,7 @@ func (s *server) registerFeedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/feeds/{id}/order", s.handleFeedOrder)
 	mux.HandleFunc("PATCH /api/feeds/{id}", s.handleFeedMove)
 	mux.HandleFunc("DELETE /api/feeds/{id}", s.handleFeedDelete)
-	mux.HandleFunc("POST /api/feeds/{id}/read-all", s.handleFeedMarkRead)
+	mux.HandleFunc("POST /api/feeds/{id}/read-all", handleMarkScopeRead(s.cfg.FeedItems, domain.FeedItemRepository.MarkFeedRead))
 
 	mux.HandleFunc("GET /api/feed-items", s.handleFeedItemBatch)
 	mux.HandleFunc("GET /api/feed-items/order", s.handleAllFeedItemSnapshot)
@@ -203,7 +203,7 @@ func (s *server) registerFolderAndSettingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/folders", s.handleFolderCreate)
 	mux.HandleFunc("PATCH /api/folders/{id}", s.handleFolderRename)
 	mux.HandleFunc("DELETE /api/folders/{id}", s.handleFolderDelete)
-	mux.HandleFunc("POST /api/folders/{id}/read-all", s.handleFolderMarkRead)
+	mux.HandleFunc("POST /api/folders/{id}/read-all", handleMarkScopeRead(s.cfg.FeedItems, domain.FeedItemRepository.MarkFolderRead))
 	mux.HandleFunc("GET /api/folders/{id}/items/order", s.handleFolderItemSnapshot)
 
 	mux.HandleFunc("GET /api/settings", s.handleSettingsGet)

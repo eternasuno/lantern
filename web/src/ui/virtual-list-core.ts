@@ -19,7 +19,6 @@ import type { ListRestore } from './virtual-list-scroll';
 import { captureAnchor, ViewportScroll } from './virtual-list-scroll';
 
 const DEFAULT_ESTIMATE_SIZE = 96;
-const DEFAULT_OVERSCAN = 6;
 
 export type ScrollVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
 export type SyncViewport = (
@@ -33,7 +32,6 @@ export type ScrollOptions = VirtualizerOptions<HTMLDivElement, HTMLDivElement>;
 type ListOptions = {
   keys: ReadonlyArray<string>;
   estimate: VirtualListProps['estimateSize'];
-  overscan: number | undefined;
   element: HTMLDivElement;
 };
 
@@ -47,6 +45,7 @@ const makeOptions = (
   count: 0,
   getScrollElement,
   estimateSize,
+  overscan: 6,
   observeElementRect: (instance, notify) =>
     observeElementRect(instance, (rect) => {
       notify(rect);
@@ -63,7 +62,7 @@ const makeOptions = (
 });
 
 const trackRowMeasurements = (estimateSize: ScrollOptions['estimateSize']) => {
-  let measuredAtEstimate = new WeakSet<HTMLDivElement>();
+  const measuredAtEstimate = new WeakSet<HTMLDivElement>();
 
   const shouldAdjustScrollPositionOnItemSizeChange: NonNullable<
     ScrollVirtualizer['shouldAdjustScrollPositionOnItemSizeChange']
@@ -93,11 +92,8 @@ const trackRowMeasurements = (estimateSize: ScrollOptions['estimateSize']) => {
 
     return size;
   };
-  const reset = () => {
-    measuredAtEstimate = new WeakSet();
-  };
 
-  return { measure, reset, shouldAdjustScrollPositionOnItemSizeChange };
+  return { measure, shouldAdjustScrollPositionOnItemSizeChange };
 };
 
 const sameKeys = (
@@ -108,15 +104,11 @@ const sameKeys = (
 
 class ListVirtualizer {
   private keys: ReadonlyArray<string> = [];
-  private estimate: ListOptions['estimate'];
   private element: HTMLDivElement | null = null;
   private readonly estimateSize = (index: number): number => {
-    if (typeof this.estimate === 'number') return this.estimate;
-
     const key = this.keys[index];
-    return key === undefined
-      ? DEFAULT_ESTIMATE_SIZE
-      : (this.estimate?.(key) ?? DEFAULT_ESTIMATE_SIZE);
+
+    return key === undefined ? DEFAULT_ESTIMATE_SIZE : this.estimate(key);
   };
 
   private readonly options: ScrollOptions;
@@ -126,6 +118,7 @@ class ListVirtualizer {
 
   constructor(
     private readonly sync: SyncViewport,
+    private estimate: ListOptions['estimate'],
     saved: ReturnType<ListRestore['take']> | undefined
   ) {
     this.options = makeOptions(
@@ -188,18 +181,7 @@ class ListVirtualizer {
     else if (keysChanged) this.scroll.capture(this.keys);
 
     const estimateChanged = this.estimate !== state.estimate;
-    const seedingSnapshot =
-      this.element === null &&
-      this.options.initialMeasurementsCache !== undefined;
     this.updateOptions(state, keysChanged || estimateChanged);
-    if (
-      estimateChanged &&
-      !seedingSnapshot &&
-      typeof state.estimate !== 'function'
-    ) {
-      this.measurements.reset();
-      this.virtualizer.measure();
-    }
 
     this.virtualizer._willUpdate();
     this.syncViewport(this.virtualizer);
@@ -217,7 +199,6 @@ class ListVirtualizer {
       getItemKey: rebuildPositions
         ? (index) => state.keys[index] ?? index
         : this.virtualizer.options.getItemKey,
-      overscan: state.overscan ?? DEFAULT_OVERSCAN,
       measureElement: this.measurements.measure,
     });
   }
@@ -225,6 +206,7 @@ class ListVirtualizer {
 
 export const useVirtualList = (
   sync: SyncViewport,
+  getEstimate: () => ListOptions['estimate'],
   getRestore: () => ListRestore | undefined
 ) => {
   const [element, setElement] = createSignal<HTMLDivElement | null>(null, {
@@ -233,6 +215,7 @@ export const useVirtualList = (
   const restore = untrack(getRestore);
   const list = new ListVirtualizer(
     sync,
+    untrack(getEstimate),
     untrack(() => restore?.take())
   );
   const { virtualizer, configure } = list;

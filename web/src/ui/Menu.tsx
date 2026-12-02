@@ -144,19 +144,12 @@ function MenuItemBody(props: {
   );
 }
 
-interface BaseMenuItemProps {
+/** Props for {@link MenuItem}. */
+export interface MenuItemProps {
   children?: JSX.Element;
   icon?: IconName;
   disabled?: boolean;
   'aria-disabled'?: JSX.AriaAttributes['aria-disabled'];
-  class?: string;
-}
-
-const isPropDisabled = (props: BaseMenuItemProps): boolean =>
-  Boolean(props.disabled) || props['aria-disabled'] === 'true';
-
-/** Props for {@link MenuItem}. */
-export interface MenuItemProps extends BaseMenuItemProps {
   onSelect?: () => void;
   danger?: boolean;
   submenu?: boolean;
@@ -168,6 +161,9 @@ export interface MenuItemProps extends BaseMenuItemProps {
    */
   opensDialog?: boolean;
 }
+
+const isPropDisabled = (props: MenuItemProps): boolean =>
+  Boolean(props.disabled) || props['aria-disabled'] === 'true';
 
 /** Standard action or submenu trigger inside a {@link Menu}. */
 export const MenuItem = (props: MenuItemProps): JSX.Element => (
@@ -182,7 +178,6 @@ export const MenuItem = (props: MenuItemProps): JSX.Element => (
     class={[
       ITEM_CLASSES,
       { 'text-error hover:bg-error/10': Boolean(props.danger) },
-      props.class,
     ]}
     onClick={() => !isPropDisabled(props) && props.onSelect?.()}
   >
@@ -198,7 +193,9 @@ export const MenuItem = (props: MenuItemProps): JSX.Element => (
 );
 
 /** Props for {@link MenuCheckbox}. */
-export interface MenuCheckboxProps extends BaseMenuItemProps {
+export interface MenuCheckboxProps {
+  children?: JSX.Element;
+  icon?: IconName;
   checked?: boolean;
   onSelect?: (checked: boolean) => void;
 }
@@ -210,10 +207,8 @@ export const MenuCheckbox = (props: MenuCheckboxProps): JSX.Element => (
     role="menuitemcheckbox"
     tabindex="-1"
     aria-checked={props.checked ? 'true' : 'false'}
-    disabled={props.disabled}
-    aria-disabled={props['aria-disabled']}
-    class={[ITEM_CLASSES, props.class]}
-    onClick={() => !isPropDisabled(props) && props.onSelect?.(!props.checked)}
+    class={ITEM_CLASSES}
+    onClick={() => props.onSelect?.(!props.checked)}
   >
     <MenuItemBody
       lead={props.checked ? 'checkbox-checked' : 'checkbox'}
@@ -227,7 +222,8 @@ export const MenuCheckbox = (props: MenuCheckboxProps): JSX.Element => (
 );
 
 /** Props for {@link MenuRadio}. */
-export interface MenuRadioProps extends BaseMenuItemProps {
+export interface MenuRadioProps {
+  children?: JSX.Element;
   checked?: boolean;
   onSelect?: () => void;
 }
@@ -239,15 +235,12 @@ export const MenuRadio = (props: MenuRadioProps): JSX.Element => (
     role="menuitemradio"
     tabindex="-1"
     aria-checked={props.checked ? 'true' : 'false'}
-    disabled={props.disabled}
-    aria-disabled={props['aria-disabled']}
-    class={[ITEM_CLASSES, props.class]}
-    onClick={() => !isPropDisabled(props) && props.onSelect?.()}
+    class={ITEM_CLASSES}
+    onClick={() => props.onSelect?.()}
   >
     <MenuItemBody
       lead={props.checked ? 'check' : undefined}
       leadClass="flex size-4 shrink-0 items-center justify-center text-primary"
-      icon={props.icon}
     >
       {props.children}
     </MenuItemBody>

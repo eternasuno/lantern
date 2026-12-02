@@ -152,7 +152,6 @@ type spooledEntry struct {
 	crc32            uint32
 	compressedSize   uint64
 	uncompressedSize uint64
-	offset           int64
 }
 
 type compressedEntry struct {
@@ -328,8 +327,7 @@ func copySpooledEntries(ctx context.Context, writer *zip.Writer, spool spoolStor
 			return err
 		}
 
-		reader := io.NewSectionReader(spoolFile, entry.offset, int64(entry.compressedSize))
-		if _, err := io.CopyN(fw, reader, int64(entry.compressedSize)); err != nil {
+		if _, err := io.CopyN(fw, spoolFile, int64(entry.compressedSize)); err != nil {
 			return wrapArchiveWriteError(err)
 		}
 	}

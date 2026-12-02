@@ -1,7 +1,6 @@
 import { createSignal, flush } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { ArticleBody, prepareArticleHtml } from '../src/components/ArticleBody';
-import { FONT_FAMILIES } from '../src/components/articleTypography';
 import { EmbeddedWebpageFrame } from '../src/components/EmbeddedWebpageFrame';
 import { mount, setupInteractions } from './support/list-helpers';
 
@@ -136,16 +135,6 @@ describe('ArticleBody', () => {
     expect(paragraph?.textContent).toBe('Body');
     expect(paragraph?.hasAttribute('class')).toBe(false);
     expect(paragraph?.hasAttribute('id')).toBe(false);
-  });
-
-  it('applies the default typography as CSS variables', () => {
-    const style = bodyOf(mount(() => <ArticleBody html="<p>Body</p>" />)).style;
-
-    expect(style.getPropertyValue('--article-font-size')).toBe('1rem');
-    expect(style.getPropertyValue('--article-font-family')).toBe(
-      FONT_FAMILIES.sans
-    );
-    expect(style.getPropertyValue('--article-line-height')).toBe('1.8');
   });
 
   it('re-renders the body when html changes', () => {

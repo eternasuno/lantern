@@ -13,8 +13,6 @@ CREATE TABLE folder (
   name TEXT NOT NULL UNIQUE
 ) STRICT;
 
-CREATE INDEX folder_name_id ON folder (name, id);
-
 CREATE TABLE feed (
   id TEXT PRIMARY KEY,
   url TEXT NOT NULL UNIQUE,
@@ -82,31 +80,17 @@ CREATE INDEX feed_refresh_feed_id_id ON feed_refresh (feed_id, id);
 CREATE TABLE setting (
   id INTEGER PRIMARY KEY,
   retention INTEGER NOT NULL DEFAULT 100,
-  browserless_url TEXT,
-  browserless_token TEXT,
-  browserless_residential_proxy INTEGER NOT NULL DEFAULT 0,
-  sender_email TEXT,
-  smtp_host TEXT,
-  smtp_port INTEGER,
-  smtp_security TEXT,
-  smtp_user TEXT,
-  smtp_password TEXT,
-  kindle_email TEXT,
-  kindle_language TEXT NOT NULL DEFAULT 'zh',
-  timezone TEXT,
-  send_hour INTEGER,
-  send_minute INTEGER
+  browserless TEXT,
+  smtp TEXT,
+  kindle TEXT
 ) STRICT;
 
 INSERT INTO setting (id) VALUES (1);
 
 CREATE TABLE kindle_schedule (
-  id TEXT PRIMARY KEY,
-  setting_id INTEGER NOT NULL REFERENCES setting(id) ON DELETE CASCADE,
+  setting_id INTEGER PRIMARY KEY REFERENCES setting(id) ON DELETE CASCADE,
   next_send_at INTEGER NOT NULL
 ) STRICT;
-
-CREATE INDEX kindle_schedule_setting ON kindle_schedule (setting_id);
 
 CREATE TABLE kindle_send (
   id TEXT PRIMARY KEY,

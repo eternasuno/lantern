@@ -161,11 +161,11 @@ func TestSettingsGetReportsCorruptedStoredScheduleAsInternalError(t *testing.T) 
 	t.Parallel()
 
 	for name, corrupt := range map[string]string{
-		"hour":              `send_hour = 24`,
-		"minute":            `send_minute = 7`,
-		"timezone":          `timezone = 'Mars/Olympus_Mons'`,
-		"padded timezone":   `timezone = ' Asia/Shanghai'`,
-		"minute out of cap": `send_minute = 60`,
+		"hour":              `kindle = json_set(kindle, '$.schedule.hour', 24)`,
+		"minute":            `kindle = json_set(kindle, '$.schedule.minute', 7)`,
+		"timezone":          `kindle = json_set(kindle, '$.schedule.timezone', 'Mars/Olympus_Mons')`,
+		"padded timezone":   `kindle = json_set(kindle, '$.schedule.timezone', ' Asia/Shanghai')`,
+		"minute out of cap": `kindle = json_set(kindle, '$.schedule.minute', 60)`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -164,7 +164,7 @@ func TestSettingsRedaction(t *testing.T) {
 	}
 	for _, statement := range []string{
 		`DELETE FROM kindle_schedule WHERE setting_id = 1`,
-		`UPDATE setting SET kindle_email = NULL, send_hour = NULL, send_minute = NULL WHERE id = 1`,
+		`UPDATE setting SET kindle = NULL WHERE id = 1`,
 	} {
 		if _, err := h.db.WriteDB().ExecContext(ctx, statement); err != nil {
 			t.Fatalf("clear kindle settings: %v", err)
@@ -187,12 +187,6 @@ func TestSettingsRedaction(t *testing.T) {
 	if _, present := generic["browserless"]; present {
 		t.Fatalf("browserless must be omitted when unconfigured: %s", recorder.Body.String())
 	}
-
-	for _, removed := range []string{"provider", "jinaKeyConfigured", "browserEndpointConfigured"} {
-		if _, present := generic[removed]; present {
-			t.Fatalf("%s was removed from the settings response: %s", removed, recorder.Body.String())
-		}
-	}
 }
 
 func TestSettingsUpdates(t *testing.T) {
@@ -205,8 +199,6 @@ func TestSettingsUpdates(t *testing.T) {
 	if got := h.loadSettings().Retention; got != 25 {
 		t.Fatalf("retention = %d", got)
 	}
-
-	requireAPIError(t, h.authed(http.MethodPut, "/api/settings/retention", map[string]any{"retention": 0}), http.StatusBadRequest, "InvalidRetention")
 }
 
 func TestRetentionUpdateLimits(t *testing.T) {

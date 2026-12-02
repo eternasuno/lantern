@@ -9,8 +9,8 @@ import {
   unsubscribeFeed,
 } from '../state';
 
-export interface FeedListActions {
-  unreadOnly: boolean | (() => boolean);
+interface FeedListActions {
+  unreadOnly: () => boolean;
   onNavigate: (url: string) => void;
 }
 
@@ -30,31 +30,15 @@ export const deleteFeed = async (
   if (!isLibraryMounted()) return;
 
   const scope = activeScope();
+  const unreadOnly = actions.unreadOnly();
   if (isSameScope(scope, { kind: 'feed', feedId: feed.id })) {
-    actions.onNavigate(
-      buildLibraryUrl(
-        { kind: 'all' },
-        {
-          unreadOnly:
-            typeof actions.unreadOnly === 'function'
-              ? actions.unreadOnly()
-              : actions.unreadOnly,
-        }
-      )
-    );
+    actions.onNavigate(buildLibraryUrl({ kind: 'all' }, { unreadOnly }));
 
     return;
   }
 
   const open = openArticle();
   if (open?.kind === 'feed' && open.feedId === feed.id) {
-    actions.onNavigate(
-      buildLibraryUrl(scope, {
-        unreadOnly:
-          typeof actions.unreadOnly === 'function'
-            ? actions.unreadOnly()
-            : actions.unreadOnly,
-      })
-    );
+    actions.onNavigate(buildLibraryUrl(scope, { unreadOnly }));
   }
 };

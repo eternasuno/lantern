@@ -1,15 +1,6 @@
 import { vi } from 'vitest';
 import type { FeedItem } from '../../src/api';
 
-export const deferApiResult = <Args extends Array<unknown>, Result>(
-  method: (...args: Args) => Promise<Result>
-) => {
-  const pending = Promise.withResolvers<Result>();
-  vi.mocked(method).mockReturnValueOnce(pending.promise);
-
-  return pending;
-};
-
 export const queueFeedBatches = (
   byIds: typeof import('../../src/api').feedItemsApi.byIds,
   items: ReadonlyArray<FeedItem>

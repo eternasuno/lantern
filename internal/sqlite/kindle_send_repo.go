@@ -168,7 +168,7 @@ func claimDueSendInTx(ctx context.Context, tx *sql.Tx, sendID string, now time.T
 // scheduledSendDue reports whether delivery is configured and the stored
 // schedule row's next send time has arrived.
 func scheduledSendDue(settings domain.Settings, now time.Time) bool {
-	if settings.SMTP == nil || settings.Kindle == nil || settings.Kindle.Schedule == nil || settings.Kindle.NextSendAt == nil {
+	if settings.SMTP == nil || settings.Kindle == nil || settings.Kindle.NextSendAt == nil {
 		return false
 	}
 
@@ -286,7 +286,9 @@ func (r *KindleSendRepo) getFeedItemForKindle(ctx context.Context, id string) (*
 		readerMode string
 	)
 
-	query := `SELECT ` + qualifyColumns(`fi`, feedItemColumns) + `, f.title, f.reader_mode FROM feed_item fi JOIN feed f ON f.id = fi.feed_id WHERE fi.id = ?`
+	query := `SELECT fi.id, fi.feed_id, fi.url, fi.title, fi.description, fi.content, fi.extracted_content, fi.published_at, fi.read,
+		f.title, f.reader_mode
+		FROM feed_item fi JOIN feed f ON f.id = fi.feed_id WHERE fi.id = ?`
 	dest := append(raw.dest(), &feedTitle, &readerMode)
 	err := r.read.QueryRowContext(ctx, query, id).Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -382,7 +384,7 @@ func (r *KindleSendRepo) CompleteSend(ctx context.Context, sendID string, status
 			ctx,
 			`UPDATE kindle_send SET status = ?, error = ?, finished_at = ? WHERE id = ?`,
 			string(status),
-			optionalString(summary),
+			summary,
 			timeToMillis(finishedAt),
 			sendID,
 		)
@@ -454,13 +456,13 @@ func appendUnreadFeedItemRefs(ctx context.Context, tx *sql.Tx, refs []domain.Kin
 	for rows.Next() {
 		var (
 			id         string
-			folderName sql.NullString
+			folderName *string
 		)
 		if err := rows.Scan(&id, &folderName); err != nil {
 			return nil, err
 		}
 
-		refs = append(refs, domain.KindleArticleRef{ID: id, FolderName: optionalText(folderName)})
+		refs = append(refs, domain.KindleArticleRef{ID: id, FolderName: folderName})
 	}
 
 	return refs, rows.Err()
@@ -473,7 +475,7 @@ func scanKindleSend(row interface{ Scan(...any) error }) (domain.KindleSendRecor
 		status       string
 		articleCount int64
 		bookCount    int64
-		errSummary   sql.NullString
+		errSummary   *string
 		startedAt    int64
 		finishedAt   sql.NullInt64
 	)
@@ -489,7 +491,7 @@ func scanKindleSend(row interface{ Scan(...any) error }) (domain.KindleSendRecor
 		Status:       domain.KindleStatus(status),
 		ArticleCount: int(articleCount),
 		BookCount:    int(bookCount),
-		Error:        optionalText(errSummary),
+		Error:        errSummary,
 		StartedAt:    millisToTime(startedAt),
 		FinishedAt:   optionalMillis(finishedAt),
 	}, nil

@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	defaultKindleTickInterval  = time.Minute
-	kindleDateLayout           = "2006-01-02"
-	detachedWriteTimeout       = 5 * time.Second
-	recordAcceptedTimeout      = 15 * time.Second
-	defaultCompleteRetryBudget = 15 * time.Second
-	defaultCompleteBaseBackoff = 100 * time.Millisecond
-	recordAcceptedMaxAttempts  = 3
-	defaultRecordBaseBackoff   = 50 * time.Millisecond
+	kindleTickInterval        = time.Minute
+	kindleDateLayout          = "2006-01-02"
+	detachedWriteTimeout      = 5 * time.Second
+	recordAcceptedTimeout     = 15 * time.Second
+	completeRetryBudget       = 15 * time.Second
+	completeBaseBackoff       = 100 * time.Millisecond
+	recordAcceptedMaxAttempts = 3
+	recordBaseBackoff         = 50 * time.Millisecond
 )
 
 type KindleConfig struct {
@@ -30,7 +30,6 @@ type KindleConfig struct {
 	WebpageExtractor domain.WebpageExtractor
 	EPUBBuilder      domain.EPUBBuilder
 	MailSender       domain.MailSender
-	TickInterval     time.Duration
 	Now              domain.Clock
 	OnFatal          func(error)
 }
@@ -38,21 +37,15 @@ type KindleConfig struct {
 // KindleSender delivers unread articles as EPUB mail from a single background
 // job at a time, using a snapshot of the delivery settings claimed atomically.
 type KindleSender struct {
-	baseCtx             context.Context
-	kindleSends         domain.KindleSendRepository
-	feedItems           domain.FeedItemRepository
-	webpageExtractor    domain.WebpageExtractor
-	epubBuilder         domain.EPUBBuilder
-	mailSender          domain.MailSender
-	tickInterval        time.Duration
-	startTicker         func(time.Duration) (<-chan time.Time, func())
-	waitBackoff         func(context.Context, time.Duration) bool
-	now                 domain.Clock
-	onFatal             func(error)
-	completeBaseBackoff time.Duration
-	completeRetryBudget time.Duration
-	recordBaseBackoff   time.Duration
-	scheduleFailures    atomic.Int32
+	baseCtx          context.Context
+	kindleSends      domain.KindleSendRepository
+	feedItems        domain.FeedItemRepository
+	webpageExtractor domain.WebpageExtractor
+	epubBuilder      domain.EPUBBuilder
+	mailSender       domain.MailSender
+	now              domain.Clock
+	onFatal          func(error)
+	scheduleFailures atomic.Int32
 
 	mu      sync.Mutex
 	running bool
@@ -60,26 +53,15 @@ type KindleSender struct {
 }
 
 func NewKindleSender(cfg KindleConfig) *KindleSender {
-	tickInterval := cfg.TickInterval
-	if tickInterval <= 0 {
-		tickInterval = defaultKindleTickInterval
-	}
-
 	return &KindleSender{
-		baseCtx:             cfg.BaseCtx,
-		kindleSends:         cfg.KindleSends,
-		feedItems:           cfg.FeedItems,
-		webpageExtractor:    cfg.WebpageExtractor,
-		epubBuilder:         cfg.EPUBBuilder,
-		mailSender:          cfg.MailSender,
-		tickInterval:        tickInterval,
-		startTicker:         startTicker,
-		waitBackoff:         sleepWithContext,
-		now:                 cfg.Now,
-		onFatal:             cfg.OnFatal,
-		completeBaseBackoff: defaultCompleteBaseBackoff,
-		completeRetryBudget: defaultCompleteRetryBudget,
-		recordBaseBackoff:   defaultRecordBaseBackoff,
+		baseCtx:          cfg.BaseCtx,
+		kindleSends:      cfg.KindleSends,
+		feedItems:        cfg.FeedItems,
+		webpageExtractor: cfg.WebpageExtractor,
+		epubBuilder:      cfg.EPUBBuilder,
+		mailSender:       cfg.MailSender,
+		now:              cfg.Now,
+		onFatal:          cfg.OnFatal,
 	}
 }
 
@@ -136,19 +118,17 @@ func (s *KindleSender) CheckSchedule(ctx context.Context) error {
 
 func (s *KindleSender) startClaimedLocked(claimed domain.ClaimedKindleSend) {
 	s.running = true
-	s.wg.Add(1)
-	go s.runJob(claimed)
+	s.wg.Go(func() {
+		s.runJob(claimed)
+	})
 }
 
-// StartScheduler catches up a missed schedule once and then re-checks on the
-// configured tick interval until ctx is canceled.
+// StartScheduler catches up a missed schedule once and then re-checks every
+// minute until ctx is canceled.
 func (s *KindleSender) StartScheduler(ctx context.Context) {
 	s.checkScheduleLogged(ctx)
 
-	ticks, stop := s.startTicker(s.tickInterval)
-	defer stop()
-
-	tickLoop(ctx, ticks, s.checkScheduleLogged)
+	tickLoop(ctx, kindleTickInterval, s.checkScheduleLogged)
 }
 
 func (s *KindleSender) checkScheduleLogged(ctx context.Context) {
@@ -179,8 +159,6 @@ func (s *KindleSender) runJob(claimed domain.ClaimedKindleSend) {
 		s.mu.Lock()
 		s.running = false
 		s.mu.Unlock()
-
-		s.wg.Done()
 	}()
 
 	ctx := s.baseCtx
@@ -300,7 +278,7 @@ func (s *KindleSender) recordBookAccepted(ctx context.Context, sendID string, bo
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordAcceptedTimeout)
 	defer cancel()
 
-	backoff := s.recordBaseBackoff
+	backoff := recordBaseBackoff
 	var err error
 	for attempt := 1; attempt <= recordAcceptedMaxAttempts; attempt++ {
 		err = s.kindleSends.RecordBookAccepted(writeCtx, sendID, bookIndex, book.SavedPageIDs, book.FeedItemIDs, book.ArticleCount)
@@ -313,7 +291,7 @@ func (s *KindleSender) recordBookAccepted(ctx context.Context, sendID string, bo
 			return err
 		}
 
-		if attempt == recordAcceptedMaxAttempts || !s.waitBackoff(writeCtx, backoff) {
+		if attempt == recordAcceptedMaxAttempts || !sleepWithContext(writeCtx, backoff) {
 			break
 		}
 
@@ -334,10 +312,10 @@ func (s *KindleSender) recordBookAccepted(ctx context.Context, sendID string, bo
 // and returns without calling onFatal (startup marks leftovers failed).
 func (s *KindleSender) persistTerminalStatus(ctx context.Context, sendID string, status domain.KindleStatus, sendErr error, finishedAt time.Time) {
 	summary := sanitizedSummary(sendErr)
-	budgetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.completeRetryBudget)
+	budgetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), completeRetryBudget)
 	defer cancel()
 
-	backoff := s.completeBaseBackoff
+	backoff := completeBaseBackoff
 	var lastErr error
 
 	for attempt, wasCanceled := 1, false; !wasCanceled; attempt++ {
@@ -351,7 +329,7 @@ func (s *KindleSender) persistTerminalStatus(ctx context.Context, sendID string,
 			lastErr = err
 		}
 
-		if !s.sleepUntilShutdownOrBudget(ctx, budgetCtx, backoff) && budgetCtx.Err() != nil {
+		if !sleepUntilShutdownOrBudget(ctx, budgetCtx, backoff) && budgetCtx.Err() != nil {
 			break
 		}
 
@@ -395,13 +373,13 @@ func (e sanitizedError) Unwrap() error {
 	return e.cause
 }
 
-func (s *KindleSender) sleepUntilShutdownOrBudget(ctx context.Context, budgetCtx context.Context, delay time.Duration) bool {
+func sleepUntilShutdownOrBudget(ctx context.Context, budgetCtx context.Context, delay time.Duration) bool {
 	waitCtx, cancel := context.WithCancel(budgetCtx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, cancel)
 	defer stop()
 
-	return s.waitBackoff(waitCtx, delay)
+	return sleepWithContext(waitCtx, delay)
 }
 
 func sleepWithContext(ctx context.Context, delay time.Duration) bool {

@@ -84,14 +84,7 @@ func newTestKindleSender(t *testing.T, cfg KindleConfig) *KindleSender {
 		}
 	}
 
-	sender := NewKindleSender(cfg)
-	sender.waitBackoff = skipBackoff
-
-	return sender
-}
-
-func skipBackoff(ctx context.Context, _ time.Duration) bool {
-	return ctx.Err() == nil
+	return NewKindleSender(cfg)
 }
 
 func newTestRefreshQueue(t *testing.T, cfg RefreshConfig) *RefreshQueue {

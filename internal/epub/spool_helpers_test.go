@@ -3,6 +3,7 @@ package epub
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"io/fs"
 )
 
@@ -22,7 +23,7 @@ func (s *memSpool) create() (spoolFile, error) {
 	return &memSpoolFile{store: s, name: name}, nil
 }
 
-func (s *memSpool) open(name string) (spoolReader, error) {
+func (s *memSpool) open(name string) (io.ReadCloser, error) {
 	data, ok := s.files[name]
 	if !ok {
 		return nil, fs.ErrNotExist
@@ -30,7 +31,7 @@ func (s *memSpool) open(name string) (spoolReader, error) {
 
 	s.opened = append(s.opened, name)
 
-	return &memSpoolReader{Reader: bytes.NewReader(data)}, nil
+	return io.NopCloser(bytes.NewReader(data)), nil
 }
 
 func (s *memSpool) remove(name string) error {
@@ -71,13 +72,5 @@ func (f *memSpoolFile) Close() error {
 
 	f.closed = true
 
-	return nil
-}
-
-type memSpoolReader struct {
-	*bytes.Reader
-}
-
-func (r *memSpoolReader) Close() error {
 	return nil
 }

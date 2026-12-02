@@ -3,7 +3,8 @@ import { For } from 'solid-js';
 import type { Feed } from '../api';
 import { t } from '../i18n';
 import { folders } from '../state';
-import { Icon, MenuCheckbox, MenuDivider, MenuItem } from '../ui';
+import { MenuCheckbox, MenuDivider, MenuItem } from '../ui';
+import { BackHeader } from './BackHeader';
 
 /** `FD-MOVE-1`: in-menu folder picker with a back header and a new-folder entry. */
 export function FeedMoveSubpanel(props: {
@@ -14,18 +15,7 @@ export function FeedMoveSubpanel(props: {
 }): JSX.Element {
   return (
     <>
-      <button
-        type="button"
-        role="menuitem"
-        data-keep-open="true"
-        class="mx-2 flex min-h-10 w-[calc(100%-1rem)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm leading-5 text-base-content transition-colors hover:bg-base-300/70 focus-visible:bg-base-300/70 focus-visible:outline-none"
-        onClick={props.onBack}
-      >
-        <span class="flex size-5 shrink-0 items-center justify-center">
-          <Icon name="arrow-left" size={18} />
-        </span>
-        <span>{t('feeds.moveTo')}</span>
-      </button>
+      <BackHeader label={t('feeds.moveTo')} onBack={props.onBack} />
       <MenuDivider />
       <For each={folders()} keyed={(folder) => folder.id}>
         {(folder) => (

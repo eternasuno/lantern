@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { deferApiResult } from './support/library-api-mocks';
+import { deferResult } from './support/d-state-mocks';
 import {
   ctx,
   first,
@@ -119,12 +119,12 @@ it('keeps a local read intent that arrives during the refreshed content request'
   await loadLater();
   await readWindow([second, first]);
   const pending = startLiveRequest(ctx.api.savedPagesApi.order);
-  const content = deferApiResult(ctx.api.savedPagesApi.byIds);
+  const content = deferResult(ctx.api.savedPagesApi.byIds);
   pending.resolve(savedOrder([second, first], liveBoundary));
   await settle();
   expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(2);
 
-  const write = deferApiResult(ctx.api.savedPagesApi.setRead);
+  const write = deferResult(ctx.api.savedPagesApi.setRead);
   const toggle = ctx.state.toggleArticleRead(first.id, true);
   content.resolve({ items: [{ ...first, title: 'Refreshed' }, second] });
   await settle();
@@ -142,7 +142,7 @@ it('keeps a local read intent that arrives during the refreshed content request'
 
 it('ignores an omission from an older content request once the live snapshot is accepted', async () => {
   await loadLater();
-  const olderWindow = deferApiResult(ctx.api.savedPagesApi.byIds);
+  const olderWindow = deferResult(ctx.api.savedPagesApi.byIds);
   ctx.state.requestWindow({ start: 0, end: 1 });
   const pending = startLiveRequest(ctx.api.savedPagesApi.order);
   pending.resolve(savedOrder([third, first], liveBoundary));

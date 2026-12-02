@@ -98,7 +98,6 @@ const mockHandlers = () => ({
   onSaved: vi.fn<(value?: unknown) => void>(),
   onDuplicateFound: vi.fn<(value?: unknown) => void>(),
   onSubscribed: vi.fn<(value?: unknown) => void>(),
-  onMove: vi.fn<(target: unknown, folderId: unknown) => Promise<void>>(),
 });
 
 type Handlers = ReturnType<typeof mockHandlers>;
@@ -141,4 +140,4 @@ export const folderName = (
   mode: FolderNameDialogProps['mode'],
   name: string,
   extra: Partial<FolderNameDialogProps> = {}
-) => runDialog(FolderNameDialog, { open: true, mode, ...extra }, name);
+) => runDialog(FolderNameDialog, { mode, ...extra }, name);

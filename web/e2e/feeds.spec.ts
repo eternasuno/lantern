@@ -1,21 +1,19 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { FIXTURE_URL } from './env';
-
-const subscribe = async (page: Page, feedUrl: string): Promise<void> => {
-  await page.getByRole('button', { name: '新增 RSS 订阅' }).click();
-  const dialog = page.getByRole('dialog', { name: '新增 RSS 订阅' });
-  await dialog.getByLabel('RSS 地址').fill(feedUrl);
-  await dialog.getByRole('button', { name: '预览订阅' }).click();
-  await expect(dialog.getByText('Evening Reading')).toBeVisible();
-  await dialog.getByRole('button', { name: '确认订阅' }).click();
-  await expect(page.getByText('订阅已添加')).toBeVisible();
-};
 
 test('a subscribed item can be read, saved, and leaves the unread list', async ({
   page,
 }) => {
   await page.goto('/all');
-  await subscribe(page, `${FIXTURE_URL}/feeds/lantern-notes.xml`);
+  await page.getByRole('button', { name: '新增 RSS 订阅' }).click();
+  const dialog = page.getByRole('dialog', { name: '新增 RSS 订阅' });
+  await dialog
+    .getByLabel('RSS 地址')
+    .fill(`${FIXTURE_URL}/feeds/lantern-notes.xml`);
+  await dialog.getByRole('button', { name: '预览订阅' }).click();
+  await expect(dialog.getByText('Evening Reading')).toBeVisible();
+  await dialog.getByRole('button', { name: '确认订阅' }).click();
+  await expect(page.getByText('订阅已添加')).toBeVisible();
 
   await page
     .getByRole('region', { name: 'Lantern Notes' })

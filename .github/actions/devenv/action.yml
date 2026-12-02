@@ -1,5 +1,5 @@
 name: Set up devenv
-description: Install Nix and devenv, and restore the Nix store, Go, and pnpm caches.
+description: Set up Nix and devenv, restore caches, and install web dependencies.
 
 runs:
   using: composite
@@ -32,3 +32,7 @@ runs:
           ~/.local/share/pnpm/store
         key: deps-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum', 'web/pnpm-lock.yaml') }}
         restore-keys: deps-${{ runner.os }}-${{ github.job }}-
+
+    - name: Install web dependencies
+      shell: devenv shell -- bash -e {0}
+      run: pnpm --dir web install --frozen-lockfile

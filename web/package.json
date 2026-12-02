@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.test-node.json && tsc --noEmit -p tsconfig.e2e.json",
+    "typecheck": "tsc && tsc -p tsconfig.node.json && tsc -p tsconfig.e2e.json",
     "lint": "biome check .",
     "check": "pnpm typecheck && biome check .",
     "test": "vitest run"

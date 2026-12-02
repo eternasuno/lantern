@@ -57,16 +57,12 @@ func (p *Parser) parseRSSItems(
 			continue
 		}
 
-		entry, keep, err := buildBudgetedEntry(
+		entry, keep, err := p.buildBudgetedEntry(
 			entryURL,
 			rssItemTitle(item),
 			rssPublishedAt(item, isRDF),
-			func() (*string, error) {
-				return p.sanitizeOptional(item.Description, entryURL.RedactedString(), budget)
-			},
-			func() (*string, error) {
-				return p.sanitizeOptional(item.Content, entryURL.RedactedString(), budget)
-			},
+			item.Description,
+			func() string { return item.Content },
 			budget,
 		)
 		if err != nil {

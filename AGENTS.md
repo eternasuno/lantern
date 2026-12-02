@@ -27,7 +27,7 @@ Read the relevant skill before making changes:
 ## Workflow & Engineering Guardrails
 
 - **Docs split**: `README.md` is for humans (what it is, how to run it, configuration). Anything agents need (architecture, rules, release mechanics, gotchas) lives here and in the project skills, never in the README.
-- **Deployed**: Lantern is deployed; schema changes add a new goose Go migration (one file per version in `internal/sqlite/migrations`), never edit an applied migration, and migrations must preserve existing data. The database enforces only structure (types, keys, `UNIQUE`, `NOT NULL`); business rules live in Go. Keep application code free of legacy compatibility shims or lenient-read paths outside migrations.
+- **Deployed**: Lantern is deployed; schema changes add a new goose Go migration (one file per version in `internal/sqlite/migrations`). A migration may change freely until a release ships it from `main`; after that it is frozen, and migrations must preserve existing data. The database enforces only structure (types, keys, `UNIQUE`, `NOT NULL`); business rules live in Go. Keep application code free of legacy compatibility shims or lenient-read paths outside migrations.
 - **Fail fast**: unexpected or unresolvable errors crash the process instead of being worked around; only persistent internal database failures in background code are fatal, never external failures or shutdown. Details in `lantern-engineering`.
 
 - **Handoff**: a cross-session or cross-machine handoff lives at the repository root as `HANDOFF.md`, is committed with the branch, and is deleted before the branch merges into `main`.

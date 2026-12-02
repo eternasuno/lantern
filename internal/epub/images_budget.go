@@ -1,7 +1,6 @@
 package epub
 
 import (
-	"bytes"
 	"context"
 	"image"
 	"image/color"
@@ -69,21 +68,6 @@ func tryReserveBookImageBytes(collectedBytes *atomic.Int64, byteBudget int64, si
 			return true
 		}
 	}
-}
-
-func decodeWithBudget(ctx context.Context, budget *decodeBudget, needed int64, data []byte) (image.Image, bool) {
-	if !budget.acquire(ctx, needed) {
-		return nil, false
-	}
-
-	defer budget.release(needed)
-
-	src, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, false
-	}
-
-	return src, true
 }
 
 // estimateDecodeBytes is a conservative upper bound on the heap the standard

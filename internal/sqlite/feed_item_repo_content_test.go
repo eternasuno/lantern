@@ -13,14 +13,13 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name      string
-		existing  *string
-		wantWrote bool
-		missing   bool
+		name     string
+		existing *string
+		missing  bool
 	}{
 		{name: "missing", missing: true},
-		{name: "null", existing: nil, wantWrote: true},
-		{name: "text", existing: ptr("<p>first</p>"), wantWrote: false},
+		{name: "null"},
+		{name: "text", existing: ptr("<p>first</p>")},
 	}
 
 	for _, tc := range cases {
@@ -28,10 +27,10 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 			store := newTestStore(t)
 			ctx := context.Background()
 			if tc.missing {
-				_, wrote, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, "missing", "<p>x</p>")
+				result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, "missing", "<p>x</p>")
 				requireCode(t, err, domain.ErrFeedItemNotFound)
-				if wrote {
-					t.Fatal("wrote = true for a missing item")
+				if result != nil {
+					t.Fatalf("returned item = %+v, want nil for a missing item", result)
 				}
 
 				return
@@ -54,18 +53,14 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 
 			const incoming = "<p>incoming</p>"
 
-			result, wrote, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, item.ID, incoming)
+			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, item.ID, incoming)
 			if err != nil {
 				t.Fatalf("SaveExtractedContentIfEmpty: %v", err)
 			}
 
 			want := incoming
-			if !tc.wantWrote {
+			if tc.existing != nil {
 				want = *tc.existing
-			}
-
-			if wrote != tc.wantWrote {
-				t.Fatalf("wrote = %v, want %v", wrote, tc.wantWrote)
 			}
 
 			if result == nil || result.ExtractedContent == nil || *result.ExtractedContent != want {
@@ -99,10 +94,9 @@ func TestFeedItemSaveExtractedContentIfEmptyConcurrentWritersAgree(t *testing.T)
 	const writers = 8
 
 	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		winners int
-		seen    = make(map[string]struct{})
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		seen = make(map[string]struct{})
 	)
 
 	for i := range writers {
@@ -111,9 +105,15 @@ func TestFeedItemSaveExtractedContentIfEmptyConcurrentWritersAgree(t *testing.T)
 		go func() {
 			defer wg.Done()
 
-			result, wrote, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, items[0].ID, fmt.Sprintf("<p>writer %d</p>", i))
+			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, items[0].ID, fmt.Sprintf("<p>writer %d</p>", i))
 			if err != nil {
 				t.Errorf("writer %d: %v", i, err)
+
+				return
+			}
+
+			if result == nil || result.ExtractedContent == nil {
+				t.Errorf("writer %d returned %+v, want an item with extracted content", i, result)
 
 				return
 			}
@@ -121,21 +121,22 @@ func TestFeedItemSaveExtractedContentIfEmptyConcurrentWritersAgree(t *testing.T)
 			mu.Lock()
 			defer mu.Unlock()
 
-			if wrote {
-				winners++
-			}
-
 			seen[*result.ExtractedContent] = struct{}{}
 		}()
 	}
 
 	wg.Wait()
 
-	if winners != 1 {
-		t.Fatalf("winning writers = %d, want 1", winners)
-	}
-
 	if len(seen) != 1 {
 		t.Fatalf("writers observed %d distinct contents, want 1: %v", len(seen), seen)
+	}
+
+	stored, err := store.FeedItems().GetByID(ctx, items[0].ID)
+	if err != nil || stored == nil || stored.ExtractedContent == nil {
+		t.Fatalf("stored item = %+v, err = %v, want an item with extracted content", stored, err)
+	}
+
+	if _, ok := seen[*stored.ExtractedContent]; !ok {
+		t.Fatalf("stored content = %q, want the content returned to all writers: %v", *stored.ExtractedContent, seen)
 	}
 }

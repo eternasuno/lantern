@@ -87,20 +87,20 @@ func TestSettingRepoKindle(t *testing.T) {
 	assertKindleSettings(t, *settings.Kindle, manualOnly)
 	requireNextSendAt(t, store, nil)
 
-	scheduleColumnsSet := `SELECT COUNT(*) FROM setting WHERE send_hour IS NOT NULL OR send_minute IS NOT NULL OR timezone IS NOT NULL`
+	scheduleColumnsSet := `SELECT COUNT(*) FROM setting WHERE json_extract(kindle, '$.schedule') IS NOT NULL`
 	if got := countRows(t, store, scheduleColumnsSet); got != 0 {
-		t.Fatalf("schedule columns set after clearing the schedule = %d rows, want all NULL", got)
+		t.Fatalf("stored schedule after clearing it = %d rows, want none", got)
 	}
 }
 
 func TestSettingRepoGetReportsCorruptStoredScheduleAsRepositoryError(t *testing.T) {
 	t.Parallel()
 
-	for name, assignment := range corruptScheduleAssignments {
+	for name, statement := range corruptScheduleStatements {
 		t.Run(name, func(t *testing.T) {
 			store := newTestStore(t)
 			configureDailyScheduleForTest(t, store, domain.KindleSchedule{Hour: 9, Minute: 0, Timezone: "UTC"}, time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC))
-			corruptStoredSchedule(t, store, assignment)
+			corruptStoredSchedule(t, store, statement)
 
 			_, err := store.Settings().Get(context.Background())
 			requireCode(t, err, domain.ErrSettingRepositoryError)

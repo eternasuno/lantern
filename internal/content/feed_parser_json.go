@@ -50,25 +50,17 @@ func (p *Parser) parseJSONItems(
 	entries := make([]domain.ParsedFeedEntry, 0, len(items))
 
 	for _, item := range items {
-		if item == nil {
-			continue
-		}
-
 		entryURL, ok := normalizedEntryURL(base, item.URL)
 		if !ok {
 			continue
 		}
 
-		entry, keep, err := buildBudgetedEntry(
+		entry, keep, err := p.buildBudgetedEntry(
 			entryURL,
 			item.Title,
 			parseDate(item.DatePublished),
-			func() (*string, error) {
-				return p.jsonItemDescription(item, entryURL.RedactedString(), budget)
-			},
-			func() (*string, error) {
-				return p.jsonItemContent(item, entryURL.RedactedString(), budget)
-			},
+			html.EscapeString(item.Summary),
+			func() string { return jsonItemContentHTML(item) },
 			budget,
 		)
 		if err != nil {
@@ -83,24 +75,12 @@ func (p *Parser) parseJSONItems(
 	return entries, nil
 }
 
-func (p *Parser) jsonItemDescription(item *gofeedjson.Item, baseURL string, budget *byteBudget) (*string, error) {
-	if strings.TrimSpace(item.Summary) == "" {
-		return nil, nil
-	}
-
-	return p.sanitizeOptional(html.EscapeString(item.Summary), baseURL, budget)
-}
-
-func (p *Parser) jsonItemContent(item *gofeedjson.Item, baseURL string, budget *byteBudget) (*string, error) {
+func jsonItemContentHTML(item *gofeedjson.Item) string {
 	if strings.TrimSpace(item.ContentHTML) != "" {
-		return p.sanitizeOptional(item.ContentHTML, baseURL, budget)
+		return item.ContentHTML
 	}
 
-	if strings.TrimSpace(item.ContentText) != "" {
-		return p.sanitizeOptional(html.EscapeString(item.ContentText), baseURL, budget)
-	}
-
-	return nil, nil
+	return html.EscapeString(item.ContentText)
 }
 
 type jsonFeedDecodeState struct {

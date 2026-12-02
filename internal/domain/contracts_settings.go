@@ -44,9 +44,9 @@ type KindleSettings struct {
 
 type Settings struct {
 	Retention   int
-	Browserless *BrowserlessSettings // nil unless browserless_url non-NULL
-	SMTP        *SMTPSettings        // nil unless sender_email, smtp_host, smtp_port, smtp_security all non-NULL
-	Kindle      *KindleSettings      // nil unless kindle_email non-NULL (independent of SMTP)
+	Browserless *BrowserlessSettings // nil while Browserless is not configured
+	SMTP        *SMTPSettings        // nil while SMTP is not configured
+	Kindle      *KindleSettings      // nil while Kindle delivery is not configured (independent of SMTP)
 }
 
 type SettingRepository interface {

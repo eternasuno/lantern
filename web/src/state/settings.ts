@@ -7,11 +7,11 @@
 import { flush, type StoreSetter } from 'solid-js';
 import type { Settings } from '../api';
 import { kindleApi, settingsApi } from '../api';
-import { t } from '../i18n';
-import { showToast } from '../ui';
 import { sessionGeneration } from './session';
 import type { SettingsDrafts, SettingsSection } from './settings-store';
 import {
+  browserlessDraftsOf,
+  commitServiceCall,
   isCurrentKindleSendsGeneration,
   kindleDraftsOf,
   loadingSettings,
@@ -23,7 +23,7 @@ import {
   setLoadingSettings,
   setSettings,
   settings,
-  toastSettingsError,
+  smtpDraftsOf,
 } from './settings-store';
 
 export type { SettingsDrafts, SettingsSection } from './settings-store';
@@ -36,38 +36,6 @@ export {
   savingAction,
   settings,
 } from './settings-store';
-
-const browserlessDraftsOf = (
-  browserless: Settings['browserless'] | undefined
-): Pick<
-  SettingsDrafts,
-  'browserlessUrl' | 'browserlessToken' | 'browserlessResidentialProxy'
-> => ({
-  browserlessUrl: browserless?.url ?? '',
-  // `SET-VAL-3`: secrets are never returned, so drafts start blank and blank saves preserve them.
-  browserlessToken: '',
-  browserlessResidentialProxy: browserless?.residentialProxy ?? false,
-});
-
-const smtpDraftsOf = (
-  smtp: Settings['smtp'] | undefined
-): Pick<
-  SettingsDrafts,
-  | 'smtpSenderEmail'
-  | 'smtpHost'
-  | 'smtpPort'
-  | 'smtpSecurity'
-  | 'smtpUser'
-  | 'smtpPassword'
-> => ({
-  smtpSenderEmail: smtp?.senderEmail ?? '',
-  smtpHost: smtp?.host ?? '',
-  smtpPort: smtp?.port ?? 0,
-  smtpSecurity: smtp?.security ?? 'tls',
-  smtpUser: smtp?.user ?? '',
-  // `SET-VAL-3`: secrets are never returned, so drafts start blank and blank saves preserve them.
-  smtpPassword: '',
-});
 
 const sectionDraftPatch = (
   section: SettingsSection,
@@ -184,26 +152,6 @@ export const isSmtpConfigured = (): boolean => settings()?.smtp !== undefined;
 export const canSendToKindle = (): boolean =>
   isSmtpConfigured() && settings()?.kindle !== undefined;
 
-const commitSettingSave = async (
-  save: () => Promise<void>,
-  patch: (current: Settings) => Settings,
-  toastKey: 'settings.retentionSavedToast'
-): Promise<boolean> => {
-  const startSession = sessionGeneration();
-  try {
-    await save();
-    if (sessionGeneration() !== startSession) return false;
-
-    const current = settings();
-    if (current !== null) setSettings(patch(current));
-    showToast(t(toastKey), 'success');
-    return true;
-  } catch (error) {
-    if (sessionGeneration() !== startSession) return false;
-    return toastSettingsError(error);
-  }
-};
-
 export const parseRetentionDraft = (draft: string): number | undefined => {
   const text = draft.trim();
   if (!/^\d+$/.test(text)) return undefined;
@@ -219,9 +167,12 @@ export const saveRetention = (drafts: SettingsDrafts): Promise<boolean> =>
     const retention = parseRetentionDraft(drafts.retention);
     if (retention === undefined) return false;
 
-    return commitSettingSave(
+    return commitServiceCall(
       () => settingsApi.updateRetention(retention),
-      (current) => ({ ...current, retention }),
+      () => {
+        const current = settings();
+        if (current !== null) setSettings({ ...current, retention });
+      },
       'settings.retentionSavedToast'
     );
   });

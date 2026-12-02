@@ -142,11 +142,7 @@ func (s *server) handleRetentionUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleBrowserlessSave(w http.ResponseWriter, r *http.Request) {
 	decodeAndSave(w, r, func(ctx context.Context, req browserlessRequest) error {
-		validated, err := domain.ValidateBrowserlessSettings(domain.BrowserlessSettings{
-			URL:              req.URL,
-			Token:            req.Token,
-			ResidentialProxy: req.ResidentialProxy,
-		})
+		validated, err := domain.ValidateBrowserlessSettings(domain.BrowserlessSettings(req))
 		if err != nil {
 			return err
 		}
@@ -165,14 +161,7 @@ func (s *server) handleBrowserlessTokenDelete(w http.ResponseWriter, r *http.Req
 
 func (s *server) handleSMTPSave(w http.ResponseWriter, r *http.Request) {
 	decodeAndSave(w, r, func(ctx context.Context, req smtpSettingsRequest) error {
-		validated, err := domain.ValidateSMTPSettings(domain.SMTPSettings{
-			SenderEmail: req.SenderEmail,
-			Host:        req.Host,
-			Port:        req.Port,
-			Security:    req.Security,
-			User:        req.User,
-			Password:    req.Password,
-		})
+		validated, err := domain.ValidateSMTPSettings(domain.SMTPSettings(req))
 		if err != nil {
 			return err
 		}

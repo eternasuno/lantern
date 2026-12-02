@@ -40,7 +40,7 @@ function SidebarSkeleton(props: { collapsed: boolean }): JSX.Element {
   );
 }
 
-export interface AppSkeletonProps {
+interface AppSkeletonProps {
   label: string;
   /** The route opens an article, so compact layouts show the reader instead of the list. */
   articleOpen: boolean;

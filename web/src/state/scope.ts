@@ -17,7 +17,7 @@ export interface RouteState {
   unreadOnly: boolean;
 }
 
-export interface LibraryUrlOptions {
+interface LibraryUrlOptions {
   articleId?: string | null;
   unreadOnly?: boolean;
 }
@@ -235,7 +235,7 @@ export const siteIconUrl = (rawUrl: string): string | null => {
 };
 
 /** `LIB-ROW-1`: ordered, de-duplicated icon candidates with absent values dropped. */
-export const iconCandidates = (
+const iconCandidates = (
   candidates: ReadonlyArray<string | null | undefined>
 ): ReadonlyArray<string> => [
   ...new Set(candidates.filter((url): url is string => Boolean(url))),

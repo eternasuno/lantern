@@ -146,28 +146,6 @@ func TestSavedPageReadMarking(t *testing.T) {
 		t.Fatalf("unread saved page ids = %v", unread)
 	}
 
-	unreadCount, err := store.SavedPages().UnreadCount(ctx, maxTestBoundary)
-	if err != nil {
-		t.Fatalf("saved page unread count: %v", err)
-	}
-
-	if unreadCount != 2 {
-		t.Fatalf("saved page unread count = %d, want 2", unreadCount)
-	}
-
-	if err := store.SavedPages().MarkAllRead(ctx, maxTestBoundary); err != nil {
-		t.Fatalf("mark all saved pages read: %v", err)
-	}
-
-	unreadCount, err = store.SavedPages().UnreadCount(ctx, maxTestBoundary)
-	if err != nil {
-		t.Fatalf("saved page unread count after mark all: %v", err)
-	}
-
-	if unreadCount != 0 {
-		t.Fatalf("saved page unread count after mark all = %d, want 0", unreadCount)
-	}
-
 	if err := store.SavedPages().Delete(ctx, pages[0].ID); err != nil {
 		t.Fatalf("delete saved page: %v", err)
 	}

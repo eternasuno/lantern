@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
@@ -34,119 +34,115 @@ const readStates = (
 
 const failed = () => new ctx.api.ApiError('FolderNotFound', 404);
 
-describe('feed move rollback keeps a read toggle on a retained article', () => {
-  it('keeps a read toggle that settled while the retained article was moving', async () => {
-    const { state, solid } = ctx;
-    await loadFolder();
-    state.retainReaderArticle(uuid(1007));
+it('feed move rollback: keeps a read toggle that settled while the retained article was moving', async () => {
+  const { state, solid } = ctx;
+  await loadFolder();
+  state.retainReaderArticle(uuid(1007));
 
-    const move = deferResult(ctx.api.feedsApi.moveToFolder);
-    const toggle = deferResult(ctx.api.feedItemsApi.setRead);
-    const moving = state.moveFeedToFolder(target, null);
-    const toggling = state.toggleArticleRead(uuid(1007), true);
-    solid.flush();
+  const move = deferResult(ctx.api.feedsApi.moveToFolder);
+  const toggle = deferResult(ctx.api.feedItemsApi.setRead);
+  const moving = state.moveFeedToFolder(target, null);
+  const toggling = state.toggleArticleRead(uuid(1007), true);
+  solid.flush();
 
-    toggle.resolve();
-    await expect(toggling).resolves.toBe(true);
-    solid.flush();
+  toggle.resolve();
+  await expect(toggling).resolves.toBe(true);
+  solid.flush();
 
-    move.reject(failed());
-    await expect(moving).resolves.toBe(false);
-    solid.flush();
+  move.reject(failed());
+  await expect(moving).resolves.toBe(false);
+  solid.flush();
 
-    expect(
-      readStates(state.rowIds().map((id) => requireArticle(state, id)))
-    ).toEqual([
-      [uuid(1007), true],
-      [uuid(1008), false],
-    ]);
-  });
+  expect(
+    readStates(state.rowIds().map((id) => requireArticle(state, id)))
+  ).toEqual([
+    [uuid(1007), true],
+    [uuid(1008), false],
+  ]);
 });
 
-describe('feed move rollback keeps a read toggle after the reader moves on', () => {
-  it('keeps a read toggle on a dropped article after the reader moves on', async () => {
-    const { state, solid } = ctx;
-    await loadFolder();
-    state.retainReaderArticle(uuid(1007));
+it('feed move rollback: keeps a read toggle on a dropped article after the reader moves on', async () => {
+  const { state, solid } = ctx;
+  await loadFolder();
+  state.retainReaderArticle(uuid(1007));
 
-    const move = deferResult(ctx.api.feedsApi.moveToFolder);
-    const toggle = deferResult(ctx.api.feedItemsApi.setRead);
-    const moving = state.moveFeedToFolder(target, null);
-    solid.flush();
-    state.retainReaderArticle(uuid(1008));
-    const toggling = state.toggleArticleRead(uuid(1007), true);
-    solid.flush();
+  const move = deferResult(ctx.api.feedsApi.moveToFolder);
+  const toggle = deferResult(ctx.api.feedItemsApi.setRead);
+  const moving = state.moveFeedToFolder(target, null);
+  solid.flush();
+  state.retainReaderArticle(uuid(1008));
+  const toggling = state.toggleArticleRead(uuid(1007), true);
+  solid.flush();
 
-    toggle.resolve();
-    await expect(toggling).resolves.toBe(true);
-    solid.flush();
+  toggle.resolve();
+  await expect(toggling).resolves.toBe(true);
+  solid.flush();
 
-    move.reject(failed());
-    await expect(moving).resolves.toBe(false);
-    solid.flush();
+  move.reject(failed());
+  await expect(moving).resolves.toBe(false);
+  solid.flush();
 
-    expect(
-      readStates(state.rowIds().map((id) => requireArticle(state, id)))
-    ).toEqual([
-      [uuid(1007), true],
-      [uuid(1008), false],
-    ]);
-  });
+  expect(
+    readStates(state.rowIds().map((id) => requireArticle(state, id)))
+  ).toEqual([
+    [uuid(1007), true],
+    [uuid(1008), false],
+  ]);
 });
 
-describe('feed move rollback with an overlapping move', () => {
-  it('keeps a read toggle when the newer overlapping move fails first', async () => {
-    const { state, solid } = ctx;
-    await loadFolder();
+it('overlapping feed move rollback: keeps a read toggle when the newer overlapping move fails first', async () => {
+  const { state, solid } = ctx;
+  await loadFolder();
 
-    const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
-    const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
-    const toggle = deferResult(ctx.api.feedItemsApi.setRead);
-    const p1 = state.moveFeedToFolder(target, 'd2');
-    const p2 = state.moveFeedToFolder(target, 'd1');
-    const toggling = state.toggleArticleRead(uuid(1007), true);
-    solid.flush();
+  const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
+  const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
+  const toggle = deferResult(ctx.api.feedItemsApi.setRead);
+  const p1 = state.moveFeedToFolder(target, 'd2');
+  const p2 = state.moveFeedToFolder(target, 'd1');
+  const toggling = state.toggleArticleRead(uuid(1007), true);
+  solid.flush();
 
-    toggle.resolve();
-    await expect(toggling).resolves.toBe(true);
-    solid.flush();
+  toggle.resolve();
+  await expect(toggling).resolves.toBe(true);
+  solid.flush();
 
-    secondMove.reject(failed());
-    await expect(p2).resolves.toBe(false);
-    solid.flush();
+  secondMove.reject(failed());
+  await expect(p2).resolves.toBe(false);
+  solid.flush();
 
-    firstMove.reject(failed());
-    await expect(p1).resolves.toBe(false);
-    solid.flush();
+  firstMove.reject(failed());
+  await expect(p1).resolves.toBe(false);
+  solid.flush();
 
-    expect(
-      readStates(state.rowIds().map((id) => requireArticle(state, id)))
-    ).toEqual([
-      [uuid(1007), true],
-      [uuid(1008), false],
-    ]);
-  });
+  expect(
+    readStates(state.rowIds().map((id) => requireArticle(state, id)))
+  ).toEqual([
+    [uuid(1007), true],
+    [uuid(1008), false],
+  ]);
 });
 
-describe('feed move rollback membership and order', () => {
-  it('restores a failed move rows at their original positions', async () => {
-    const { state, solid } = ctx;
-    await ctx.queueLoadedLibrary({
-      scope: { kind: 'folder', folderId: 'd1' },
-      items: [
-        makeItem({ id: uuid(1007), feedId: uuid(1001) }),
-        makeItem({ id: uuid(1008), feedId: uuid(1002) }),
-        makeItem({ id: uuid(1009), feedId: uuid(1001) }),
-      ],
-      feeds: [target, sibling],
-    });
-
-    vi.mocked(ctx.api.feedsApi.moveToFolder).mockRejectedValueOnce(failed());
-    await expect(state.moveFeedToFolder(target, null)).resolves.toBe(false);
-    solid.flush();
-
-    expect(state.rowIds()).toEqual([uuid(1007), uuid(1009), uuid(1008)]);
+it('restores the original folder and row positions after a failed move', async () => {
+  const { state, solid, ui } = ctx;
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'folder', folderId: 'd1' },
+    items: [
+      makeItem({ id: uuid(1007), feedId: uuid(1001) }),
+      makeItem({ id: uuid(1008), feedId: uuid(1002) }),
+      makeItem({ id: uuid(1009), feedId: uuid(1001) }),
+    ],
+    feeds: [target, sibling],
   });
+
+  vi.mocked(ctx.api.feedsApi.moveToFolder).mockRejectedValueOnce(failed());
+  await expect(state.moveFeedToFolder(target, null)).resolves.toBe(false);
+  solid.flush();
+
+  expect(state.feeds().find((feed) => feed.id === target.id)?.folderId).toBe(
+    target.folderId
+  );
+  expect(ui.currentToast()?.variant).toBe('error');
+  expect(state.rowIds()).toEqual([uuid(1007), uuid(1009), uuid(1008)]);
 });
 
 it('filters a snapshot using moves made since dispatch and restores its IDs on rollback', async () => {

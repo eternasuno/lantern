@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { deferApiResult, queueFeedBatches } from './support/library-api-mocks';
+import { deferResult } from './support/d-state-mocks';
+import { queueFeedBatches } from './support/library-api-mocks';
 import {
   createStateTestContext,
   feedOrder,
@@ -47,9 +48,9 @@ it('evicts the farthest records and preserves the reader, pending read, and movi
     expect(state.articleById(items[23].id)).not.toBeNull()
   );
   state.retainReaderArticle(items[1].id);
-  const read = deferApiResult(ctx.api.feedItemsApi.setRead);
+  const read = deferResult(ctx.api.feedItemsApi.setRead);
   const reading = state.toggleArticleRead(items[2].id, true);
-  const move = deferApiResult(ctx.api.feedsApi.moveToFolder);
+  const move = deferResult(ctx.api.feedsApi.moveToFolder);
   const moving = state.moveFeedToFolder(movingFeed, 'destination');
   queueFeedBatches(ctx.api.feedItemsApi.byIds, items.slice(24));
   state.requestWindow({ start: 44, end: 1009 });
@@ -90,7 +91,7 @@ it('trims the cache when an older GET releases a settled read pin', async () => 
     expect(state.articleById(items[999].id)).not.toBeNull()
   );
 
-  const get = deferApiResult(ctx.api.feedItemsApi.byIds);
+  const get = deferResult(ctx.api.feedItemsApi.byIds);
   state.requestWindow({ start: 1000, end: 1000 });
   expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
     6,

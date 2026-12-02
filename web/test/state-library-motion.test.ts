@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deferApiResult } from './support/library-api-mocks';
+import { deferResult } from './support/d-state-mocks';
 import {
   B2,
   ctx,
@@ -21,7 +21,7 @@ describe('in-place reload', () => {
   it('keeps the current rows and their records on screen until the fresh snapshot replaces them', async () => {
     const { state, solid } = ctx;
     await loadLater();
-    const order = deferApiResult(ctx.api.savedPagesApi.order);
+    const order = deferResult(ctx.api.savedPagesApi.order);
     const reload = (await motion()).reloadScopeInPlace(later, false);
     solid.flush();
     expect(state.rowIds()).toEqual([second.id, first.id]);
@@ -43,7 +43,7 @@ describe('in-place reload', () => {
   it('falls back to a full reload when the list changes while the snapshot is in flight', async () => {
     const { state, solid } = ctx;
     await loadLater();
-    const order = deferApiResult(ctx.api.savedPagesApi.order);
+    const order = deferResult(ctx.api.savedPagesApi.order);
     const reload = (await motion()).reloadScopeInPlace(later, false);
     await state.removeSavedPageLocal(second.id);
     solid.flush();
@@ -72,7 +72,7 @@ it('falls back to a full reload when the routed article changes during an in-pla
   });
   state.setRouteArticleId(second.id);
   try {
-    const stale = deferApiResult(ctx.api.savedPagesApi.order);
+    const stale = deferResult(ctx.api.savedPagesApi.order);
     const reload = (await motion()).reloadScopeInPlace(later, true);
     state.setRouteArticleId(first.id);
     vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
@@ -113,7 +113,7 @@ describe('in-place reload fallbacks and motion', () => {
     const { state, solid } = ctx;
     await loadLater();
     const transition = deferTransitions();
-    const order = deferApiResult(ctx.api.savedPagesApi.order);
+    const order = deferResult(ctx.api.savedPagesApi.order);
     const reload = (await motion()).reloadScopeInPlace(later, false);
     vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
       items: [third, first],

@@ -57,7 +57,7 @@ func (r *FeedRepo) Create(ctx context.Context, feed domain.Feed, now time.Time) 
 			feed.ID,
 			feed.URL.Raw(),
 			feed.Title,
-			optionalString(feed.FolderID),
+			feed.FolderID,
 			string(feed.ReaderMode),
 			string(feed.Order),
 		))
@@ -164,7 +164,7 @@ func (r *FeedRepo) UpdateOrder(ctx context.Context, id string, order domain.Sort
 }
 
 func (r *FeedRepo) MoveToFolder(ctx context.Context, id string, folderID *string) error {
-	if _, err := r.write.ExecContext(ctx, `UPDATE feed SET folder_id = ? WHERE id = ?`, optionalString(folderID), id); err != nil {
+	if _, err := r.write.ExecContext(ctx, `UPDATE feed SET folder_id = ? WHERE id = ?`, folderID, id); err != nil {
 		if isForeignKeyViolation(err) {
 			return domain.NewError(domain.ErrFolderNotFound, nil)
 		}

@@ -143,60 +143,40 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 		return nil, hadImages, err
 	}
 
-	entries := make([]compressedEntry, 0, 1+len(newImgs))
-	entries = append(entries, chapterEntry)
-
-	entries, manifest, err := p.appendCandidateImages(entries, newImgs, maxBytes)
-	if err != nil {
+	plan := &candidatePlan{
+		chapter:         chapterMetaItem,
+		newRewrites:     rewrites,
+		addedImgBytes:   addedImgBytes,
+		entries:         append(make([]compressedEntry, 0, 1+len(newImgs)), chapterEntry),
+		spooledZipBytes: spooledEntryZipBytes(chapterEntry.spooled),
+	}
+	if err := p.appendCandidateImages(plan, newImgs, maxBytes); err != nil {
 		return nil, hadImages, err
 	}
 
-	navMetaBytes := chapterNavOpfUncompressedBytes(chapterIndex, chapterMetaItem, startsSection, manifest)
+	plan.navMetaBytes = chapterNavOpfUncompressedBytes(chapterIndex, chapterMetaItem, startsSection, plan.newImages)
 
-	return assembleCandidatePlan(chapterMetaItem, navMetaBytes, rewrites, manifest, addedImgBytes, entries), hadImages, nil
+	return plan, hadImages, nil
 }
 
-func (p *packer) appendCandidateImages(entries []compressedEntry, images []plannedImage, maxBytes int64) ([]compressedEntry, []imageManifestItem, error) {
-	manifest := make([]imageManifestItem, 0, len(images))
+func (p *packer) appendCandidateImages(plan *candidatePlan, images []plannedImage, maxBytes int64) error {
+	plan.newImages = make([]imageManifestItem, 0, len(images))
 	for _, img := range images {
 		imgEntry, err := p.compressEntry(imagesPrefix+img.fileName, img.asset.data, maxBytes)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
 
-		entries = append(entries, imgEntry)
-		manifest = append(manifest, imageManifestItem{
+		plan.entries = append(plan.entries, imgEntry)
+		plan.spooledZipBytes += spooledEntryZipBytes(imgEntry.spooled)
+		plan.newImages = append(plan.newImages, imageManifestItem{
 			number:    img.number,
 			fileName:  img.fileName,
 			mediaType: img.asset.format.mediaType,
 		})
 	}
 
-	return entries, manifest, nil
-}
-
-func assembleCandidatePlan(
-	chapter chapterMeta,
-	navMetaBytes int64,
-	rewrites map[string]string,
-	manifest []imageManifestItem,
-	addedImgBytes int64,
-	entries []compressedEntry,
-) *candidatePlan {
-	var spooledZipBytes int64
-	for _, e := range entries {
-		spooledZipBytes += spooledEntryZipBytes(e.spooled)
-	}
-
-	return &candidatePlan{
-		chapter:         chapter,
-		newImages:       manifest,
-		newRewrites:     rewrites,
-		addedImgBytes:   addedImgBytes,
-		entries:         entries,
-		spooledZipBytes: spooledZipBytes,
-		navMetaBytes:    navMetaBytes,
-	}
+	return nil
 }
 
 type plannedImage struct {

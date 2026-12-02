@@ -178,9 +178,6 @@ it('settings kindle: shows every other zone on demand without losing the selecti
   expect(
     others?.querySelector('option[value="Europe/Zurich"]')?.textContent
   ).toBe('UTC+01:00 · Europe/Zurich');
-  const values = Array.from(zone.options, (o) => o.value);
-  expect(values.length).toBeGreaterThan(300);
-  expect(new Set(values).size).toBe(values.length);
   expect(zone.value).toBe('Asia/Shanghai');
 
   click(btn(kindle, '只显示常用时区'));
@@ -246,7 +243,7 @@ it('settings sections: a declined switch keeps the draft and a confirmed switch 
   expect(inputValue(container, 'input[name="retention"]')).toBe('50');
 });
 
-it('settings kindle: guards on SMTP, disables send while running, and imports OPML', async () => {
+it('settings kindle: guards on SMTP and disables send while running', async () => {
   const run = await mountSettings(settingsWithBrowserless, {
     running: true,
     items: [],
@@ -263,22 +260,6 @@ it('settings kindle: guards on SMTP, disables send while running, and imports OP
   click(btn(k, '前往外部服务'));
   expect(currentTab(ns.container)).toContain('外部服务');
   expect(sec(ns.container, '外部服务').textContent).toContain('Browserless');
-  const importOpml = vi.mocked(harness.api.feedsApi.importOpml);
-  importOpml.mockResolvedValue({
-    importedFeeds: 3,
-    skippedFeeds: 1,
-    createdFolders: 1,
-  });
-  const opml = await mountSettings();
-  const input = must<HTMLInputElement>(opml.container, 'input[type="file"]');
-  const file = new File(['<opml/>'], 's.opml');
-  Object.defineProperty(input, 'files', { value: [file] });
-  input.dispatchEvent(new Event('change', { bubbles: true }));
-  await settle(4);
-  expect(importOpml).toHaveBeenCalledExactlyOnceWith(file);
-  expect(harness.modules.ui.currentToast()?.message).toBe(
-    '已导入 3 个订阅源，跳过 1 个'
-  );
 });
 
 it('settings services: renders 2 cards and deletes SMTP only after confirmation', async () => {

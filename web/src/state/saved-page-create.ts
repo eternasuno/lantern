@@ -1,6 +1,6 @@
 import { ApiError, type SavedPage, savedPagesApi } from '../api';
 
-export interface CreateSavedPageResult {
+interface CreateSavedPageResult {
   page: SavedPage;
   created: boolean;
 }

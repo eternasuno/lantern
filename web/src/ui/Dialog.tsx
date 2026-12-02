@@ -8,8 +8,6 @@ export interface DialogProps {
   open: boolean;
   title: string;
   children?: JSX.Element;
-  /** Extra classes for the dialog panel. */
-  class?: string;
   /** While busy, the dialog cannot be dismissed by Escape, close button, or a backdrop click. */
   busy?: boolean;
   onClose: () => void;
@@ -201,7 +199,7 @@ export function Dialog(props: DialogProps): JSX.Element {
             aria-labelledby={titleId}
             aria-busy={props.busy ? 'true' : undefined}
             tabindex="-1"
-            class={[PANEL_CLASSES, props.class]}
+            class={PANEL_CLASSES}
           >
             <div
               class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-base-content/20 sm:hidden"

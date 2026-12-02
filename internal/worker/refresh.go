@@ -14,11 +14,11 @@ import (
 )
 
 const (
-	defaultRefreshConcurrency  = 5
-	refreshInterval            = 30 * time.Minute
-	defaultRefreshPollInterval = time.Minute
-	releaseMaxAttempts         = 3
-	defaultReleaseBaseBackoff  = 50 * time.Millisecond
+	defaultRefreshConcurrency = 5
+	refreshInterval           = 30 * time.Minute
+	refreshPollInterval       = time.Minute
+	releaseMaxAttempts        = 3
+	releaseBaseBackoff        = 50 * time.Millisecond
 )
 
 type RefreshConfig struct {
@@ -26,26 +26,20 @@ type RefreshConfig struct {
 	Fetcher     domain.FeedFetcher
 	Parser      domain.FeedParser
 	Concurrency int
-	// PollInterval is how often idle workers look for due feeds without a Wake.
-	PollInterval time.Duration
-	Now          domain.Clock
-	OnFatal      func(error)
+	Now         domain.Clock
+	OnFatal     func(error)
 }
 
 // RefreshQueue refreshes due feeds through a bounded worker pool. The database
 // is the queue: each worker claims one due feed at a time, so no in-memory
 // queue or dedupe state exists.
 type RefreshQueue struct {
-	feeds              domain.FeedRepository
-	fetcher            domain.FeedFetcher
-	parser             domain.FeedParser
-	concurrency        int
-	pollInterval       time.Duration
-	startTicker        func(time.Duration) (<-chan time.Time, func())
-	waitBackoff        func(context.Context, time.Duration) bool
-	releaseBaseBackoff time.Duration
-	now                domain.Clock
-	onFatal            func(error)
+	feeds       domain.FeedRepository
+	fetcher     domain.FeedFetcher
+	parser      domain.FeedParser
+	concurrency int
+	now         domain.Clock
+	onFatal     func(error)
 
 	// Consecutive database failures, counted per path: an empty claim by one
 	// worker says nothing about another worker's failing refresh.
@@ -62,23 +56,14 @@ func NewRefreshQueue(cfg RefreshConfig) *RefreshQueue {
 		concurrency = defaultRefreshConcurrency
 	}
 
-	pollInterval := cfg.PollInterval
-	if pollInterval <= 0 {
-		pollInterval = defaultRefreshPollInterval
-	}
-
 	return &RefreshQueue{
-		feeds:              cfg.Feeds,
-		fetcher:            cfg.Fetcher,
-		parser:             cfg.Parser,
-		concurrency:        concurrency,
-		pollInterval:       pollInterval,
-		startTicker:        startTicker,
-		waitBackoff:        sleepWithContext,
-		releaseBaseBackoff: defaultReleaseBaseBackoff,
-		now:                cfg.Now,
-		onFatal:            cfg.OnFatal,
-		wake:               make(chan struct{}, 1),
+		feeds:       cfg.Feeds,
+		fetcher:     cfg.Fetcher,
+		parser:      cfg.Parser,
+		concurrency: concurrency,
+		now:         cfg.Now,
+		onFatal:     cfg.OnFatal,
+		wake:        make(chan struct{}, 1),
 	}
 }
 
@@ -95,20 +80,14 @@ func (q *RefreshQueue) Wake() {
 // so overdue feeds refresh immediately. They run until ctx is canceled.
 func (q *RefreshQueue) Start(ctx context.Context) {
 	for range q.concurrency {
-		q.wg.Add(1)
-
-		go func() {
-			defer q.wg.Done()
+		q.wg.Go(func() {
 			q.work(ctx)
-		}()
+		})
 	}
 
-	q.wg.Add(1)
-
-	go func() {
-		defer q.wg.Done()
-		q.runScheduler(ctx)
-	}()
+	q.wg.Go(func() {
+		tickLoop(ctx, refreshPollInterval, func(context.Context) { q.Wake() })
+	})
 
 	q.Wake()
 }
@@ -116,13 +95,6 @@ func (q *RefreshQueue) Start(ctx context.Context) {
 // Wait blocks until all workers and the scheduler started by Start have exited.
 func (q *RefreshQueue) Wait() {
 	q.wg.Wait()
-}
-
-func (q *RefreshQueue) runScheduler(ctx context.Context) {
-	ticks, stop := q.startTicker(q.pollInterval)
-	defer stop()
-
-	tickLoop(ctx, ticks, func(context.Context) { q.Wake() })
 }
 
 func (q *RefreshQueue) work(ctx context.Context) {
@@ -247,7 +219,7 @@ func resolveFeedTitle(parsedTitle string, feed domain.Feed) string {
 // due. A release that keeps failing leaves the feed marked running until the
 // next startup, so it is fatal unless the process is shutting down.
 func (q *RefreshQueue) releaseClaim(ctx context.Context, attemptID string, feedID string) {
-	backoff := q.releaseBaseBackoff
+	backoff := releaseBaseBackoff
 
 	var err error
 
@@ -259,7 +231,7 @@ func (q *RefreshQueue) releaseClaim(ctx context.Context, attemptID string, feedI
 
 		logFailure(slog.LevelError, "release feed refresh failed", err, "feed_id", feedID, "attempt", attempt)
 
-		if attempt == releaseMaxAttempts || !q.waitBackoff(ctx, backoff) {
+		if attempt == releaseMaxAttempts || !sleepWithContext(ctx, backoff) {
 			break
 		}
 

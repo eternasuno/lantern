@@ -21,7 +21,6 @@ Operator setup, the `docker-compose.yml` example, and environment variables live
 - **Single instance**: startup holds an exclusive advisory lock on `<DATA_DIR>/lantern.lock`; a second process exits with `another Lantern instance is already using DATA_DIR`, so a failed rebind during manual tests leaves the old binary serving.
 - **Data**: `/data` must be a directory or named volume (SQLite needs `-wal`/`-shm`), writable by UID `65532`.
 - **Shutdown & restarts**: `internal/app` caps graceful shutdown at `3s` (`shutdownTimeout` in `cmd/lantern`); Docker's default 10s `stop_grace_period` is only the SIGKILL backstop, so the compose example omits it (some deploy panels accept only an integer there). A persistent database failure exits non-zero and `restart: unless-stopped` restarts the container; `docker stop` never restarts it (`lantern-engineering` Fail fast rule).
-- **Schema**: Lantern is deployed; schema changes add a new goose Go migration in `internal/sqlite/migrations/` (see [database.md](database.md)) tracked in `goose_db_version`, never edit applied migrations, and preserve existing data.
 
 ## Static Serving & Routing (`internal/http`)
 

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { deferApiResult } from './support/library-api-mocks';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   feedOrder,
@@ -62,7 +62,7 @@ it('publishes all IDs and the boundary immediately, then clamps and chunks the r
 it('services only the latest pending range and clamps right padding at the list end', async () => {
   const { state } = ctx;
   await loadLater();
-  const first = deferApiResult(ctx.api.savedPagesApi.byIds);
+  const first = deferResult(ctx.api.savedPagesApi.byIds);
   state.requestWindow({ start: 30, end: 130 });
   expect(ctx.api.savedPagesApi.byIds).toHaveBeenNthCalledWith(
     1,
@@ -164,7 +164,7 @@ it('discards stale content and omissions after a generation change', async () =>
   const { state } = ctx;
   await loadLater();
   const byIds = vi.mocked(ctx.api.savedPagesApi.byIds);
-  const late = deferApiResult(byIds);
+  const late = deferResult(byIds);
   state.requestWindow({ start: 0, end: 0 });
   expect(byIds).toHaveBeenCalledTimes(1);
 

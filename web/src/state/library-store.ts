@@ -75,7 +75,7 @@ export const toLibraryArticle = (
     ? { ...(item as SavedPage), kind: 'later' }
     : { ...(item as FeedItem), kind: 'feed' };
 
-export interface LibraryArticlePatch {
+interface LibraryArticlePatch {
   read?: boolean;
   extractedContent?: string;
 }

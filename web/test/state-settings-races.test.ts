@@ -29,49 +29,47 @@ const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
   ...overrides,
 });
 
-describe('stale settings GET after remount', () => {
-  it('ignores an earlier visit GET resolving after remount and edits', async () => {
-    ctx.state.markAuthenticated();
-    const visit1 = createDraftStore();
-    let visit1Active = true;
-    const visit1Get = Promise.withResolvers<Settings>();
-    vi.mocked(ctx.api.settingsApi.get).mockReturnValueOnce(visit1Get.promise);
-    const firstLoad = ctx.state.loadSettings((loaded) => {
-      if (visit1Active)
-        visit1.setStore(() => ctx.state.draftsFromSettings(loaded));
-    });
-
-    visit1Active = false;
-    const visit2 = createDraftStore();
-    vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(makeSettings());
-    vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
-      running: false,
-      items: [],
-    });
-    await ctx.state.loadSettings((loaded) => {
-      visit2.setStore(() => ctx.state.draftsFromSettings(loaded));
-    });
-    ctx.solid.flush();
-
-    visit2.setStore((d) => ({
-      ...d,
-      retention: '42',
-      browserlessToken: 'new-secret',
-      smtpPassword: 'smtp-secret',
-    }));
-    ctx.solid.flush();
-
-    visit1Get.resolve(makeSettings({ retention: 25 }));
-    await firstLoad;
-    ctx.solid.flush();
-
-    expect(ctx.state.settings()?.retention).toBe(100);
-    expect(visit2.store.retention).toBe('42');
-    expect(visit2.store.browserlessToken).toBe('new-secret');
-    expect(visit2.store.smtpPassword).toBe('smtp-secret');
-    expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(2);
-    expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(1);
+it('ignores an earlier visit GET resolving after remount and edits', async () => {
+  ctx.state.markAuthenticated();
+  const visit1 = createDraftStore();
+  let visit1Active = true;
+  const visit1Get = Promise.withResolvers<Settings>();
+  vi.mocked(ctx.api.settingsApi.get).mockReturnValueOnce(visit1Get.promise);
+  const firstLoad = ctx.state.loadSettings((loaded) => {
+    if (visit1Active)
+      visit1.setStore(() => ctx.state.draftsFromSettings(loaded));
   });
+
+  visit1Active = false;
+  const visit2 = createDraftStore();
+  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(makeSettings());
+  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
+    running: false,
+    items: [],
+  });
+  await ctx.state.loadSettings((loaded) => {
+    visit2.setStore(() => ctx.state.draftsFromSettings(loaded));
+  });
+  ctx.solid.flush();
+
+  visit2.setStore((d) => ({
+    ...d,
+    retention: '42',
+    browserlessToken: 'new-secret',
+    smtpPassword: 'smtp-secret',
+  }));
+  ctx.solid.flush();
+
+  visit1Get.resolve(makeSettings({ retention: 25 }));
+  await firstLoad;
+  ctx.solid.flush();
+
+  expect(ctx.state.settings()?.retention).toBe(100);
+  expect(visit2.store.retention).toBe('42');
+  expect(visit2.store.browserlessToken).toBe('new-secret');
+  expect(visit2.store.smtpPassword).toBe('smtp-secret');
+  expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(2);
+  expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(1);
 });
 
 const runningSends = (id: string): KindleSends => ({

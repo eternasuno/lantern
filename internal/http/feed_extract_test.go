@@ -98,18 +98,24 @@ func TestFeedItemExtractCoalescesAndFirstWriterWins(t *testing.T) {
 	waitForExtractWaiters(t, h.handler.(*server).extracts, item.ID, 2)
 
 	// Simulate an independent worker winning the race before extract finishes.
-	if _, wrote, err := h.db.FeedItems().SaveExtractedContentIfEmpty(context.Background(), item.ID, "<p>first</p>"); err != nil || !wrote {
-		t.Fatalf("first writer failed: wrote=%v err=%v", wrote, err)
-	}
-
+	const firstContent = "<p>first</p>"
+	first, err := h.db.FeedItems().SaveExtractedContentIfEmpty(context.Background(), item.ID, firstContent)
 	close(release)
 	wg.Wait()
+
+	if err != nil {
+		t.Fatalf("first writer: %v", err)
+	}
+
+	if first == nil || first.ExtractedContent == nil || *first.ExtractedContent != firstContent {
+		t.Fatalf("first writer returned %+v, want content %q", first, firstContent)
+	}
 
 	for i, r := range rec {
 		requireStatus(t, r, http.StatusOK)
 		var resp itemResponse[feedItemJSON]
 		decodeBody(t, r, &resp)
-		if resp.Item == nil || resp.Item.ExtractedContent == nil || *resp.Item.ExtractedContent != "<p>first</p>" {
+		if resp.Item == nil || resp.Item.ExtractedContent == nil || *resp.Item.ExtractedContent != firstContent {
 			t.Fatalf("response %d = %+v, want first-writer content", i, resp.Item)
 		}
 	}

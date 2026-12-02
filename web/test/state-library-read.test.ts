@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
@@ -20,141 +20,129 @@ beforeEach(async () => {
   await ctx.reset();
 });
 
-describe('optimistic read toggle', () => {
-  it('marks a row read optimistically and keeps it under the unread filter', async () => {
-    const { state, solid } = ctx;
-    const items = [makePage({ id: uuid(1018) })];
-    vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
-      savedOrder(items, B)
-    );
-    vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
-    await loadWindowedScope(state, { kind: 'later' }, true);
-    ctx.queueSidebar({ saved: 1 });
-    await state.refreshSidebar();
-    solid.flush();
+it('read toggle: marks a row read optimistically and keeps it under the unread filter', async () => {
+  const { state, solid } = ctx;
+  const items = [makePage({ id: uuid(1018) })];
+  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
+    savedOrder(items, B)
+  );
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
+  await loadWindowedScope(state, { kind: 'later' }, true);
+  ctx.queueSidebar({ saved: 1 });
+  await state.refreshSidebar();
+  solid.flush();
 
-    vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
-    await expect(state.toggleArticleRead(uuid(1018), true)).resolves.toBe(true);
-    solid.flush();
+  vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
+  await expect(state.toggleArticleRead(uuid(1018), true)).resolves.toBe(true);
+  solid.flush();
 
-    expect(state.rowIds()).toHaveLength(1);
-    expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
-    expect(state.savedUnreadCount()).toBe(0);
-    expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
-      uuid(1018),
-      true
-    );
-  });
+  expect(state.rowIds()).toHaveLength(1);
+  expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
+  expect(state.savedUnreadCount()).toBe(0);
+  expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
+    uuid(1018),
+    true
+  );
 });
 
-describe('feed item read toggle', () => {
-  it('marks a feed item read through the feed-items endpoint', async () => {
-    const { state, solid } = ctx;
-    await ctx.queueLoadedLibrary({
-      scope: { kind: 'all' },
-      items: [makeItem({ id: uuid(1007), feedId: uuid(1001) })],
-      feeds: [makeFeed({ id: uuid(1001) })],
-      counts: [{ feedId: uuid(1001), count: 1 }],
-    });
+it('marks a feed item read through the feed-items endpoint', async () => {
+  const { state, solid } = ctx;
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'all' },
+    items: [makeItem({ id: uuid(1007), feedId: uuid(1001) })],
+    feeds: [makeFeed({ id: uuid(1001) })],
+    counts: [{ feedId: uuid(1001), count: 1 }],
+  });
 
-    vi.mocked(ctx.api.feedItemsApi.setRead).mockResolvedValueOnce(undefined);
-    await expect(state.toggleArticleRead(uuid(1007), true)).resolves.toBe(true);
-    solid.flush();
+  vi.mocked(ctx.api.feedItemsApi.setRead).mockResolvedValueOnce(undefined);
+  await expect(state.toggleArticleRead(uuid(1007), true)).resolves.toBe(true);
+  solid.flush();
 
-    expect(ctx.api.feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith(
+  expect(ctx.api.feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith(
+    uuid(1007),
+    true
+  );
+  expect(state.feedUnreadCount(uuid(1001))).toBe(0);
+  expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
+});
+
+it('read toggle: is a no-op when the read state already matches', async () => {
+  const { state } = ctx;
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'later' },
+    items: [makePage({ id: uuid(1018), read: true })],
+  });
+
+  await expect(state.toggleArticleRead(uuid(1018), true)).resolves.toBe(true);
+  expect(ctx.api.savedPagesApi.setRead).not.toHaveBeenCalled();
+  expect(ctx.api.savedPagesApi.order).toHaveBeenCalledTimes(1);
+  expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
+});
+
+it('restores the confirmed state and counts of a failed read toggle', async () => {
+  const { state, solid, ui, i18n } = ctx;
+  const items = [makePage({ id: uuid(1018) })];
+  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
+    savedOrder(items, B)
+  );
+  vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
+  await loadWindowedScope(state, { kind: 'later' }, false);
+  ctx.queueSidebar({ saved: 1 });
+  await state.refreshSidebar();
+  solid.flush();
+
+  const req = deferResult(ctx.api.savedPagesApi.setRead);
+  const toggling = state.toggleArticleRead(uuid(1018), true);
+  solid.flush();
+  expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
+  expect(state.savedUnreadCount()).toBe(0);
+
+  req.reject(new ctx.api.ApiError('SavedPageRepositoryError', 500));
+  await expect(toggling).resolves.toBe(false);
+  solid.flush();
+
+  expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
+    uuid(1018),
+    true
+  );
+  expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
+  expect(state.articleById(state.rowIds()[0])?.read).toBe(false);
+  expect(state.savedUnreadCount()).toBe(1);
+  expect(ui.currentToast()?.variant).toBe('error');
+  expect(ui.currentToast()?.message).toBe(
+    i18n.translateErrorCode('SavedPageRepositoryError')
+  );
+});
+
+it('marks every cached unread row through the visible end in one batch', async () => {
+  const { state, solid } = ctx;
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'all' },
+    items: [
+      makeItem({ id: uuid(1007), feedId: uuid(1001) }),
+      makeItem({ id: uuid(1008), feedId: uuid(1001) }),
+      makeItem({ id: uuid(1009), feedId: uuid(1001), read: true }),
+    ],
+    feeds: [makeFeed({ id: uuid(1001) })],
+    counts: [{ feedId: uuid(1001), count: 2 }],
+  });
+
+  vi.mocked(ctx.api.feedItemsApi.markIdsRead).mockResolvedValueOnce(undefined);
+  state.markReadAbove();
+  solid.flush();
+  await vi.waitFor(() =>
+    expect(ctx.api.feedItemsApi.markIdsRead).toHaveBeenCalledExactlyOnceWith([
       uuid(1007),
-      true
-    );
-    expect(state.feedUnreadCount(uuid(1001))).toBe(0);
-    expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
-  });
-});
+      uuid(1008),
+    ])
+  );
+  expect(
+    state.rowIds().every((id) => state.articleById(id)?.read === true)
+  ).toBe(true);
+  expect(state.feedUnreadCount(uuid(1001))).toBe(0);
 
-describe('read no-op', () => {
-  it('is a no-op when the read state already matches', async () => {
-    const { state } = ctx;
-    await ctx.queueLoadedLibrary({
-      scope: { kind: 'later' },
-      items: [makePage({ id: uuid(1018), read: true })],
-    });
-
-    await expect(state.toggleArticleRead(uuid(1018), true)).resolves.toBe(true);
-    expect(ctx.api.savedPagesApi.setRead).not.toHaveBeenCalled();
-    expect(ctx.api.savedPagesApi.order).toHaveBeenCalledTimes(1);
-    expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('read toggle rollback', () => {
-  it('restores the confirmed state and counts of a failed read toggle', async () => {
-    const { state, solid, ui, i18n } = ctx;
-    const items = [makePage({ id: uuid(1018) })];
-    vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
-      savedOrder(items, B)
-    );
-    vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({ items });
-    await loadWindowedScope(state, { kind: 'later' }, false);
-    ctx.queueSidebar({ saved: 1 });
-    await state.refreshSidebar();
-    solid.flush();
-
-    const req = deferResult(ctx.api.savedPagesApi.setRead);
-    const toggling = state.toggleArticleRead(uuid(1018), true);
-    solid.flush();
-    expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
-    expect(state.savedUnreadCount()).toBe(0);
-
-    req.reject(new ctx.api.ApiError('SavedPageRepositoryError', 500));
-    await expect(toggling).resolves.toBe(false);
-    solid.flush();
-
-    expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
-      uuid(1018),
-      true
-    );
-    expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
-    expect(state.articleById(state.rowIds()[0])?.read).toBe(false);
-    expect(state.savedUnreadCount()).toBe(1);
-    expect(ui.currentToast()?.variant).toBe('error');
-    expect(ui.currentToast()?.message).toBe(
-      i18n.translateErrorCode('SavedPageRepositoryError')
-    );
-  });
-});
-
-describe('mark read above', () => {
-  it('marks every cached unread row through the visible end in one batch', async () => {
-    const { state, solid } = ctx;
-    await ctx.queueLoadedLibrary({
-      scope: { kind: 'all' },
-      items: [
-        makeItem({ id: uuid(1007), feedId: uuid(1001) }),
-        makeItem({ id: uuid(1008), feedId: uuid(1001) }),
-        makeItem({ id: uuid(1009), feedId: uuid(1001), read: true }),
-      ],
-      feeds: [makeFeed({ id: uuid(1001) })],
-      counts: [{ feedId: uuid(1001), count: 2 }],
-    });
-
-    vi.mocked(ctx.api.feedItemsApi.markIdsRead).mockResolvedValueOnce(
-      undefined
-    );
-    state.markReadAbove();
-    solid.flush();
-    await vi.waitFor(() =>
-      expect(ctx.api.feedItemsApi.markIdsRead).toHaveBeenCalledExactlyOnceWith([
-        uuid(1007),
-        uuid(1008),
-      ])
-    );
-    expect(
-      state.rowIds().every((id) => state.articleById(id)?.read === true)
-    ).toBe(true);
-    expect(state.feedUnreadCount(uuid(1001))).toBe(0);
-
-    state.markReadAbove();
-    expect(ctx.api.feedItemsApi.markIdsRead).toHaveBeenCalledTimes(1);
-  });
+  state.markReadAbove();
+  expect(ctx.api.feedItemsApi.markIdsRead).toHaveBeenCalledTimes(1);
 });
 
 const loadPartiallyCachedFeedList = async (feedId: string) => {
@@ -217,24 +205,22 @@ it('marks cached and uncached IDs through the visible end and reconciles counts 
   stopPolling();
 });
 
-describe('mark read above rollback', () => {
-  it('rolls back a failed mark-read-above', async () => {
-    const { state, solid, ui } = ctx;
-    await ctx.queueLoadedLibrary({
-      scope: { kind: 'later' },
-      items: [makePage({ id: uuid(1018) })],
-      saved: 1,
-    });
-
-    vi.mocked(ctx.api.savedPagesApi.setRead).mockRejectedValueOnce(
-      new ctx.api.ApiError('SavedPageRepositoryError', 500)
-    );
-    state.markReadAbove();
-    await vi.waitFor(() => expect(ui.currentToast()).not.toBeNull());
-    solid.flush();
-
-    expect(state.articleById(state.rowIds()[0])?.read).toBe(false);
-    expect(state.savedUnreadCount()).toBe(1);
-    expect(ui.currentToast()?.variant).toBe('error');
+it('rolls back a failed mark-read-above', async () => {
+  const { state, solid, ui } = ctx;
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'later' },
+    items: [makePage({ id: uuid(1018) })],
+    saved: 1,
   });
+
+  vi.mocked(ctx.api.savedPagesApi.setRead).mockRejectedValueOnce(
+    new ctx.api.ApiError('SavedPageRepositoryError', 500)
+  );
+  state.markReadAbove();
+  await vi.waitFor(() => expect(ui.currentToast()).not.toBeNull());
+  solid.flush();
+
+  expect(state.articleById(state.rowIds()[0])?.read).toBe(false);
+  expect(state.savedUnreadCount()).toBe(1);
+  expect(ui.currentToast()?.variant).toBe('error');
 });

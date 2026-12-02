@@ -199,16 +199,23 @@ describe('malformed endpoint payloads', () => {
 });
 
 const V4 = '019363b8-0000-4000-8000-000000000000';
-const BAD_BOUNDARIES = ['', 'abc', V4, '019363B8-0000-7000-8000-000000000000'];
 const BOUNDARY_ENDPOINTS: Array<
-  [() => Promise<unknown>, (b: string) => unknown]
+  [string, () => Promise<unknown>, (boundary: string) => unknown]
 > = [
-  [spList, (boundary) => ({ ids: [], boundary })],
-  [fList, (boundary) => ({ groups: [], boundary })],
-  [dList, (boundary) => ({ groups: [], boundary })],
-  [feedItemsApi.order, (boundary) => ({ groups: [], boundary })],
-  [fCounts, (boundary) => ({ items: COUNTS_OK, boundary })],
-  [spUnread, (boundary) => ({ count: 3, boundary })],
+  ['saved-page order', spList, (boundary) => ({ ids: [], boundary })],
+  ['single-feed order', fList, (boundary) => ({ groups: [], boundary })],
+  ['folder order', dList, (boundary) => ({ groups: [], boundary })],
+  [
+    'all-feed order',
+    feedItemsApi.order,
+    (boundary) => ({ groups: [], boundary }),
+  ],
+  [
+    'feed unread counts',
+    fCounts,
+    (boundary) => ({ items: COUNTS_OK, boundary }),
+  ],
+  ['saved-page unread count', spUnread, (boundary) => ({ count: 3, boundary })],
 ];
 
 describe('boundary UUIDv7 validation', () => {
@@ -227,16 +234,14 @@ describe('boundary UUIDv7 validation', () => {
     expect(isUuidV7(value)).toBe(expected);
   });
 
-  it.each(BAD_BOUNDARIES)(
-    'rejects boundary %j on every boundary-bearing endpoint',
-    async (boundary) => {
-      for (const [run, body] of BOUNDARY_ENDPOINTS) {
-        fetchMock.mockResolvedValueOnce(jsonResponse(body(boundary), 200));
-        await expect(run()).rejects.toMatchObject({
-          code: 'InvalidResponse',
-          status: 200,
-        });
-      }
+  it.each(BOUNDARY_ENDPOINTS)(
+    'rejects a UUIDv4 boundary in %s',
+    async (_, run, body) => {
+      fetchMock.mockResolvedValueOnce(jsonResponse(body(V4), 200));
+      await expect(run()).rejects.toMatchObject({
+        code: 'InvalidResponse',
+        status: 200,
+      });
     }
   );
 });

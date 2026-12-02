@@ -8,7 +8,7 @@ import { SubscribeUrlForm } from './SubscribeUrlForm';
 import { previewFeedUrl, subscribeToPreviewed } from './subscribeActions';
 import { createSubscribeState } from './subscribeState';
 
-export interface SubscribeFeedDialogProps {
+interface SubscribeFeedDialogProps {
   open: boolean;
   folders: ReadonlyArray<Folder>;
   existingFeeds: ReadonlyArray<Feed>;

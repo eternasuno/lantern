@@ -1,5 +1,5 @@
 import { flush } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   ApiError,
   type Feed,
@@ -166,113 +166,103 @@ it('shows a compact window retry above the list and keeps its rows mounted', asy
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 
-describe('ArticleListHeader unread toggle', () => {
-  it('renders 1-click unread toggle with aria-pressed before mark-loaded-read', () => {
-    const onToggleUnread = vi.fn();
-    const off = mountHeader(false, { onToggleUnread });
-    const unreadBtn = ariaBtn(off, '只显示未读');
-    const markReadBtn = ariaBtn(off, '将以上文章标为已读');
-    expect(unreadBtn?.getAttribute('aria-pressed')).toBe('false');
-    expect(
-      (unreadBtn?.compareDocumentPosition(markReadBtn as Node) ?? 0) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    unreadBtn?.click();
-    expect(onToggleUnread).toHaveBeenCalledTimes(1);
+it('ArticleListHeader renders the unread toggle with aria-pressed before mark-loaded-read', () => {
+  const onToggleUnread = vi.fn();
+  const off = mountHeader(false, { onToggleUnread });
+  const unreadBtn = ariaBtn(off, '只显示未读');
+  const markReadBtn = ariaBtn(off, '将以上文章标为已读');
+  expect(unreadBtn?.getAttribute('aria-pressed')).toBe('false');
+  expect(
+    (unreadBtn?.compareDocumentPosition(markReadBtn as Node) ?? 0) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  unreadBtn?.click();
+  expect(onToggleUnread).toHaveBeenCalledTimes(1);
 
-    const on = mountHeader(true);
-    const activeBtn = ariaBtn(on, '只显示未读');
-    expect(activeBtn?.getAttribute('aria-pressed')).toBe('true');
-  });
+  const on = mountHeader(true);
+  const activeBtn = ariaBtn(on, '只显示未读');
+  expect(activeBtn?.getAttribute('aria-pressed')).toBe('true');
 });
 
-describe('ArticleListHeader failure menu', () => {
-  it('renders failure menu outside heading with delete item calling onDeleteFeed', async () => {
-    const feed = makeFeed();
-    vi.mocked(feedsApi.list).mockResolvedValueOnce([feed]);
-    vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
-    vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
-      items: [],
-      boundary,
-    });
-    vi.mocked(savedPagesApi.unreadCount).mockResolvedValueOnce({
-      count: 0,
-      boundary,
-    });
-    await state.refreshSidebar();
-
-    const onDeleteFeed = vi.fn();
-    const container = mountHeader(false, {
-      scope: { kind: 'feed', feedId: 'f1' },
-      onDeleteFeed,
-    });
-    const heading = container.querySelector('h2');
-    expect(heading?.textContent).toContain('Broken Feed');
-    expect(heading?.querySelector('button')).toBeNull();
-
-    const trigger = ariaBtn(container, '重试刷新');
-    expect(trigger?.querySelector('[title="Gateway Timeout"]')).not.toBeNull();
-    trigger?.click();
-    flush();
-    expect(container.querySelector('[role="menu"] p')).toBeNull();
-    expect(container.textContent).toContain('Gateway Timeout');
-    expect(container.textContent).toContain('删除 RSS 源');
-    clickButton(container, '删除 RSS 源');
-    expect(onDeleteFeed).toHaveBeenCalledWith(feed);
+it('ArticleListHeader keeps the failure menu outside the heading and calls onDeleteFeed', async () => {
+  const feed = makeFeed();
+  vi.mocked(feedsApi.list).mockResolvedValueOnce([feed]);
+  vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
+  vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
+    items: [],
+    boundary,
   });
+  vi.mocked(savedPagesApi.unreadCount).mockResolvedValueOnce({
+    count: 0,
+    boundary,
+  });
+  await state.refreshSidebar();
+
+  const onDeleteFeed = vi.fn();
+  const container = mountHeader(false, {
+    scope: { kind: 'feed', feedId: 'f1' },
+    onDeleteFeed,
+  });
+  const heading = container.querySelector('h2');
+  expect(heading?.textContent).toContain('Broken Feed');
+  expect(heading?.querySelector('button')).toBeNull();
+
+  const trigger = ariaBtn(container, '重试刷新');
+  expect(trigger?.querySelector('[title="Gateway Timeout"]')).not.toBeNull();
+  trigger?.click();
+  flush();
+  expect(container.querySelector('[role="menu"] p')).toBeNull();
+  expect(container.textContent).toContain('Gateway Timeout');
+  expect(container.textContent).toContain('删除 RSS 源');
+  clickButton(container, '删除 RSS 源');
+  expect(onDeleteFeed).toHaveBeenCalledWith(feed);
 });
 
-describe('ArticleRow feed read toggle', () => {
-  it('renders a stable read toggle and no hover quick actions', () => {
-    const container = mount(() => (
-      <ArticleRow
-        row={{
-          kind: 'feed',
-          id: 'i1',
-          feedId: 'f1',
-          url: 'https://example.com/i1',
-          title: 'Feed Post',
-          content: '<p>Body</p>',
-          read: false,
-        }}
-        scope={{ kind: 'all' }}
-        unreadOnly={false}
-        active={false}
-        onNavigate={vi.fn()}
-      />
-    ));
+it('ArticleRow keeps the feed read toggle stable and omits hover quick actions', () => {
+  const container = mount(() => (
+    <ArticleRow
+      row={{
+        kind: 'feed',
+        id: 'i1',
+        feedId: 'f1',
+        url: 'https://example.com/i1',
+        title: 'Feed Post',
+        content: '<p>Body</p>',
+        read: false,
+      }}
+      scope={{ kind: 'all' }}
+      unreadOnly={false}
+      active={false}
+      onNavigate={vi.fn()}
+    />
+  ));
 
-    expect(ariaBtn(container, '已读')?.getAttribute('aria-pressed')).toBe(
-      'false'
-    );
-    expect(ariaBtn(container, '标为已读')).toBeNull();
-    expect(ariaBtn(container, '保存到稍后阅读')).toBeNull();
-    expect(ariaBtn(container, '打开原文')).toBeNull();
-  });
+  expect(ariaBtn(container, '已读')?.getAttribute('aria-pressed')).toBe(
+    'false'
+  );
+  expect(ariaBtn(container, '标为已读')).toBeNull();
+  expect(ariaBtn(container, '保存到稍后阅读')).toBeNull();
+  expect(ariaBtn(container, '打开原文')).toBeNull();
 });
 
-describe('ArticleRow saved page and read toggle', () => {
-  it('keeps the read label stable for saved pages', () => {
-    const container = mount(() => (
-      <ArticleRow
-        row={{
-          kind: 'later',
-          id: 'p1',
-          url: 'https://example.com/p1',
-          title: 'Saved Post',
-          content: '<p>Body</p>',
-          read: true,
-        }}
-        scope={{ kind: 'later' }}
-        unreadOnly={false}
-        active={false}
-        onNavigate={vi.fn()}
-      />
-    ));
+it('ArticleRow keeps the read label stable for saved pages', () => {
+  const container = mount(() => (
+    <ArticleRow
+      row={{
+        kind: 'later',
+        id: 'p1',
+        url: 'https://example.com/p1',
+        title: 'Saved Post',
+        content: '<p>Body</p>',
+        read: true,
+      }}
+      scope={{ kind: 'later' }}
+      unreadOnly={false}
+      active={false}
+      onNavigate={vi.fn()}
+    />
+  ));
 
-    expect(ariaBtn(container, '已读')?.getAttribute('aria-pressed')).toBe(
-      'true'
-    );
-    expect(ariaBtn(container, '标为未读')).toBeNull();
-  });
+  expect(ariaBtn(container, '已读')?.getAttribute('aria-pressed')).toBe('true');
+  expect(ariaBtn(container, '标为未读')).toBeNull();
 });

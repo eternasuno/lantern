@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, vi } from 'vitest';
-import { deferApiResult } from './library-api-mocks';
+import { deferResult } from './d-state-mocks';
 import {
   createStateTestContext,
   makeFeed,
@@ -66,7 +66,7 @@ export const loadLater = async (unread = false): Promise<void> => {
 export const startLiveRequest = <Args extends Array<unknown>, Result>(
   order: (...args: Args) => Promise<Result>
 ) => {
-  const pending = deferApiResult(order);
+  const pending = deferResult(order);
   ctx.queueSidebar();
   becomeVisible();
 

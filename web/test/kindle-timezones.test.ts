@@ -23,12 +23,10 @@ afterEach(() => {
   setLocale('zh-CN');
 });
 
-describe('COMMON_TIMEZONES', () => {
-  it('lists only zones the engine knows, each once', () => {
-    const zones = COMMON_TIMEZONES.map((entry) => entry.zone);
-    expect(() => zones.map(canonical)).not.toThrow();
-    expect(new Set(zones.map(canonical)).size).toBe(zones.length);
-  });
+it('COMMON_TIMEZONES lists only zones the engine knows, each once', () => {
+  const zones = COMMON_TIMEZONES.map((entry) => entry.zone);
+  expect(() => zones.map(canonical)).not.toThrow();
+  expect(new Set(zones.map(canonical)).size).toBe(zones.length);
 });
 
 describe('timezoneGroups', () => {
@@ -71,18 +69,24 @@ describe('timezoneGroups', () => {
     expect(label(JANUARY)).toBe('UTC-05:00 · New York / Toronto');
     expect(label(JULY)).toBe('UTC-04:00 · New York / Toronto');
   });
+});
 
-  it('adds every remaining zone, sorted by offset, only when asked', () => {
-    const groups = timezoneGroups('UTC', 'UTC', true, JANUARY);
-    const all = [...groups.current, ...groups.common, ...groups.others].map(
-      (option) => canonical(option.value)
-    );
+it('timezoneGroups adds every remaining zone, sorted by offset, only when asked', () => {
+  const groups = timezoneGroups('UTC', 'UTC', true, JANUARY);
+  const shownByDefault = [...groups.current, ...groups.common].map((option) =>
+    canonical(option.value)
+  );
+  const others = groups.others.map((option) => canonical(option.value));
+  const all = [...shownByDefault, ...others];
+  const remaining = ['UTC', ...Intl.supportedValuesOf('timeZone')]
+    .map(canonical)
+    .filter((zone) => !shownByDefault.includes(zone));
 
-    expect(new Set(all).size).toBe(all.length);
-    expect(groups.others.some((o) => o.value === 'Europe/Zurich')).toBe(true);
-    const offsets = groups.others.map((option) => offsetOf(option.label));
-    expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
-  });
+  expect(new Set(all).size).toBe(all.length);
+  expect(new Set(others)).toEqual(new Set(remaining));
+  expect(groups.others.some((o) => o.value === 'Europe/Zurich')).toBe(true);
+  const offsets = groups.others.map((option) => offsetOf(option.label));
+  expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
 });
 
 describe('browserTimezone', () => {

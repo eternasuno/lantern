@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { must } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
 import {
   installMetrics,
@@ -67,16 +68,6 @@ const mockPages = () => {
   };
 };
 
-const requireElement = <T extends HTMLElement>(
-  root: ParentNode,
-  selector: string
-): T => {
-  const element = root.querySelector<T>(selector);
-  if (element === null) throw new Error(`Missing ${selector}`);
-
-  return element;
-};
-
 const settle = async (): Promise<void> => {
   await app.settle();
   await vi.advanceTimersToNextFrame();
@@ -101,22 +92,22 @@ const mountLibrary = async (wide: boolean) => {
     ...data,
     media,
     history,
-    list: requireElement(container, '[data-panel="list"]'),
-    reader: requireElement(container, '[data-panel="reader"]'),
-    sidebar: requireElement(container, '[data-panel="sidebar"]'),
+    list: must<HTMLElement>(container, '[data-panel="list"]'),
+    reader: must<HTMLElement>(container, '[data-panel="reader"]'),
+    sidebar: must<HTMLElement>(container, '[data-panel="sidebar"]'),
   };
 };
 
 type Library = Awaited<ReturnType<typeof mountLibrary>>;
 
 const scrollerIn = (list: HTMLElement): HTMLElement =>
-  requireElement(list, '.overflow-y-auto');
+  must(list, '.overflow-y-auto');
 
 const rowLink = (list: HTMLElement, id: string): HTMLAnchorElement =>
-  requireElement(list, `[data-index] a[href="/later/${id}?all"]`);
+  must(list, `[data-index] a[href="/later/${id}?all"]`);
 
 const readerButton = (library: Library, label: string): HTMLButtonElement =>
-  requireElement(library.reader, `button[aria-label="${label}"]`);
+  must(library.reader, `button[aria-label="${label}"]`);
 
 const rowTop = (list: HTMLElement, row: HTMLElement): number =>
   Number.parseFloat(row.style.transform.slice('translateY('.length)) -
@@ -171,7 +162,7 @@ it('unmounts the narrow list and reveals the last article read after Next', asyn
   await backToList(library);
 
   expect(list.classList.contains('hidden')).toBe(false);
-  const row = requireElement<HTMLElement>(
+  const row = must<HTMLElement>(
     list,
     `[data-index]:has(a[href="/later/${initial[5].id}?all"])`
   );
@@ -203,7 +194,7 @@ it('fetches the restored window first after a live insertion while hidden', asyn
   expect(rows[0].contains(rowLink(list, initial[35].id))).toBe(true);
   expect(rowTop(list, rows[0])).toBe(offset);
   const ids = rows.map((row) =>
-    requireElement<HTMLAnchorElement>(row, 'a').pathname.split('/').at(-1)
+    must<HTMLAnchorElement>(row, 'a').pathname.split('/').at(-1)
   );
   const firstBatch = byIds.mock.calls[0]?.[0];
   expect(firstBatch).toEqual(expect.arrayContaining(ids));
@@ -272,9 +263,12 @@ it('leaves focus on the page after an ordinary blur when the list hides', async 
 it('leaves focus in the open dialog when a route change hides and shows the list', async () => {
   const library = await mountLibrary(false);
   const { history, list, sidebar, initial } = library;
-  requireElement(sidebar, 'button[aria-label="新增 RSS 订阅"]').click();
+  must<HTMLButtonElement>(
+    sidebar,
+    'button[aria-label="新增 RSS 订阅"]'
+  ).click();
   await settle();
-  const field = requireElement(document, '[role="dialog"] input');
+  const field = must(document, '[role="dialog"] input');
   expect(document.activeElement).toBe(field);
 
   history.set({ value: `/later/${initial[1].id}?all` });

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { deferApiResult } from './support/library-api-mocks';
+import { deferResult } from './support/d-state-mocks';
 import {
   ctx,
   feed,
@@ -19,7 +19,7 @@ it('discards a response after a folder move and overlays the pending move on the
   );
   await ctx.state.loadScopeFirstPage(folder, false);
   const stale = startLiveRequest(ctx.api.foldersApi.itemsOrder);
-  const move = deferApiResult(ctx.api.feedsApi.moveToFolder);
+  const move = deferResult(ctx.api.feedsApi.moveToFolder);
   const moving = ctx.state.moveFeedToFolder(feed, null);
   stale.resolve(feedOrder([feedItem], liveBoundary));
   await settle();
@@ -60,7 +60,7 @@ it('discards a live folder response dispatched before the pending move settled',
     feedOrder([feedItem], initialBoundary)
   );
   await ctx.state.loadScopeFirstPage(folder, false);
-  const move = deferApiResult(ctx.api.feedsApi.moveToFolder);
+  const move = deferResult(ctx.api.feedsApi.moveToFolder);
   const moving = ctx.state.moveFeedToFolder(feed, null);
   const stale = startLiveRequest(ctx.api.foldersApi.itemsOrder);
   move.resolve(undefined);

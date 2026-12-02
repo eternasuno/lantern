@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { ApiError, savedPagesApi } from '../src/api';
 import { createOrFindSavedPage } from '../src/state/saved-page-create';
 
@@ -10,32 +10,28 @@ const page = {
   read: false,
 };
 
-describe('createOrFindSavedPage create and conflict lookup', () => {
-  it('resolves 409 SavedPageAlreadyExists by id instead of redacted URL lookup', async () => {
-    const privateUrl = 'https://user:pass@example.com/private';
-    vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-      new ApiError(
-        'SavedPageAlreadyExists',
-        409,
-        'https://[redacted]@example.com/private',
-        page.id
-      )
-    );
-    vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(page);
+it('createOrFindSavedPage: resolves 409 SavedPageAlreadyExists by id instead of redacted URL lookup', async () => {
+  const privateUrl = 'https://user:pass@example.com/private';
+  vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
+    new ApiError(
+      'SavedPageAlreadyExists',
+      409,
+      'https://[redacted]@example.com/private',
+      page.id
+    )
+  );
+  vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(page);
 
-    await expect(createOrFindSavedPage(privateUrl)).resolves.toEqual({
-      page,
-      created: false,
-    });
-
-    expect(savedPagesApi.create).toHaveBeenCalledExactlyOnceWith(privateUrl);
-    expect(savedPagesApi.getById).toHaveBeenCalledExactlyOnceWith(page.id);
-    expect(
-      vi.mocked(savedPagesApi.create).mock.invocationCallOrder[0]
-    ).toBeLessThan(
-      vi.mocked(savedPagesApi.getById).mock.invocationCallOrder[0]
-    );
+  await expect(createOrFindSavedPage(privateUrl)).resolves.toEqual({
+    page,
+    created: false,
   });
+
+  expect(savedPagesApi.create).toHaveBeenCalledExactlyOnceWith(privateUrl);
+  expect(savedPagesApi.getById).toHaveBeenCalledExactlyOnceWith(page.id);
+  expect(
+    vi.mocked(savedPagesApi.create).mock.invocationCallOrder[0]
+  ).toBeLessThan(vi.mocked(savedPagesApi.getById).mock.invocationCallOrder[0]);
 });
 
 it('propagates the saved-page limit error with its translated copy', async () => {

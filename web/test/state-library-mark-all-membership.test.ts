@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { deferApiCall } from './support/mark-all-mocks';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   makeFeed,
@@ -32,7 +32,7 @@ it('refreshes the open article of a feed moved out of the folder after mark-all 
   });
   await state.loadScopeFirstPage({ kind: 'folder', folderId: 'A' }, false);
   solid.flush();
-  const markAll = deferApiCall(foldersApi.markAllRead);
+  const markAll = deferResult(foldersApi.markAllRead);
   const item = makeItem({ id: B1, feedId: uuid(1001) });
   vi.mocked(feedItemsApi.getById)
     .mockResolvedValueOnce(item)

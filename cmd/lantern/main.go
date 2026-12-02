@@ -170,11 +170,9 @@ func recoverStartupState(ctx context.Context, store *sqlite.Store, clock domain.
 func startWorkers(appCtx context.Context, cancelApp context.CancelFunc, deps appDependencies) func() {
 	var schedulerWG sync.WaitGroup
 	deps.refreshQueue.Start(appCtx)
-	schedulerWG.Add(1)
-	go func() {
-		defer schedulerWG.Done()
+	schedulerWG.Go(func() {
 		deps.kindleSender.StartScheduler(appCtx)
-	}()
+	})
 
 	return func() {
 		cancelApp()

@@ -60,7 +60,7 @@ export function ArticleListLoading(props: {
   );
 }
 
-export interface ArticleListEmptyProps {
+interface ArticleListEmptyProps {
   scope: LibraryScope;
   unreadOnly: boolean;
   copy: EmptyCopy;

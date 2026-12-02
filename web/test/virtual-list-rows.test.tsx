@@ -1,26 +1,8 @@
 import { render } from '@solidjs/web';
-import { createStore, flush } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSignal, flush } from 'solid-js';
+import { afterEach, expect, it, vi } from 'vitest';
 import { VirtualList } from '../src/ui';
 import { installResizeObserver, sizeScroller } from './support/virtual-helpers';
-
-interface RowItem {
-  id: string;
-  read: boolean;
-}
-
-interface Rows {
-  byId: Record<string, RowItem>;
-  ids: Array<string>;
-}
-
-const makeRows = (prefix: string, length: number): Rows => {
-  const ids = Array.from({ length }, (_, index) => `${prefix}${index}`);
-  return {
-    byId: Object.fromEntries(ids.map((id) => [id, { id, read: false }])),
-    ids,
-  };
-};
 
 interface MountedRows {
   scroller: HTMLDivElement;
@@ -30,10 +12,7 @@ interface MountedRows {
 
 let disposers: Array<() => void> = [];
 
-const mountRows = (
-  rows: Rows,
-  renderCounts: Map<string, number>
-): MountedRows => {
+const mountRows = (keys: () => ReadonlyArray<string>): MountedRows => {
   const notifyResize = installResizeObserver();
   const wrapper = document.createElement('div');
   document.body.append(wrapper);
@@ -42,16 +21,9 @@ const mountRows = (
     render(
       () => (
         <VirtualList
-          keys={rows.ids}
-          estimateSize={100}
-          renderItem={(key) => {
-            renderCounts.set(key, (renderCounts.get(key) ?? 0) + 1);
-            return (
-              <div data-row-id={key} data-read={String(rows.byId[key]?.read)}>
-                {key}
-              </div>
-            );
-          }}
+          keys={keys()}
+          estimateSize={() => 100}
+          renderItem={(key) => <div data-row-id={key}>{key}</div>}
         />
       ),
       wrapper
@@ -96,93 +68,61 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('VirtualList row identity stability', () => {
-  it('updates a field in place without re-rendering any row', () => {
-    const [rows, setRows] = createStore(makeRows('a', 5));
-    const renderCounts = new Map<string, number>();
-    const { scroller } = mountRows(rows, renderCounts);
-    const before = rows.ids.map((id) => rowNode(scroller, id));
-    expect(before.every((el) => el !== null)).toBe(true);
-
-    setRows((draft) => {
-      draft.byId.a1.read = true;
-    });
-    flush();
-
-    rows.ids.forEach((id, index) => {
-      expect(rowNode(scroller, id)).toBe(before[index]);
-      expect(renderCounts.get(id)).toBe(1);
-    });
-    expect(rowNode(scroller, 'a1')?.getAttribute('data-read')).toBe('true');
+it('VirtualList keeps row DOM and measured offsets per key across prepends, appends, and removals', async () => {
+  const [keys, setKeys] = createSignal(['k0', 'k1', 'k2'], {
+    name: 'offsetKeys',
   });
+  const { scroller, notifyRow } = mountRows(keys);
+  const before = keys().map((id) => rowNode(scroller, id));
+  await nextTask();
+  notifyRow('k0', 40);
+  notifyRow('k1', 120);
+  notifyRow('k2', 70);
+
+  setKeys((current) => ['k9', ...current, 'k8']);
+  flush();
+  await nextTask();
+  notifyRow('k9', 90);
+  notifyRow('k8', 50);
+
+  ['k0', 'k1', 'k2'].forEach((id, index) => {
+    expect(rowNode(scroller, id)).toBe(before[index]);
+    expect(rowNode(scroller, id)?.parentElement?.dataset.index).toBe(
+      String(index + 1)
+    );
+  });
+  expect(rowNode(scroller, 'k9')?.parentElement?.dataset.index).toBe('0');
+  expect(rowNode(scroller, 'k8')?.parentElement?.dataset.index).toBe('4');
+  expect(offsetOf(scroller, 'k0')).toBe(90);
+  expect(offsetOf(scroller, 'k1')).toBe(130);
+  expect(offsetOf(scroller, 'k2')).toBe(250);
+  expect(offsetOf(scroller, 'k8')).toBe(320);
+
+  setKeys((current) => current.filter((key) => key !== 'k1'));
+  flush();
+
+  expect(rowNode(scroller, 'k1')).toBeNull();
+  expect(offsetOf(scroller, 'k0')).toBe(90);
+  expect(offsetOf(scroller, 'k2')).toBe(130);
+  expect(offsetOf(scroller, 'k8')).toBe(200);
 });
 
-describe('VirtualList row keys and offsets', () => {
-  it('keeps row DOM and cumulative offsets per key when keys are prepended, appended, or removed', async () => {
-    const [rows, setRows] = createStore(makeRows('k', 3));
-    const renderCounts = new Map<string, number>();
-    const { scroller, notifyRow } = mountRows(rows, renderCounts);
-    const before = rows.ids.map((id) => rowNode(scroller, id));
-    await nextTask();
-    notifyRow('k0', 40);
-    notifyRow('k1', 120);
-    notifyRow('k2', 70);
-
-    setRows((draft) => {
-      draft.byId.k9 = { id: 'k9', read: false };
-      draft.byId.k8 = { id: 'k8', read: false };
-      draft.ids.unshift('k9');
-      draft.ids.push('k8');
-    });
-    flush();
-    await nextTask();
-    notifyRow('k9', 90);
-    notifyRow('k8', 50);
-
-    ['k0', 'k1', 'k2'].forEach((id, index) => {
-      expect(rowNode(scroller, id)).toBe(before[index]);
-      expect(renderCounts.get(id)).toBe(1);
-      expect(rowNode(scroller, id)?.parentElement?.dataset.index).toBe(
-        String(index + 1)
-      );
-    });
-    expect(rowNode(scroller, 'k9')?.parentElement?.dataset.index).toBe('0');
-    expect(rowNode(scroller, 'k8')?.parentElement?.dataset.index).toBe('4');
-    expect(offsetOf(scroller, 'k0')).toBe(90);
-    expect(offsetOf(scroller, 'k1')).toBe(130);
-    expect(offsetOf(scroller, 'k2')).toBe(250);
-    expect(offsetOf(scroller, 'k8')).toBe(320);
-
-    setRows((draft) => {
-      draft.ids.splice(draft.ids.indexOf('k1'), 1);
-    });
-    flush();
-
-    expect(rowNode(scroller, 'k1')).toBeNull();
-    expect(offsetOf(scroller, 'k0')).toBe(90);
-    expect(offsetOf(scroller, 'k2')).toBe(130);
-    expect(offsetOf(scroller, 'k8')).toBe(200);
+it('VirtualList drops trailing rows cleanly when keys shrink', () => {
+  const [keys, setKeys] = createSignal(['b0', 'b1', 'b2', 'b3', 'b4'], {
+    name: 'shrinkKeys',
   });
-});
+  const { scroller } = mountRows(keys);
 
-describe('VirtualList row shrinking guard', () => {
-  it('drops trailing rows cleanly when keys shrink', () => {
-    const [rows, setRows] = createStore(makeRows('b', 5));
-    const renderCounts = new Map<string, number>();
-    const { scroller } = mountRows(rows, renderCounts);
+  const firstRow = rowNode(scroller, 'b0');
+  const secondRow = rowNode(scroller, 'b1');
+  expect(scroller.querySelectorAll('[data-index]')).toHaveLength(5);
 
-    const firstRow = rowNode(scroller, 'b0');
-    expect(scroller.querySelectorAll('[data-index]')).toHaveLength(5);
+  setKeys((current) => current.slice(0, 2));
+  flush();
 
-    setRows((draft) => {
-      draft.ids.length = 2;
-    });
-    flush();
-
-    expect(scroller.querySelectorAll('[data-index]')).toHaveLength(2);
-    expect(firstRow?.isConnected).toBe(true);
-    expect(rowNode(scroller, 'b0')).toBe(firstRow);
-    expect(renderCounts.get('b0')).toBe(1);
-    expect(renderCounts.get('b1')).toBe(1);
-  });
+  expect(scroller.querySelectorAll('[data-index]')).toHaveLength(2);
+  expect(firstRow?.isConnected).toBe(true);
+  expect(rowNode(scroller, 'b0')).toBe(firstRow);
+  expect(secondRow?.isConnected).toBe(true);
+  expect(rowNode(scroller, 'b1')).toBe(secondRow);
 });

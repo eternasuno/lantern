@@ -13,7 +13,7 @@ const normalizeHref = (value: string): string => {
   }
 };
 
-export interface SubscribeOutcomeHandlers {
+interface SubscribeOutcomeHandlers {
   existingFeeds: ReadonlyArray<Feed>;
   onClose: () => void;
   onSubscribed: (feed: Feed) => void;

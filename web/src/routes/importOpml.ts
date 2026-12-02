@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { errorText, invalidateSidebar } from '../state';
 import { showToast } from '../ui';
 
-export interface OpmlImport {
+interface OpmlImport {
   /** Callback ref for the hidden file input; the visible button opens this picker. */
   inputRef: (element: HTMLInputElement) => void;
   openPicker: () => void;

@@ -144,7 +144,7 @@ type FeedItemRepository interface {
 	MarkAllRead(ctx context.Context, boundary string) error
 	MarkFeedRead(ctx context.Context, feedID string, boundary string) error
 	MarkFolderRead(ctx context.Context, folderID string, boundary string) error
-	SaveExtractedContentIfEmpty(ctx context.Context, id string, content string) (*FeedItem, bool, error)
+	SaveExtractedContentIfEmpty(ctx context.Context, id string, content string) (*FeedItem, error)
 }
 
 type FeedFetcher interface {

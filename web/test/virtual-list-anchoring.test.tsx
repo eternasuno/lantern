@@ -28,7 +28,7 @@ const mountList = (options: {
     () => (
       <VirtualList
         keys={options.items()}
-        estimateSize={ROW_HEIGHT}
+        estimateSize={() => ROW_HEIGHT}
         activeKey={options.activeKey?.()}
         activeIndex={options.activeIndex?.()}
         renderItem={(key) => <div>{key}</div>}

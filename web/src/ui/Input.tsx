@@ -15,9 +15,13 @@ interface FieldExtras {
 }
 
 export type InputProps = FieldExtras &
-  Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'class'>;
-export type SelectProps = FieldExtras &
-  Omit<JSX.SelectHTMLAttributes<HTMLSelectElement>, 'class' | 'children'> & {
+  Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'class' | 'aria-describedby'>;
+
+export type SelectProps = Omit<FieldExtras, 'error' | 'containerClass'> &
+  Omit<
+    JSX.SelectHTMLAttributes<HTMLSelectElement>,
+    'class' | 'children' | 'aria-describedby'
+  > & {
     children?: JSX.Element;
   };
 
@@ -65,16 +69,10 @@ function FieldShell(props: FieldShellProps): JSX.Element {
 function describedBy(
   id: string,
   hint?: string,
-  error?: string,
-  existing?: unknown
+  error?: string
 ): string | undefined {
-  const existingId =
-    typeof existing === 'string' && existing.length > 0 ? existing : undefined;
-  const ids = [
-    existingId,
-    hint ? `${id}-hint` : undefined,
-    error ? `${id}-error` : undefined,
-  ].filter((value): value is string => Boolean(value));
+  const ids = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean);
+
   return ids.length > 0 ? ids.join(' ') : undefined;
 }
 
@@ -89,8 +87,7 @@ export function Input(props: InputProps): JSX.Element {
     'error',
     'containerClass',
     'class',
-    'id',
-    'aria-describedby'
+    'id'
   );
 
   return (
@@ -104,12 +101,7 @@ export function Input(props: InputProps): JSX.Element {
       <input
         {...rest}
         id={id()}
-        aria-describedby={describedBy(
-          id(),
-          props.hint,
-          props.error,
-          props['aria-describedby']
-        )}
+        aria-describedby={describedBy(id(), props.hint, props.error)}
         aria-invalid={props.error ? 'true' : undefined}
         class={[
           'input w-full',
@@ -125,41 +117,15 @@ export function Select(props: SelectProps): JSX.Element {
   const generatedId = createUniqueId();
   const id = () =>
     typeof props.id === 'string' && props.id ? props.id : generatedId;
-  const rest = omit(
-    props,
-    'label',
-    'hint',
-    'error',
-    'containerClass',
-    'class',
-    'id',
-    'children',
-    'aria-describedby'
-  );
+  const rest = omit(props, 'label', 'hint', 'class', 'id', 'children');
 
   return (
-    <FieldShell
-      id={id()}
-      label={props.label}
-      hint={props.hint}
-      error={props.error}
-      class={props.containerClass}
-    >
+    <FieldShell id={id()} label={props.label} hint={props.hint}>
       <select
         {...rest}
         id={id()}
-        aria-describedby={describedBy(
-          id(),
-          props.hint,
-          props.error,
-          props['aria-describedby']
-        )}
-        aria-invalid={props.error ? 'true' : undefined}
-        class={[
-          'select w-full',
-          { 'select-error': Boolean(props.error) },
-          props.class,
-        ]}
+        aria-describedby={describedBy(id(), props.hint)}
+        class={['select w-full', props.class]}
       >
         {props.children}
       </select>

@@ -22,7 +22,7 @@ import {
 import { deleteFeed } from './articleListActions';
 import { emptyCopy, isGroupedScope, scopeTitle } from './articleListScope';
 
-export interface ArticleListPaneProps {
+interface ArticleListPaneProps {
   scope: LibraryScope;
   openArticleId: string | null;
   listShown: boolean;

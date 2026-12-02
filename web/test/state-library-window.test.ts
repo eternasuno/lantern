@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { deferApiResult, queueFeedBatches } from './support/library-api-mocks';
+import { deferResult } from './support/d-state-mocks';
+import { queueFeedBatches } from './support/library-api-mocks';
 import {
   createStateTestContext,
   feedOrder,
@@ -101,7 +102,7 @@ it('evicts an idle unknown off-window record and drops its entry after an older 
   const last = items[1000].id;
   await loadThousandRecords(items);
 
-  const older = deferApiResult(ctx.api.feedItemsApi.byIds);
+  const older = deferResult(ctx.api.feedItemsApi.byIds);
   state.requestWindow({ start: 1000, end: 1000 });
   expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
     6,
@@ -111,7 +112,7 @@ it('evicts an idle unknown off-window record and drops its entry after an older 
   vi.mocked(ctx.api.feedItemsApi.setRead).mockRejectedValueOnce(
     new ctx.api.ApiError('NetworkError', 0)
   );
-  const recovery = deferApiResult(ctx.api.feedItemsApi.byIds);
+  const recovery = deferResult(ctx.api.feedItemsApi.byIds);
   await expect(state.toggleArticleRead(first, true)).resolves.toBe(false);
   await vi.waitFor(() => expect(queueIdle()).toBe(true));
   expect(entries.get(first)).toHaveProperty('confirmed', undefined);

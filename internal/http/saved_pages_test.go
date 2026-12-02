@@ -107,7 +107,7 @@ func TestSavedPageLimitError(t *testing.T) {
 	h := newHarnessWith(t, func(cfg *Config) {
 		cfg.SavedPages = &failingSavedPageRepo{
 			SavedPageRepository: cfg.SavedPages,
-			createErr:           domain.NewError(domain.ErrSavedPageLimitExceeded, nil),
+			err:                 domain.NewError(domain.ErrSavedPageLimitExceeded, nil),
 		}
 	})
 	h.extractor.article = domain.ExtractedArticle{Title: "Saved", Content: "<p>saved</p>"}

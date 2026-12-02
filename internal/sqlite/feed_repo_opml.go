@@ -109,12 +109,7 @@ func loadFolderIDs(ctx context.Context, tx *sql.Tx, names []string) (map[string]
 		return map[string]string{}, nil
 	}
 
-	payload, err := encodeIDs(names)
-	if err != nil {
-		return nil, err
-	}
-
-	rows, err := tx.QueryContext(ctx, loadFolderIDsByNameQuery, payload)
+	rows, err := tx.QueryContext(ctx, loadFolderIDsByNameQuery, encodeIDs(names))
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +176,7 @@ func (i *opmlImporter) importFeed(input domain.OPMLFeedInput) error {
 		id,
 		input.URL.Raw(),
 		input.Title,
-		optionalString(folderID),
+		folderID,
 	)
 	if err != nil {
 		return err

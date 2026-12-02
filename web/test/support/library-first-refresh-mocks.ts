@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { Feed, FeedItem } from '../../src/api';
-import { deferApiResult } from './library-api-mocks';
+import { deferResult, deferSidebar } from './d-state-mocks';
 import {
   createStateTestContext,
   feedOrder,
@@ -33,36 +33,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-export const firstRefreshCalls = () => {
-  const { feedsApi, foldersApi, savedPagesApi } = ctx.api;
-  const methods = {
-    listFeeds: feedsApi.list,
-    listFolders: foldersApi.list,
-    feedCounts: feedsApi.unreadCounts,
-    savedCount: savedPagesApi.unreadCount,
-    feedOrder: feedsApi.itemsOrder,
-    savedOrder: savedPagesApi.order,
-  };
+export const feedListCalls = (): number =>
+  vi.mocked(ctx.api.feedsApi.list).mock.calls.length;
 
-  return Object.entries(methods)
-    .flatMap(([method, fn]) =>
-      vi.mocked(fn).mock.invocationCallOrder.map((order) => ({ method, order }))
-    )
-    .sort((a, b) => a.order - b.order);
-};
+export const snapshotCalls = (): number =>
+  vi.mocked(ctx.api.feedsApi.itemsOrder).mock.calls.length +
+  vi.mocked(ctx.api.savedPagesApi.order).mock.calls.length;
 
-export const callCount = (): number => firstRefreshCalls().length;
+export const sidebarCalls = () => ({
+  folders: vi.mocked(ctx.api.foldersApi.list).mock.calls.length,
+  feedUnread: vi.mocked(ctx.api.feedsApi.unreadCounts).mock.calls.length,
+  savedUnread: vi.mocked(ctx.api.savedPagesApi.unreadCount).mock.calls.length,
+});
 
-export const feedListCalls = (since: number): number =>
-  firstRefreshCalls()
-    .slice(since)
-    .filter(({ method }) => method === 'listFeeds').length;
-
-export const refreshedFeed = (id: string): Feed =>
+const refreshedFeed = (id: string): Feed =>
   makeFeed({ id, updatedAt: '2026-11-19T00:00:00Z' });
 
-export const B = '019363b8-0000-7000-8000-000000000001';
-export const queuePage = (items: Array<FeedItem> = []): void => {
+const B = '019363b8-0000-7000-8000-000000000001';
+const queuePage = (items: Array<FeedItem> = []): void => {
   vi.mocked(ctx.api.feedsApi.itemsOrder).mockResolvedValueOnce(
     feedOrder(items, B)
   );
@@ -74,7 +62,7 @@ export const openEmptyScope = async (
     { kind: 'all' | 'folder' }
   >,
   unread = false
-): Promise<number> => {
+): Promise<void> => {
   if (scope.kind === 'later') {
     vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce({
       ids: [],
@@ -86,16 +74,14 @@ export const openEmptyScope = async (
 
   await state.loadScopeFirstPage(scope, unread);
   solid.flush();
-
-  return callCount();
 };
 
-export const queueEmptyFeed = async (feedId: string): Promise<number> => {
+export const queueEmptyFeed = async (feedId: string): Promise<void> => {
   ctx.queueSidebar({ feeds: [makeFeed({ id: feedId })] });
   await state.refreshSidebar();
   solid.flush();
 
-  return openEmptyScope({ kind: 'feed', feedId });
+  await openEmptyScope({ kind: 'feed', feedId });
 };
 
 const queueReloadResponses = (feed: Feed, items: Array<FeedItem>): void => {
@@ -103,10 +89,13 @@ const queueReloadResponses = (feed: Feed, items: Array<FeedItem>): void => {
   queuePage(items);
 };
 
-export const queueRefreshedReload = (feedId: string, itemId: string): void => {
+export const queueRefreshedReload = (feedId: string, itemId: string) => {
   const refreshed = refreshedFeed(feedId);
   vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([refreshed]);
-  queueReloadResponses(refreshed, [makeItem({ id: itemId, feedId })]);
+  const sidebar = deferSidebar(ctx.api, { feeds: [refreshed] });
+  queuePage([makeItem({ id: itemId, feedId })]);
+
+  return sidebar;
 };
 
 export const startWait = (feedId = uuid(1001)) => {
@@ -123,40 +112,47 @@ export const startWait = (feedId = uuid(1001)) => {
 };
 
 export const expectReloaded = (
-  listIndex: number,
+  previousSnapshots: number,
   feedId: string,
   itemId: string,
   unread = false
 ): void => {
   const order = vi.mocked(ctx.api.feedsApi.itemsOrder);
-  expect(firstRefreshCalls()[listIndex]?.order).toBe(
-    order.mock.invocationCallOrder.at(-1)
-  );
+  expect(snapshotCalls()).toBe(previousSnapshots + 1);
   expect(order).toHaveBeenLastCalledWith(feedId, { unread });
   expect(state.rowIds()).toEqual([itemId]);
 };
 
-export const expectStopped = (expectedCalls: number): void => {
-  expect(callCount()).toBe(expectedCalls);
+export const expectStopped = (
+  feeds: number,
+  snapshots: number,
+  sidebar: ReturnType<typeof sidebarCalls>
+): void => {
+  expect(feedListCalls()).toBe(feeds);
+  expect(snapshotCalls()).toBe(snapshots);
+  expect(sidebarCalls()).toEqual(sidebar);
   expect(state.rowIds()).toHaveLength(0);
 };
 
 export const startInFlightPoll = async (itemId: string) => {
-  const before = await queueEmptyFeed(uuid(1001));
-  const listRequest = deferApiResult(ctx.api.feedsApi.list);
+  await queueEmptyFeed(uuid(1001));
+  const feeds = feedListCalls();
+  const snapshots = snapshotCalls();
+  const sidebar = sidebarCalls();
+  const listRequest = deferResult(ctx.api.feedsApi.list);
   const refreshed = refreshedFeed(uuid(1001));
   queueReloadResponses(refreshed, [
     makeItem({ id: itemId, feedId: uuid(1001) }),
   ]);
   const { controller, poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
-  expect(callCount()).toBe(before + 1);
-  expect(firstRefreshCalls()[before]?.method).toBe('listFeeds');
+  expect(feedListCalls()).toBe(feeds + 1);
+  expect(snapshotCalls()).toBe(snapshots);
   const finish = async () => {
     listRequest.resolve([refreshed]);
     await poll;
     solid.flush();
-    expectStopped(before + 1);
+    expectStopped(feeds + 1, snapshots, sidebar);
   };
 
   return { controller, finish };

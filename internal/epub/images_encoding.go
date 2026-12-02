@@ -76,30 +76,41 @@ func validateImageConfig(data []byte, fmtInfo imageFormat) (image.Config, bool) 
 	return cfg, true
 }
 
-func (b *Builder) optimizeOrKeepImage(ctx context.Context, data []byte, fmtInfo imageFormat, cfg image.Config, budget *decodeBudget) preparedImage {
+func (b *Builder) optimizeOrKeepImage(
+	ctx context.Context,
+	data []byte,
+	fmtInfo imageFormat,
+	cfg image.Config,
+	budget *decodeBudget,
+	encode func(image.Image, int, int) ([]byte, bool),
+) preparedImage {
 	if !fmtInfo.optimizable {
 		return b.validateGIFImage(ctx, data, fmtInfo, cfg, budget)
 	}
 
-	if !needsOptimization(cfg, len(data)) {
-		needed := estimateDecodeBytes(fmtInfo, data, cfg, 0, 0)
-		if _, ok := decodeWithBudget(ctx, budget, needed, data); !ok {
-			return preparedImage{}
-		}
-
-		return b.acceptIfWithinBookLimit(preparedImage{format: fmtInfo, data: data})
+	optimize := needsOptimization(cfg, len(data))
+	var targetW, targetH int
+	if optimize {
+		targetW, targetH = fitImageDimensions(cfg.Width, cfg.Height)
 	}
 
-	targetW, targetH := fitImageDimensions(cfg.Width, cfg.Height)
 	needed := estimateDecodeBytes(fmtInfo, data, cfg, targetW, targetH)
-	src, ok := decodeWithBudget(ctx, budget, needed, data)
-	if !ok {
+	if !budget.acquire(ctx, needed) {
 		return preparedImage{}
 	}
 
-	encoded, ok := encodeDownscaledJPEG(src, targetW, targetH)
-	if ok && len(encoded) < len(data) {
-		return b.acceptIfWithinBookLimit(preparedImage{format: jpegFormat, data: encoded})
+	defer budget.release(needed)
+
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return preparedImage{}
+	}
+
+	if optimize {
+		encoded, ok := encode(src, targetW, targetH)
+		if ok && len(encoded) < len(data) {
+			return b.acceptIfWithinBookLimit(preparedImage{format: jpegFormat, data: encoded})
+		}
 	}
 
 	return b.acceptIfWithinBookLimit(preparedImage{format: fmtInfo, data: data})

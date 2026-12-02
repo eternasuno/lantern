@@ -145,77 +145,73 @@ describe('kindle history refresh on section entry', () => {
   });
 });
 
-describe('settings leave guards', () => {
-  it('guards beforeunload only while dirty and cleans up on unmount', async () => {
-    const { container, history } = await mountSettings();
-    const cleanEvent = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(cleanEvent);
-    expect(cleanEvent.defaultPrevented).toBe(false);
+it('Settings guards beforeunload only while dirty and cleans up on unmount', async () => {
+  const { container, history } = await mountSettings();
+  const cleanEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(cleanEvent);
+  expect(cleanEvent.defaultPrevented).toBe(false);
 
-    setInput(container, 'input[name="retention"]', '25');
+  setInput(container, 'input[name="retention"]', '25');
 
-    const dirtyEvent = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(dirtyEvent);
-    expect(dirtyEvent.defaultPrevented).toBe(true);
+  const dirtyEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(dirtyEvent);
+  expect(dirtyEvent.defaultPrevented).toBe(true);
 
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
-    container
-      .querySelector<HTMLButtonElement>('button[aria-label="返回阅读器"]')
-      ?.click();
-    await settle(4);
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
+  container
+    .querySelector<HTMLButtonElement>('button[aria-label="返回阅读器"]')
+    ?.click();
+  await settle(4);
 
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(history.get()).toBe('/all');
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(history.get()).toBe('/all');
 
-    const afterLeaveEvent = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(afterLeaveEvent);
-    expect(afterLeaveEvent.defaultPrevented).toBe(false);
-  });
+  const afterLeaveEvent = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(afterLeaveEvent);
+  expect(afterLeaveEvent.defaultPrevented).toBe(false);
 });
 
-describe('settings secret disposal', () => {
-  it('disposes secret drafts on exit so secrets never persist across visits', async () => {
-    const { container, history } = await mountSettings();
-    navBtn(container, 2).click();
-    harness.modules.solid.flush();
+it('Settings disposes secret drafts on exit so secrets never persist across visits', async () => {
+  const { container, history } = await mountSettings();
+  navBtn(container, 2).click();
+  harness.modules.solid.flush();
 
-    const svc = container.querySelector('section[aria-label="外部服务"]');
-    if (svc === null) throw new Error('missing services section');
-    setInput(svc, 'input[type="password"]', 'browserless-secret', 0);
-    setInput(svc, 'input[type="url"]', 'https://browserless.example.com');
-    setInput(svc, 'input[type="password"]', 'smtp-secret', 1);
+  const svc = container.querySelector('section[aria-label="外部服务"]');
+  if (svc === null) throw new Error('missing services section');
+  setInput(svc, 'input[type="password"]', 'browserless-secret', 0);
+  setInput(svc, 'input[type="url"]', 'https://browserless.example.com');
+  setInput(svc, 'input[type="password"]', 'smtp-secret', 1);
 
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
-    container
-      .querySelector<HTMLButtonElement>('button[aria-label="返回阅读器"]')
-      ?.click();
-    await settle(4);
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
+  container
+    .querySelector<HTMLButtonElement>('button[aria-label="返回阅读器"]')
+    ?.click();
+  await settle(4);
 
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(history.get()).toBe('/all');
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(history.get()).toBe('/all');
 
-    history.set({ value: '/settings' });
-    await settle(4);
-    navBtn(container, 2).click();
-    harness.modules.solid.flush();
+  history.set({ value: '/settings' });
+  await settle(4);
+  navBtn(container, 2).click();
+  harness.modules.solid.flush();
 
-    const nextSvc = container.querySelector('section[aria-label="外部服务"]');
-    const nextPasswords = nextSvc?.querySelectorAll<HTMLInputElement>(
-      'input[type="password"]'
-    );
-    expect(nextPasswords?.[0]?.value).toBe('');
-    expect(
-      nextSvc?.querySelector<HTMLInputElement>('input[type="url"]')?.value
-    ).toBe('');
-    expect(nextPasswords?.[1]?.value).toBe('');
+  const nextSvc = container.querySelector('section[aria-label="外部服务"]');
+  const nextPasswords = nextSvc?.querySelectorAll<HTMLInputElement>(
+    'input[type="password"]'
+  );
+  expect(nextPasswords?.[0]?.value).toBe('');
+  expect(
+    nextSvc?.querySelector<HTMLInputElement>('input[type="url"]')?.value
+  ).toBe('');
+  expect(nextPasswords?.[1]?.value).toBe('');
 
-    container
-      .querySelector<HTMLButtonElement>('button[aria-label="返回阅读器"]')
-      ?.click();
-    await settle(4);
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(history.get()).toBe('/all');
-  });
+  container
+    .querySelector<HTMLButtonElement>('button[aria-label="返回阅读器"]')
+    ?.click();
+  await settle(4);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(history.get()).toBe('/all');
 });
 
 const mountPendingSettings = async () => {

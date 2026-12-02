@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -312,19 +313,23 @@ func TestWakeClaimsNewlyDueFeed(t *testing.T) {
 func TestSchedulerTickClaimsNewlyDueFeed(t *testing.T) {
 	t.Parallel()
 
-	feed := testRefreshFeed(t, "feed-1")
-	fx := newRefreshFixture()
-	fx.feeds.claimFinished = make(chan struct{}, 1)
-	_, stop := fx.start(t)
+	synctest.Test(t, func(t *testing.T) {
+		feed := testRefreshFeed(t, "feed-1")
+		fx := newRefreshFixture()
+		fx.start(t)
 
-	<-fx.feeds.claimFinished
-	fx.feeds.makeDue(feed)
-	fx.ticks <- refreshTestNow
+		synctest.Wait()
+		fx.feeds.makeDue(feed)
+		time.Sleep(time.Minute - time.Nanosecond)
+		synctest.Wait()
+		if got := len(fx.feeds.claimList()); got != 0 {
+			t.Fatalf("claims before one minute = %d, want 0", got)
+		}
 
-	<-fx.feeds.recorded
-	stop()
-
-	if got := len(fx.feeds.succeededList()); got != 1 {
-		t.Fatalf("successful refreshes = %d, want 1 after tick", got)
-	}
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		if got := len(fx.feeds.succeededList()); got != 1 {
+			t.Fatalf("successful refreshes = %d, want 1 at one minute", got)
+		}
+	})
 }

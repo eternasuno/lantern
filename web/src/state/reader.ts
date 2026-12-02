@@ -25,7 +25,7 @@ const [openArticleId, setOpenArticleId] = createSignal<string | null>(null);
 const [articleMissing, setArticleMissing] = createSignal(false);
 const [loadingArticle, setLoadingArticle] = createSignal(false);
 /** The current reader view: a stored starting mode or the temporary embedded webpage. */
-export type DisplayMode = ReaderMode | 'embedded';
+type DisplayMode = ReaderMode | 'embedded';
 
 const [displayMode, setDisplayMode] = createSignal<DisplayMode>('default');
 const [extracting, setExtracting] = createSignal(false);
@@ -290,7 +290,7 @@ const finishExtraction = (requestGeneration: number, token: number): void => {
   }
 };
 
-export const extractCurrentFeedItem = async (): Promise<void> => {
+const extractCurrentFeedItem = async (): Promise<void> => {
   const article = openArticle();
   if (article === null || article.kind !== 'feed') return;
 

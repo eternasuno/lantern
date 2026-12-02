@@ -7,7 +7,7 @@ import { DialogActions } from './DialogActions';
 
 const MAX_PREVIEW_TITLES = 3;
 
-export interface SubscribePreviewFormProps {
+interface SubscribePreviewFormProps {
   preview: FeedPreview;
   folders: ReadonlyArray<Folder>;
   folderId: string;

@@ -5,33 +5,29 @@ import { mount, setupInteractions } from './support/list-helpers';
 
 setupInteractions();
 
-describe('SiteIcon fallback progression', () => {
-  it('advances through candidates on error and falls back to svg', () => {
-    const container = mount(() => (
-      <SiteIcon
-        srcs={['https://a.example/icon.png', 'https://a.example/favicon.ico']}
-        fallback="rss"
-        size={16}
-      />
-    ));
+it('SiteIcon advances through candidates on error and falls back to svg', () => {
+  const container = mount(() => (
+    <SiteIcon
+      srcs={['https://a.example/icon.png', 'https://a.example/favicon.ico']}
+      fallback="rss"
+      size={16}
+    />
+  ));
 
-    const firstImg = container.querySelector('img');
-    expect(firstImg?.getAttribute('src')).toBe('https://a.example/icon.png');
+  const firstImg = container.querySelector('img');
+  expect(firstImg?.getAttribute('src')).toBe('https://a.example/icon.png');
 
-    firstImg?.dispatchEvent(new Event('error'));
-    flush();
+  firstImg?.dispatchEvent(new Event('error'));
+  flush();
 
-    const secondImg = container.querySelector('img');
-    expect(secondImg?.getAttribute('src')).toBe(
-      'https://a.example/favicon.ico'
-    );
+  const secondImg = container.querySelector('img');
+  expect(secondImg?.getAttribute('src')).toBe('https://a.example/favicon.ico');
 
-    secondImg?.dispatchEvent(new Event('error'));
-    flush();
+  secondImg?.dispatchEvent(new Event('error'));
+  flush();
 
-    expect(container.querySelector('img')).toBeNull();
-    expect(container.querySelector('svg')).not.toBeNull();
-  });
+  expect(container.querySelector('img')).toBeNull();
+  expect(container.querySelector('svg')).not.toBeNull();
 });
 
 describe('SiteIcon reset and empty state', () => {

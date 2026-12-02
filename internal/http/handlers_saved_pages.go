@@ -29,7 +29,7 @@ func toSavedPageJSON(page domain.SavedPage) savedPageJSON {
 	}
 }
 
-type savedPageRequest struct {
+type urlRequest struct {
 	URL string `json:"url"`
 }
 
@@ -110,7 +110,7 @@ func (s *server) handleSavedPageGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleSavedPageCreate(w http.ResponseWriter, r *http.Request) {
-	var req savedPageRequest
+	var req urlRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, err)
 

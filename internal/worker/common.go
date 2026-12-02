@@ -15,18 +15,15 @@ const (
 	maxLogErrorBytes   = 512
 )
 
-func startTicker(interval time.Duration) (<-chan time.Time, func()) {
+func tickLoop(ctx context.Context, interval time.Duration, fn func(context.Context)) {
 	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
 
-	return ticker.C, ticker.Stop
-}
-
-func tickLoop(ctx context.Context, ticks <-chan time.Time, fn func(context.Context)) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticks:
+		case <-ticker.C:
 			fn(ctx)
 		}
 	}

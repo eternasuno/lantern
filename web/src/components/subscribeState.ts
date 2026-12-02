@@ -18,7 +18,7 @@ export interface SubscribeState {
   setError: Setter<string | undefined>;
 }
 
-export interface SubscribeStateProps {
+interface SubscribeStateProps {
   open: boolean;
 }
 

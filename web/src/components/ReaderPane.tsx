@@ -6,7 +6,7 @@ import { ReaderView } from './ReaderView';
 import { deleteOpenArticle, saveOpenArticle } from './readerActions';
 import type { ReaderNav } from './readerNav';
 
-export interface ReaderPaneProps {
+interface ReaderPaneProps {
   scope: LibraryScope;
   unreadOnly: boolean;
   onNavigate: (url: string) => void;
