@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestRefreshReleasesClaimOnDatabaseErrorAndRetriesWithoutRestart(t *testing.T) {
@@ -34,16 +33,18 @@ func TestRefreshReleasesClaimOnDatabaseErrorAndRetriesWithoutRestart(t *testing.
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			logs := captureLogs(t)
+			logs, _ := captureLogs(t, "feed refresh failed")
 			dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("db failed for https://alice:secret@example.com/db"))
 
 			fx := newRefreshFixture(testRefreshFeed(t, "feed-1"))
-			fx.cfg.PollInterval = 5 * time.Millisecond
 			tc.inject(fx, dbErr)
+			fx.feeds.releaseFinished = make(chan struct{}, 1)
 
 			_, stop := fx.start(t)
 
-			waitFor(t, func() bool { return fx.recordedCount() == 1 }, "refresh recorded after the release")
+			<-fx.feeds.releaseFinished
+			fx.ticks <- refreshTestNow
+			<-fx.feeds.recorded
 			stop()
 
 			assertReleasedThenRecorded(t, fx, tc.wantFailed)
@@ -101,13 +102,15 @@ func TestRefreshReleaseRetriesUntilItSucceeds(t *testing.T) {
 	dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("succeed refresh failed"))
 
 	fx := newRefreshFixture(testRefreshFeed(t, "feed-1"))
-	fx.cfg.PollInterval = 5 * time.Millisecond
 	fx.feeds.succeedScript.steps = []error{dbErr}
 	fx.feeds.releaseScript.steps = []error{releaseErr, releaseErr}
+	fx.feeds.releaseFinished = make(chan struct{}, 1)
 
 	_, stop := fx.start(t)
 
-	waitFor(t, func() bool { return fx.recordedCount() == 1 }, "refresh recorded after the release")
+	<-fx.feeds.releaseFinished
+	fx.ticks <- refreshTestNow
+	<-fx.feeds.recorded
 	stop()
 
 	if got := fx.feeds.releaseScript.calls; got != releaseMaxAttempts {
@@ -132,7 +135,7 @@ func TestRefreshFatalWhenReleaseKeepsFailing(t *testing.T) {
 
 	_, stop := fx.start(t)
 
-	waitFor(t, func() bool { return fx.fatals.Count() >= 1 }, "OnFatal after the release budget is exhausted")
+	<-fx.fatals.first
 	stop()
 
 	fatals := fx.fatals.Errors()
@@ -170,11 +173,7 @@ func TestRefreshShutdownDuringFetchWritesNothing(t *testing.T) {
 
 	_, stop := fx.start(t)
 
-	select {
-	case <-entered:
-	case <-time.After(testWaitTimeout):
-		t.Fatal("timed out waiting for the refresh to start")
-	}
+	<-entered
 
 	stop()
 
@@ -199,13 +198,18 @@ func TestRefreshClaimFailuresAreFatalAfterThreeConsecutive(t *testing.T) {
 
 	fx := newRefreshFixture()
 	fx.cfg.Concurrency = 1
-	fx.cfg.PollInterval = 2 * time.Millisecond
 	fx.cfg.OnFatal = fx.fatals.Record
 	fx.feeds.claimScript.after = dbErr
+	fx.feeds.claimFinished = make(chan struct{}, 1)
 
 	_, stop := fx.start(t)
 
-	waitFor(t, func() bool { return fx.fatals.Count() >= 1 }, "OnFatal after consecutive claim failures")
+	for range fatalFailureStreak - 1 {
+		<-fx.feeds.claimFinished
+		fx.ticks <- refreshTestNow
+	}
+
+	<-fx.fatals.first
 	stop()
 
 	fatals := fx.fatals.Errors()
@@ -225,12 +229,18 @@ func TestRefreshEmptyClaimResetsFailureStreak(t *testing.T) {
 
 	fx := newRefreshFixture()
 	fx.cfg.Concurrency = 1
-	fx.cfg.PollInterval = 2 * time.Millisecond
 	fx.feeds.claimScript.steps = []error{dbErr, dbErr, nil, dbErr, dbErr}
+	fx.feeds.claimFinished = make(chan struct{}, 1)
+	fx.cfg.OnFatal = fx.fatals.Record
 
 	_, stop := fx.start(t)
 
-	waitFor(t, func() bool { return fx.feeds.claimCallCount() >= 7 }, "claims past the scripted failures")
+	<-fx.feeds.claimFinished
+	for range 6 {
+		fx.ticks <- refreshTestNow
+		<-fx.feeds.claimFinished
+	}
+
 	stop()
 
 	if got := fx.fatals.Count(); got != 0 {
@@ -244,13 +254,18 @@ func TestRefreshDatabaseFailuresDuringRefreshAreFatalAfterThreeConsecutive(t *te
 	dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("succeed refresh failed for https://alice:secret@example.com/db"))
 
 	fx := newRefreshFixture(testRefreshFeed(t, "feed-1"))
-	fx.cfg.PollInterval = 2 * time.Millisecond
 	fx.cfg.OnFatal = fx.fatals.Record
 	fx.feeds.succeedScript.after = dbErr
+	fx.feeds.releaseFinished = make(chan struct{}, fatalFailureStreak)
 
 	_, stop := fx.start(t)
 
-	waitFor(t, func() bool { return fx.fatals.Count() >= 1 }, "OnFatal after consecutive refresh database failures")
+	for range fatalFailureStreak - 1 {
+		<-fx.feeds.releaseFinished
+		fx.ticks <- refreshTestNow
+	}
+
+	<-fx.fatals.first
 	stop()
 
 	fatals := fx.fatals.Errors()
@@ -272,18 +287,17 @@ func TestRefreshDatabaseFailuresDuringRefreshAreFatalAfterThreeConsecutive(t *te
 }
 
 func TestRefreshLogsClaimFailureWithoutSecretsAndTruncated(t *testing.T) {
-	logs := captureLogs(t)
+	logs, logged := captureLogs(t, "claim due feed refresh failed")
 	dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("claim failed for https://alice:secret@example.com/db "+strings.Repeat("x", 600)))
 
 	fx := newRefreshFixture()
 	fx.cfg.Concurrency = 1
-	fx.cfg.PollInterval = 2 * time.Millisecond
 	fx.cfg.OnFatal = fx.fatals.Record
 	fx.feeds.claimScript.after = dbErr
 
 	_, stop := fx.start(t)
 
-	waitFor(t, func() bool { return strings.Contains(logs(), "claim due feed refresh failed") }, "claim failure logged")
+	<-logged
 	stop()
 
 	out := logs()

@@ -160,7 +160,7 @@ func TestFeedRepoFailRefreshSanitizesError(t *testing.T) {
 	store := newTestStore(t)
 	feed := createFeed(t, store, "Example", nil)
 
-	recordFailure(t, store, feed, "refresh failed for https://user:secret@example.com/feed.xml", time.Now().UTC())
+	recordFailure(t, store, feed, "refresh failed for https://user:secret@example.com/feed.xml", testFeedDueAt)
 
 	got, err := store.Feeds().GetByID(context.Background(), feed.ID)
 	if err != nil || got == nil {

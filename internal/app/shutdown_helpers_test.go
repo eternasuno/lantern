@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"sync"
 	"testing"
-	"time"
 )
 
 type noopExtractionHandler struct {
@@ -58,41 +59,84 @@ func (h *blockedShutdownHandler) WaitExtractions(ctx context.Context) error {
 	}
 }
 
-func startShutdownTestRequest(t *testing.T, addr string, started <-chan struct{}) {
+type pipeListener struct {
+	incoming  chan net.Conn
+	closed    chan struct{}
+	closeOnce sync.Once
+}
+
+func newPipeHTTP(t *testing.T) (*pipeListener, *http.Client) {
 	t.Helper()
 
-	reqCtx, cancelReq := context.WithCancel(context.Background())
-	t.Cleanup(cancelReq)
+	listener := &pipeListener{incoming: make(chan net.Conn), closed: make(chan struct{})}
+	transport := &http.Transport{DialContext: listener.dialContext}
+	t.Cleanup(func() {
+		_ = listener.Close()
+		transport.CloseIdleConnections()
+	})
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, "http://"+addr+"/", nil)
+	return listener, &http.Client{Transport: transport}
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case <-l.closed:
+		return nil, net.ErrClosed
+	case conn := <-l.incoming:
+		return conn, nil
+	}
+}
+
+func (l *pipeListener) Close() error {
+	l.closeOnce.Do(func() { close(l.closed) })
+
+	return nil
+}
+
+func (*pipeListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 8080}
+}
+
+func (l *pipeListener) dialContext(ctx context.Context, _, _ string) (net.Conn, error) {
+	client, server := net.Pipe()
+	var err error
+	select {
+	case l.incoming <- server:
+		return client, nil
+	case <-l.closed:
+		err = net.ErrClosed
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+
+	_ = client.Close()
+	_ = server.Close()
+
+	return nil, err
+}
+
+func startShutdownTestRequest(t *testing.T, client *http.Client, addr string, started <-chan struct{}) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/", nil)
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
 
 	go func() {
-		resp, err := (&http.Client{}).Do(req)
+		resp, err := client.Do(req)
 		if err == nil {
 			_ = resp.Body.Close()
 		}
 	}()
 
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("handler did not start")
-	}
+	<-started
 }
 
-func waitForChannelCleanup(t *testing.T, started <-chan struct{}, done <-chan struct{}, name string) {
-	t.Helper()
-
+func waitForChannelCleanup(started <-chan struct{}, done <-chan struct{}) {
 	select {
 	case <-started:
-		select {
-		case <-done:
-		case <-time.After(3 * time.Second):
-			t.Errorf("blocked %s did not exit after release", name)
-		}
+		<-done
 	default:
 	}
 }

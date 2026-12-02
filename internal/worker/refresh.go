@@ -41,6 +41,8 @@ type RefreshQueue struct {
 	parser             domain.FeedParser
 	concurrency        int
 	pollInterval       time.Duration
+	startTicker        func(time.Duration) (<-chan time.Time, func())
+	waitBackoff        func(context.Context, time.Duration) bool
 	releaseBaseBackoff time.Duration
 	now                domain.Clock
 	onFatal            func(error)
@@ -71,6 +73,8 @@ func NewRefreshQueue(cfg RefreshConfig) *RefreshQueue {
 		parser:             cfg.Parser,
 		concurrency:        concurrency,
 		pollInterval:       pollInterval,
+		startTicker:        startTicker,
+		waitBackoff:        sleepWithContext,
 		releaseBaseBackoff: defaultReleaseBaseBackoff,
 		now:                cfg.Now,
 		onFatal:            cfg.OnFatal,
@@ -115,7 +119,10 @@ func (q *RefreshQueue) Wait() {
 }
 
 func (q *RefreshQueue) runScheduler(ctx context.Context) {
-	tickLoop(ctx, q.pollInterval, func(context.Context) { q.Wake() })
+	ticks, stop := q.startTicker(q.pollInterval)
+	defer stop()
+
+	tickLoop(ctx, ticks, func(context.Context) { q.Wake() })
 }
 
 func (q *RefreshQueue) work(ctx context.Context) {
@@ -252,7 +259,7 @@ func (q *RefreshQueue) releaseClaim(ctx context.Context, attemptID string, feedI
 
 		logFailure(slog.LevelError, "release feed refresh failed", err, "feed_id", feedID, "attempt", attempt)
 
-		if attempt == releaseMaxAttempts || !sleepWithContext(ctx, backoff) {
+		if attempt == releaseMaxAttempts || !q.waitBackoff(ctx, backoff) {
 			break
 		}
 

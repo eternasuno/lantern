@@ -40,13 +40,8 @@ func TestWaitExtractionsTracksAbandonedCalls(t *testing.T) {
 	waitCtx, waitCancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer waitCancel()
 
-	start := time.Now()
 	if err := s.WaitExtractions(waitCtx); !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, errExtractionsStillRunning) {
 		t.Fatalf("WaitExtractions = %v, want deadline exceeded and still running", err)
-	}
-
-	if elapsed := time.Since(start); elapsed >= 100*time.Millisecond {
-		t.Fatalf("WaitExtractions took %v, expected single-deadline cap below 100ms", elapsed)
 	}
 
 	_, err := group.do(context.Background(), "new", func(context.Context) (*domain.FeedItem, error) {

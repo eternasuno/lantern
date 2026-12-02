@@ -49,7 +49,24 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 		return nil, err
 	}
 
-	writeDB, err := sql.Open("sqlite", sqliteDSN(absPath, true))
+	return openStore(ctx, sqliteDSN(absPath, true), sqliteDSN(absPath, false), absPath)
+}
+
+// OpenMemory opens a test-only store via SQLite's memdb VFS. It uses the same
+// connection pragmas, pools, and migrations as Open, with WAL disabled. Use a
+// unique name for each database. Connections with the same name share data
+// until the last connection closes.
+func OpenMemory(ctx context.Context, name string) (*Store, error) {
+	// SQLite truncates a URI path at %00, so two such names would share one database.
+	if strings.ContainsRune(name, 0) {
+		return nil, fmt.Errorf("open memory store: name %q contains NUL", name)
+	}
+
+	return openStore(ctx, memoryDSN(name, true), memoryDSN(name, false), "")
+}
+
+func openStore(ctx context.Context, writeDSN, readDSN, dbPath string) (*Store, error) {
+	writeDB, err := sql.Open("sqlite", writeDSN)
 	if err != nil {
 		return nil, fmt.Errorf("open write pool: %w", err)
 	}
@@ -57,7 +74,7 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 	writeDB.SetMaxOpenConns(1)
 	writeDB.SetMaxIdleConns(1)
 
-	store, err := initialize(ctx, absPath, writeDB)
+	store, err := initialize(ctx, writeDB, readDSN, dbPath)
 	if err != nil {
 		_ = writeDB.Close()
 
@@ -67,13 +84,11 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 	return store, nil
 }
 
-func initialize(ctx context.Context, dbPath string, writeDB *sql.DB) (*Store, error) {
-	if _, err := writeDB.ExecContext(ctx, `PRAGMA journal_mode = WAL`); err != nil {
-		return nil, fmt.Errorf("enable write-ahead logging: %w", err)
-	}
-
-	if err := tightenSidecarPermissions(dbPath); err != nil {
-		return nil, err
+func initialize(ctx context.Context, writeDB *sql.DB, readDSN, dbPath string) (*Store, error) {
+	if dbPath != "" {
+		if err := enableWAL(ctx, writeDB, dbPath); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := applyMigrations(ctx, writeDB); err != nil {
@@ -84,7 +99,7 @@ func initialize(ctx context.Context, dbPath string, writeDB *sql.DB) (*Store, er
 		return nil, fmt.Errorf("optimize database: %w", err)
 	}
 
-	readDB, err := sql.Open("sqlite", sqliteDSN(dbPath, false))
+	readDB, err := sql.Open("sqlite", readDSN)
 	if err != nil {
 		return nil, fmt.Errorf("open read pool: %w", err)
 	}
@@ -106,6 +121,18 @@ func initialize(ctx context.Context, dbPath string, writeDB *sql.DB) (*Store, er
 	store.kindleSends = &KindleSendRepo{read: readDB, write: writeDB}
 
 	return store, nil
+}
+
+func enableWAL(ctx context.Context, writeDB *sql.DB, dbPath string) error {
+	if _, err := writeDB.ExecContext(ctx, `PRAGMA journal_mode = WAL`); err != nil {
+		return fmt.Errorf("enable write-ahead logging: %w", err)
+	}
+
+	return tightenSidecarPermissions(dbPath)
+}
+
+func memoryDSN(name string, txLockImmediate bool) string {
+	return sqliteDSN("/"+name, txLockImmediate) + "&vfs=memdb"
 }
 
 func sqliteDSN(dbPath string, txLockImmediate bool) string {

@@ -70,16 +70,22 @@ type fakeFeedRepository struct {
 	failScript    errorScript
 	releaseScript errorScript
 
-	claimCalls int
-	claims     []claimedRefresh
-	succeeded  []succeededRefresh
-	failed     []failedRefresh
-	released   []releasedRefresh
+	claimFinished   chan struct{}
+	recorded        chan struct{}
+	releaseFinished chan struct{}
+	claims          []claimedRefresh
+	succeeded       []succeededRefresh
+	failed          []failedRefresh
+	released        []releasedRefresh
 }
 
 // newTestFeedRepository returns a repository where the given feeds are due.
 func newTestFeedRepository(due ...domain.Feed) *fakeFeedRepository {
-	return &fakeFeedRepository{due: append([]domain.Feed(nil), due...), running: make(map[string]domain.Feed)}
+	return &fakeFeedRepository{
+		due:      append([]domain.Feed(nil), due...),
+		running:  make(map[string]domain.Feed),
+		recorded: make(chan struct{}, max(1, len(due))),
+	}
 }
 
 func (r *fakeFeedRepository) List(ctx context.Context) ([]domain.Feed, error) {
@@ -122,7 +128,9 @@ func (r *fakeFeedRepository) ClaimDueRefresh(ctx context.Context, attemptID stri
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.claimCalls++
+	if r.claimFinished != nil {
+		defer signalRefreshEvent(ctx, r.claimFinished)
+	}
 
 	if err := r.claimScript.next(); err != nil {
 		return nil, err
@@ -158,6 +166,7 @@ func (r *fakeFeedRepository) SucceedRefresh(ctx context.Context, attemptID strin
 		finishedAt:    finishedAt,
 		nextRefreshAt: nextRefreshAt,
 	})
+	signalRefreshEvent(ctx, r.recorded)
 
 	return nil
 }
@@ -179,6 +188,7 @@ func (r *fakeFeedRepository) FailRefresh(ctx context.Context, attemptID string, 
 		finishedAt:    finishedAt,
 		nextRefreshAt: nextRefreshAt,
 	})
+	signalRefreshEvent(ctx, r.recorded)
 
 	return nil
 }
@@ -198,6 +208,9 @@ func (r *fakeFeedRepository) ReleaseRefresh(ctx context.Context, attemptID strin
 	}
 
 	r.released = append(r.released, releasedRefresh{attemptID: attemptID, feedID: feedID})
+	if r.releaseFinished != nil {
+		signalRefreshEvent(ctx, r.releaseFinished)
+	}
 
 	return nil
 }
@@ -218,11 +231,11 @@ func (r *fakeFeedRepository) makeDue(feed domain.Feed) {
 	r.due = append(r.due, feed)
 }
 
-func (r *fakeFeedRepository) claimCallCount() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	return r.claimCalls
+func signalRefreshEvent(ctx context.Context, event chan<- struct{}) {
+	select {
+	case event <- struct{}{}:
+	case <-ctx.Done():
+	}
 }
 
 func (r *fakeFeedRepository) claimList() []claimedRefresh {

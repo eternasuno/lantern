@@ -2,90 +2,179 @@ package fetcher
 
 import (
 	"context"
-	"encoding/binary"
-	"github.com/eternasuno/reader/internal/domain"
+	"errors"
 	"net"
+	"net/http"
 	"net/netip"
 	"slices"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/eternasuno/reader/internal/domain"
 )
 
-const dnsTypeA = 1
+const (
+	publicTestAddress  = "203.0.113.1:8080"
+	privateTestAddress = "127.0.0.1:8080"
+)
 
-type stubDNS struct {
-	conn    net.PacketConn
-	answers []netip.Addr
+type pipeListener struct {
+	address *net.TCPAddr
+	accept  chan net.Conn
+	closed  chan struct{}
 }
 
-func startStubDNS(t *testing.T, answers []string) *stubDNS {
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.accept:
+		return conn, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *pipeListener) Addr() net.Addr {
+	return l.address
+}
+
+func (l *pipeListener) Close() error {
+	// http.Server serializes Close calls to its listener.
+	close(l.closed)
+
+	return nil
+}
+
+func (l *pipeListener) connect(ctx context.Context) (net.Conn, error) {
+	client, server := net.Pipe()
+	var err error
+	select {
+	case l.accept <- server:
+		return client, nil
+	case <-l.closed:
+		err = syscall.ECONNREFUSED
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+
+	_ = client.Close()
+	_ = server.Close()
+
+	return nil, err
+}
+
+type pipeServer struct {
+	URL      string
+	listener *pipeListener
+}
+
+func serveHTTP(t *testing.T, address string, handler http.Handler) *pipeServer {
 	t.Helper()
 
-	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	listener := &pipeListener{
+		address: net.TCPAddrFromAddrPort(netip.MustParseAddrPort(address)),
+		accept:  make(chan net.Conn),
+		closed:  make(chan struct{}),
 	}
-
-	stub := &stubDNS{conn: conn}
-
-	for _, raw := range answers {
-		stub.answers = append(stub.answers, netip.MustParseAddr(raw))
-	}
-
-	served := make(chan struct{})
-
-	go stub.serve(served)
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: time.Second}
+	served := make(chan error, 1)
+	go func() {
+		served <- server.Serve(listener)
+	}()
 
 	t.Cleanup(func() {
-		_ = conn.Close()
-		<-served
-	})
-
-	return stub
-}
-
-func (s *stubDNS) resolver() *net.Resolver {
-	return &net.Resolver{PreferGo: true, Dial: s.dial}
-}
-
-func (s *stubDNS) dial(ctx context.Context, _ string, _ string) (net.Conn, error) {
-	return (&net.Dialer{}).DialContext(ctx, "udp", s.conn.LocalAddr().String())
-}
-
-func (s *stubDNS) serve(done chan<- struct{}) {
-	defer close(done)
-
-	buf := make([]byte, 512)
-
-	for {
-		n, peer, err := s.conn.ReadFrom(buf)
-		if err != nil {
-			return
+		if err := server.Close(); err != nil {
+			t.Errorf("close HTTP server: %v", err)
 		}
 
-		_, _ = s.conn.WriteTo(s.response(buf[:n]), peer)
+		if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+			t.Errorf("serve HTTP: %v", err)
+		}
+	})
+
+	return &pipeServer{URL: "http://" + address, listener: listener}
+}
+
+type pipeNetwork struct {
+	hosts   map[string][]string
+	servers []*pipeServer
+}
+
+func (n pipeNetwork) client(t *testing.T, cfg Config) *Client {
+	t.Helper()
+
+	client := newWithDialer(cfg, n.dialer)
+	t.Cleanup(client.httpClient.CloseIdleConnections)
+	t.Cleanup(client.browserlessClient.CloseIdleConnections)
+
+	return client
+}
+
+func newTestClient(t *testing.T, cfg Config, servers ...*pipeServer) *Client {
+	t.Helper()
+
+	return (pipeNetwork{servers: servers}).client(t, cfg)
+}
+
+// The fake, like net.Dialer, calls control before connecting each resolved
+// address and reports the first attempt's error when every attempt fails.
+func (n pipeNetwork) dialer(control dialControlFunc) dialContextFunc {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, err
+		}
+
+		addresses, err := n.lookup(host)
+		if err != nil {
+			return nil, err
+		}
+
+		var firstErr error
+		for _, ip := range addresses {
+			resolved := net.JoinHostPort(ip, port)
+			conn, err := n.dialResolved(ctx, network, resolved, control)
+			if err == nil {
+				return conn, nil
+			}
+
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+
+		return nil, firstErr
 	}
 }
 
-func (s *stubDNS) response(query []byte) []byte {
-	questionEnd := 12
-	for query[questionEnd] != 0 {
-		questionEnd += int(query[questionEnd]) + 1
+func (n pipeNetwork) lookup(host string) ([]string, error) {
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return []string{addr.String()}, nil
 	}
 
-	questionEnd += 5
-
-	records := s.answers
-	if binary.BigEndian.Uint16(query[questionEnd-4:]) != dnsTypeA {
-		records = nil
+	if answers := n.hosts[host]; len(answers) > 0 {
+		return answers, nil
 	}
 
-	reply := append([]byte{query[0], query[1], 0x81, 0x80, 0, 1, 0, byte(len(records)), 0, 0, 0, 0}, query[12:questionEnd]...)
-	for _, addr := range records {
-		reply = append(reply, 0xc0, 0x0c, 0, dnsTypeA, 0, 1, 0, 0, 0, 0, 0, 4)
-		reply = append(reply, addr.AsSlice()...)
+	return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+}
+
+func (n pipeNetwork) dialResolved(ctx context.Context, network, address string, control dialControlFunc) (net.Conn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
-	return reply
+	if err := control(ctx, network, address, nil); err != nil {
+		return nil, err
+	}
+
+	for _, server := range n.servers {
+		if server.listener.Addr().String() == address {
+			return server.listener.connect(ctx)
+		}
+	}
+
+	return nil, syscall.ECONNREFUSED
 }
 
 func blockHosts(hosts []string) func(address string) error {
@@ -97,26 +186,4 @@ func blockHosts(hosts []string) func(address string) error {
 
 		return nil
 	}
-}
-
-func loopbackPort(t *testing.T, listening bool) string {
-	t.Helper()
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if listening {
-		t.Cleanup(func() { _ = listener.Close() })
-	} else {
-		_ = listener.Close()
-	}
-
-	_, port, err := net.SplitHostPort(listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return port
 }

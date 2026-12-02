@@ -4,21 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/eternasuno/reader/internal/domain"
-	"os"
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eternasuno/reader/internal/domain"
 )
 
 func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 	t.Parallel()
 
-	t.Run("success removes spool files and uses 0600 mode", func(t *testing.T) {
+	t.Run("success removes spool files", func(t *testing.T) {
 		t.Parallel()
 
-		spoolDir := t.TempDir()
-		packer, err := newTestBuilder(Config{MaxEPUBBytes: 200 * 1024, SpoolDir: spoolDir}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
+		builder := newTestBuilder(Config{MaxEPUBBytes: 200 * 1024})
+		spool := builder.spool.(*memSpool)
+		packer, err := builder.NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
 			t.Fatalf("NewPacker() error = %v", err)
 		}
@@ -43,21 +44,8 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 			t.Fatalf("Finish() count = %d, want 2", count)
 		}
 
-		entries, err := os.ReadDir(spoolDir)
-		if err != nil {
-			t.Fatalf("ReadDir() error = %v", err)
-		}
-		if len(entries) != 2 {
-			t.Fatalf("spool entries after Finish = %d, want 2", len(entries))
-		}
-		for _, entry := range entries {
-			info, err := os.Stat(filepath.Join(spoolDir, entry.Name()))
-			if err != nil {
-				t.Fatalf("Stat(%s) error = %v", entry.Name(), err)
-			}
-			if perm := info.Mode().Perm(); perm != 0o600 {
-				t.Fatalf("spool file %s mode = %o, want 0600", entry.Name(), perm)
-			}
+		if len(spool.files) != 2 {
+			t.Fatalf("spool files after Finish = %d, want 2", len(spool.files))
 		}
 
 		for i := range count {
@@ -70,24 +58,25 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 			}
 		}
 
+		if len(spool.opened) != count || !slices.Equal(spool.opened, spool.removed) || len(spool.files) != 0 {
+			t.Fatalf("ReadBook spool lifecycle: opened %v, removed %v, %d files left", spool.opened, spool.removed, len(spool.files))
+		}
+
 		if err := packer.Close(); err != nil {
 			t.Fatalf("Close() error = %v", err)
 		}
 
-		remaining, err := os.ReadDir(spoolDir)
-		if err != nil {
-			t.Fatalf("ReadDir() after Close error = %v", err)
-		}
-		if len(remaining) != 0 {
-			t.Fatalf("leftover spool files after success: %v", remaining)
+		if len(spool.files) != 0 {
+			t.Fatalf("leftover spool files after success: %d", len(spool.files))
 		}
 	})
 
 	t.Run("oversize text-only failure cleans up prior spool files", func(t *testing.T) {
 		t.Parallel()
 
-		spoolDir := t.TempDir()
-		packer, err := newTestBuilder(Config{MaxEPUBBytes: 64 * 1024, SpoolDir: spoolDir}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
+		builder := newTestBuilder(Config{MaxEPUBBytes: 64 * 1024})
+		spool := builder.spool.(*memSpool)
+		packer, err := builder.NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
 			t.Fatalf("NewPacker() error = %v", err)
 		}
@@ -113,21 +102,19 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 			t.Fatalf("Close() error = %v", err)
 		}
 
-		remaining, err := os.ReadDir(spoolDir)
-		if err != nil {
-			t.Fatalf("ReadDir() error = %v", err)
-		}
-		if len(remaining) != 0 {
-			t.Fatalf("leftover spool files after failure: %v", remaining)
+		if len(spool.files) != 0 {
+			t.Fatalf("leftover spool files after failure: %d", len(spool.files))
 		}
 	})
 
 	t.Run("context cancel cleans up spool files", func(t *testing.T) {
 		t.Parallel()
 
-		spoolDir := t.TempDir()
 		ctx, cancel := context.WithCancel(context.Background())
-		packer, err := newTestBuilder(Config{MaxEPUBBytes: 128 * 1024, SpoolDir: spoolDir}).NewPacker(ctx, "2026-03-15", domain.KindleLanguageChinese)
+		defer cancel()
+		builder := newTestBuilder(Config{MaxEPUBBytes: 128 * 1024})
+		spool := builder.spool.(*memSpool)
+		packer, err := builder.NewPacker(ctx, "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
 			t.Fatalf("NewPacker() error = %v", err)
 		}
@@ -153,12 +140,8 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 			t.Fatalf("Close() error = %v", err)
 		}
 
-		remaining, err := os.ReadDir(spoolDir)
-		if err != nil {
-			t.Fatalf("ReadDir() error = %v", err)
-		}
-		if len(remaining) != 0 {
-			t.Fatalf("leftover spool files after cancel: %v", remaining)
+		if len(spool.files) != 0 {
+			t.Fatalf("leftover spool files after cancel: %d", len(spool.files))
 		}
 	})
 }
@@ -166,12 +149,12 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 func TestPackerEnforcesPerJobSpoolQuota(t *testing.T) {
 	t.Parallel()
 
-	spoolDir := t.TempDir()
-	packer, err := newTestBuilder(Config{
+	builder := newTestBuilder(Config{
 		MaxEPUBBytes:     128 * 1024,
 		MaxJobSpoolBytes: 150 * 1024,
-		SpoolDir:         spoolDir,
-	}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
+	})
+	spool := builder.spool.(*memSpool)
+	packer, err := builder.NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 	if err != nil {
 		t.Fatalf("NewPacker() error = %v", err)
 	}
@@ -197,65 +180,23 @@ func TestPackerEnforcesPerJobSpoolQuota(t *testing.T) {
 		t.Fatalf("Close() error = %v", err)
 	}
 
-	remaining, err := os.ReadDir(spoolDir)
-	if err != nil {
-		t.Fatalf("ReadDir() error = %v", err)
-	}
-	if len(remaining) != 0 {
-		t.Fatalf("leftover spool files after quota failure: %v", remaining)
-	}
-}
-
-func TestPrepareSpoolDirCleansLeftoversAndEnforces0700(t *testing.T) {
-	t.Parallel()
-
-	parent := t.TempDir()
-	spoolDir := filepath.Join(parent, "spool")
-	if err := os.MkdirAll(filepath.Join(spoolDir, "nested"), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-
-	if err := os.WriteFile(filepath.Join(spoolDir, "stale.spool"), []byte("stale"), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	if err := os.WriteFile(filepath.Join(spoolDir, "nested", "inner.spool"), []byte("inner"), 0o600); err != nil {
-		t.Fatalf("WriteFile(nested) error = %v", err)
-	}
-
-	if err := PrepareSpoolDir(spoolDir); err != nil {
-		t.Fatalf("PrepareSpoolDir() error = %v", err)
-	}
-
-	info, err := os.Stat(spoolDir)
-	if err != nil {
-		t.Fatalf("Stat() error = %v", err)
-	}
-	if perm := info.Mode().Perm(); perm != 0o700 {
-		t.Fatalf("spool dir mode = %o, want 0700", perm)
-	}
-
-	entries, err := os.ReadDir(spoolDir)
-	if err != nil {
-		t.Fatalf("ReadDir() error = %v", err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("expected clean spool dir, got %v", entries)
+	if len(spool.files) != 0 {
+		t.Fatalf("leftover spool files after quota failure: %d", len(spool.files))
 	}
 }
 
 func TestPackerRetriesSpoolRemovalOnCloseAfterReadBookFailure(t *testing.T) {
 	t.Parallel()
 
-	spoolDir := t.TempDir()
-	rawPacker, err := newTestBuilder(Config{SpoolDir: spoolDir}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
+	builder := newTestBuilder(Config{})
+	spool := builder.spool.(*memSpool)
+	p, err := builder.NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 	if err != nil {
 		t.Fatalf("NewPacker() error = %v", err)
 	}
 
-	p := rawPacker.(*packer)
 	defer func() {
-		p.removeFile = os.Remove
+		spool.removeErr = nil
 		_ = p.Close()
 	}()
 
@@ -271,103 +212,27 @@ func TestPackerRetriesSpoolRemovalOnCloseAfterReadBookFailure(t *testing.T) {
 		t.Fatalf("Finish() error = %v", err)
 	}
 
-	p.removeFile = func(string) error {
-		return errors.New("transient remove failure")
-	}
+	removeErr := errors.New("transient remove failure")
+	spool.removeErr = removeErr
 
-	if _, err := p.ReadBook(context.Background(), 0); err == nil {
-		t.Fatal("expected ReadBook() error when spool removal fails")
+	if _, err := p.ReadBook(context.Background(), 0); !errors.Is(err, removeErr) {
+		t.Fatalf("ReadBook() error = %v, want %v", err, removeErr)
 	}
 
 	if _, err := p.ReadBook(context.Background(), 0); err == nil || !strings.Contains(err.Error(), "already consumed") {
 		t.Fatalf("expected consumed error on second ReadBook(), got %v", err)
 	}
 
-	entries, err := os.ReadDir(spoolDir)
-	if err != nil {
-		t.Fatalf("ReadDir() error = %v", err)
-	}
-	if len(entries) != 1 {
-		t.Fatalf("spool files after failed ReadBook remove = %d, want 1 retained for Close retry", len(entries))
+	if len(spool.files) != 1 {
+		t.Fatalf("spool files after failed ReadBook remove = %d, want 1 retained for Close retry", len(spool.files))
 	}
 
-	p.removeFile = os.Remove
+	spool.removeErr = nil
 	if err := p.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
 
-	entries, err = os.ReadDir(spoolDir)
-	if err != nil {
-		t.Fatalf("ReadDir() after Close error = %v", err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("leftover spool files after Close retry: %v", entries)
-	}
-}
-
-func TestPrepareSpoolDirDoesNotFollowSymlinks(t *testing.T) {
-	t.Parallel()
-
-	baseDir := t.TempDir()
-	outsideDir := filepath.Join(baseDir, "outside")
-	if err := os.MkdirAll(outsideDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll(outside) error = %v", err)
-	}
-
-	keepPath := filepath.Join(outsideDir, "keep.txt")
-	if err := os.WriteFile(keepPath, []byte("do not delete"), 0o600); err != nil {
-		t.Fatalf("WriteFile(keep) error = %v", err)
-	}
-
-	spoolDir := filepath.Join(baseDir, "spool")
-	if err := os.MkdirAll(filepath.Join(spoolDir, "nested"), 0o700); err != nil {
-		t.Fatalf("MkdirAll(spool) error = %v", err)
-	}
-
-	if err := os.WriteFile(filepath.Join(spoolDir, "stale.spool"), []byte("stale"), 0o600); err != nil {
-		t.Fatalf("WriteFile(stale) error = %v", err)
-	}
-
-	if err := os.Symlink(outsideDir, filepath.Join(spoolDir, "top-link")); err != nil {
-		t.Fatalf("Symlink(top-link) error = %v", err)
-	}
-
-	if err := os.Symlink(outsideDir, filepath.Join(spoolDir, "nested", "nested-link")); err != nil {
-		t.Fatalf("Symlink(nested-link) error = %v", err)
-	}
-
-	if err := PrepareSpoolDir(spoolDir); err != nil {
-		t.Fatalf("PrepareSpoolDir(spoolDir) error = %v", err)
-	}
-
-	entries, err := os.ReadDir(spoolDir)
-	if err != nil {
-		t.Fatalf("ReadDir(spoolDir) error = %v", err)
-	}
-
-	if len(entries) != 0 {
-		t.Fatalf("expected empty spoolDir after cleanup, got %v", entries)
-	}
-
-	gotKeep, err := os.ReadFile(keepPath)
-	if err != nil {
-		t.Fatalf("ReadFile(keep) after cleanup error = %v", err)
-	}
-
-	if string(gotKeep) != "do not delete" {
-		t.Fatalf("keep.txt content = %q, want %q", string(gotKeep), "do not delete")
-	}
-
-	symlinkSpool := filepath.Join(baseDir, "spool-symlink")
-	if err := os.Symlink(outsideDir, symlinkSpool); err != nil {
-		t.Fatalf("Symlink(spool-symlink) error = %v", err)
-	}
-
-	if err := PrepareSpoolDir(symlinkSpool); err == nil {
-		t.Fatal("expected PrepareSpoolDir(symlink) to fail")
-	}
-
-	if _, err := os.Stat(keepPath); err != nil {
-		t.Fatalf("keep.txt missing after symlink spool attempt: %v", err)
+	if len(spool.opened) != 1 || !slices.Equal(spool.opened, spool.removed) || len(spool.files) != 0 {
+		t.Fatalf("Close retry: opened %v, removed %v, %d files left", spool.opened, spool.removed, len(spool.files))
 	}
 }

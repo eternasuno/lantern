@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/eternasuno/reader/internal/domain"
 )
@@ -92,7 +91,7 @@ func TestGroupedFeedItemSnapshotsOrderByTitleAndFeedID(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
 	folder := createFolder(t, store, "News")
-	dueAt := time.Now().UTC()
+	dueAt := testFeedDueAt
 	lowercase := createFeedWithIDDueAt(t, store, fixedTestID(1), "alpha", &folder.ID, dueAt)
 	higherID := createFeedWithIDDueAt(t, store, fixedTestID(3), "Zulu", &folder.ID, dueAt)
 	lowerID := createFeedWithIDDueAt(t, store, fixedTestID(2), "Zulu", &folder.ID, dueAt)

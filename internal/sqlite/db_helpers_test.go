@@ -7,6 +7,26 @@ import (
 	"testing"
 )
 
+// Keep an idle connection so the seeded memdb survives while OpenMemory migrates it.
+func openRawMemoryDB(t *testing.T, name string) *sql.DB {
+	t.Helper()
+
+	db, err := sql.Open("sqlite", memoryDSN(name, true))
+	if err != nil {
+		t.Fatalf("open raw memory database: %v", err)
+	}
+
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close raw memory database: %v", err)
+		}
+	})
+
+	return db
+}
+
 func createOKTable(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `CREATE TABLE ok_table (id TEXT PRIMARY KEY) STRICT`)
 
@@ -53,10 +73,16 @@ func requireBrowserlessColumns(t *testing.T, db *sql.DB) {
 func seedFeedItemRows(t *testing.T, db *sql.DB, feedID string, count int) {
 	t.Helper()
 
-	_, err := db.ExecContext(context.Background(), `
-		WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < ?)
+	seedFeedItemRange(t, db, feedID, 1, count)
+}
+
+func seedFeedItemRange(t *testing.T, db *sql.DB, feedID string, first, count int) {
+	t.Helper()
+
+	_, err := db.ExecContext(t.Context(), `
+		WITH RECURSIVE seq(n) AS (SELECT ? WHERE ? > 0 UNION ALL SELECT n + 1 FROM seq WHERE n < ?)
 		INSERT INTO feed_item (id, feed_id, url, title)
-		SELECT printf('01950000-0000-7000-8000-%012x', n), ?, 'https://example.com/item/' || n, 'Item' FROM seq`, count, feedID)
+		SELECT printf('01950000-0000-7000-8000-%012x', n), ?, 'https://example.com/item/' || n, 'Item' FROM seq`, first, count, first+count-1, feedID)
 	if err != nil {
 		t.Fatalf("seed feed items: %v", err)
 	}
