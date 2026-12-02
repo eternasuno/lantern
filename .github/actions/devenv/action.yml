@@ -6,7 +6,7 @@ runs:
   steps:
     - uses: cachix/install-nix-action@v32.1.0
 
-    # The Nix store holds the whole devenv toolchain (Go, Node, pnpm, Chromium).
+    # The Nix store holds the whole devenv toolchain (Go, Node, pnpm, and the e2e profile's headless Chromium).
     # Pull requests restore main's store; GitHub evicts stale keys (LRU).
     - uses: nix-community/cache-nix-action@v7.0.2
       with:
