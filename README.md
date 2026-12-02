@@ -11,12 +11,12 @@ A lightweight, single-user, self-hosted RSS reader and read-later app with Send-
 
 ## Quick start
 
-Images are published to GitHub Container Registry for every release (`ghcr.io/eternasuno/reader`, tagged with the version and `latest`; `linux/amd64` and `linux/arm64`). Save this as `docker-compose.yml` and run `APP_PASSWORD='a-strong-password' docker compose up -d`:
+Images are published to GitHub Container Registry for every release (`ghcr.io/eternasuno/lantern`, tagged with the version and `latest`; `linux/amd64` and `linux/arm64`). Save this as `docker-compose.yml` and run `APP_PASSWORD='a-strong-password' docker compose up -d`:
 
 ```yaml
 services:
   reader:
-    image: ghcr.io/eternasuno/reader:latest
+    image: ghcr.io/eternasuno/lantern:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
