@@ -33,10 +33,8 @@ export default defineConfig({
     { name: 'setup', testMatch: /\.setup\.ts$/ },
     {
       name: 'chromium',
-      // nixpkgs ships full Chromium without chrome-headless-shell.
       use: {
         ...devices['Desktop Chrome'],
-        channel: 'chromium',
         storageState: STORAGE_STATE,
       },
       dependencies: ['setup'],

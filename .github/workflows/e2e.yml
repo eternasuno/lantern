@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        shell: devenv shell -- bash -e {0}
+        shell: devenv --profile e2e shell -- bash -e {0}
     steps:
       - uses: actions/checkout@v7.0.1
         with:

@@ -19,35 +19,46 @@
   processes.backend.exec = "exec secretspec run --provider dotenv -- go run ./cmd/lantern";
   processes.frontend.exec = "exec pnpm --dir web dev";
 
-  # Playwright runs the browsers built by nixpkgs. The `@playwright/test`
-  # version in web/package.json must equal `pkgs.playwright-driver.version`.
-  env = {
-    PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers-chromium}";
-    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
-    PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
-  };
-
   # Static checks and tests. `test` is avoided because the shell builtin would
   # shadow the script in PATH.
   scripts.check.exec = "go tool golangci-lint run ./... && pnpm --dir web check";
   scripts.tests.exec = "go test -race -timeout=30s ./... && pnpm --dir web test";
 
-  # End-to-end tests: build the SPA and the binary, then run Playwright against
-  # it. A prebuilt binary in E2E_LANTERN_BIN skips the build. Extra arguments
-  # go to `playwright test`.
-  scripts.e2e.exec = ''
-    set -euo pipefail
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
-    bin=''${E2E_LANTERN_BIN:-}
-    if [ -z "$bin" ]; then
-      pnpm --dir "$DEVENV_ROOT/web" build
-      go build -C "$DEVENV_ROOT" -o "$work/lantern" ./cmd/lantern
-      bin="$work/lantern"
-    fi
-    E2E_LANTERN_BIN=$(realpath "$bin") E2E_DATA_DIR="$work/data" \
-      pnpm --dir "$DEVENV_ROOT/web" exec playwright test "$@"
-  '';
+  # End-to-end tests are opt-in (`devenv --profile e2e shell`), so the default
+  # shell never downloads a browser and has no `e2e` command. The profile
+  # provides nixpkgs' chrome-headless-shell (no full Chromium or ffmpeg). The
+  # `@playwright/test` version in web/package.json must equal
+  # `pkgs.playwright-driver.version`.
+  profiles.e2e.module = {
+    env = {
+      PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.passthru.selectBrowsers {
+        withChromium = false;
+        withChromiumHeadlessShell = true;
+        withFirefox = false;
+        withWebkit = false;
+        withFfmpeg = false;
+      }}";
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+      PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+    };
+
+    # Build the SPA and the binary, then run Playwright against it. A prebuilt
+    # binary in E2E_LANTERN_BIN skips the build. Extra arguments go to
+    # `playwright test`.
+    scripts.e2e.exec = ''
+      set -euo pipefail
+      work=$(mktemp -d)
+      trap 'rm -rf "$work"' EXIT
+      bin=''${E2E_LANTERN_BIN:-}
+      if [ -z "$bin" ]; then
+        pnpm --dir "$DEVENV_ROOT/web" build
+        go build -C "$DEVENV_ROOT" -o "$work/lantern" ./cmd/lantern
+        bin="$work/lantern"
+      fi
+      E2E_LANTERN_BIN=$(realpath "$bin") E2E_DATA_DIR="$work/data" \
+        pnpm --dir "$DEVENV_ROOT/web" exec playwright test "$@"
+    '';
+  };
 
   # Release artifacts for the Dockerfile: the SPA, static linux/amd64 and
   # linux/arm64 binaries, and the empty /data directory, all under out/.

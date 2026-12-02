@@ -44,7 +44,7 @@ Read the relevant skill before making changes:
 | --- | --- |
 | `devenv shell -- check` | golangci-lint (including `govet`) and web typecheck and lint |
 | `devenv shell -- tests` | Go race tests and web tests |
-| `devenv shell -- e2e` | SPA and binary build, then Playwright end-to-end tests (extra arguments go to `playwright test`) |
+| `devenv --profile e2e shell -- e2e` | SPA and binary build, then Playwright end-to-end tests (extra arguments go to `playwright test`); the browser and the `e2e` command exist only in the `e2e` profile |
 | `pnpm --dir web build` | Production SPA build (required before `go build` because of `go:embed`) |
 | `devenv shell -- release-build` | SPA plus static linux/amd64 and linux/arm64 binaries in `out/`, the only input the `Dockerfile` packages |
 

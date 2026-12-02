@@ -67,7 +67,7 @@ jobs:
 
       # Run the end-to-end suite against the exact amd64 binary being shipped.
       - name: End-to-end tests
-        shell: devenv shell -- bash -e {0}
+        shell: devenv --profile e2e shell -- bash -e {0}
         env:
           E2E_LANTERN_BIN: out/linux/amd64/lantern
         run: e2e
