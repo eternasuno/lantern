@@ -1,6 +1,9 @@
-{...}: {
+{pkgs, ...}: {
   languages = {
-    go.enable = true;
+    go = {
+      enable = true;
+      package = pkgs.go_1_27;
+    };
     javascript = {
       enable = true;
       pnpm.enable = true;
@@ -18,6 +21,6 @@
 
   # Static checks and tests. `test` is avoided because the shell builtin would
   # shadow the script in PATH.
-  scripts.check.exec = "go vet ./... && go tool golangci-lint run ./... && pnpm --dir web check";
-  scripts.tests.exec = "go test -race ./... && pnpm --dir web test";
+  scripts.check.exec = "go tool golangci-lint run ./... && pnpm --dir web check";
+  scripts.tests.exec = "go test -race -timeout=60s ./... && pnpm --dir web test";
 }
