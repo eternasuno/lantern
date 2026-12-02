@@ -1,23 +1,23 @@
 ---
 name: reader-deployment
-description: Conditional file of reader-engineering. Read when modifying Dockerfile, go:embed asset serving, SPA fallback, or /healthz.
+description: Conditional file of reader-engineering. Read when modifying Dockerfile, release-build, release.yml, go:embed asset serving, SPA fallback, or /healthz.
 ---
 
 # Deployment Engineering
 
 Operator setup, the `docker-compose.yml` example, and environment variables live in [README.md](../../../README.md) (human-facing; no compose file is committed and nothing is built locally); this file records build, runtime, and release mechanics for agents.
 
-## Multi-Stage Build & Embedding
+## Build & Image
 
-- **Base images are unpinned**: stages use floating tags without `@sha256` digests so rebuilds pick up upstream security patches; if an upstream update breaks the build, fix it manually.
-- **Stage 1 (`node:26-alpine`)**: Node 25+ images no longer bundle corepack, so pnpm is installed with `npm install -g pnpm@<version>`; builds `web/` (`pnpm install --frozen-lockfile && pnpm build`) into `web/dist/`.
-- **Stage 2 (`golang:1.27-alpine`)**: copies Go source + `web/dist/`, prepares an empty `/empty-data` directory (`mkdir -m 0700 -p /empty-data && chown 65532:65532 /empty-data`), and compiles `CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/lantern ./cmd/lantern`.
-- **Stage 3 (`gcr.io/distroless/static-debian12:nonroot`)**: copies `/out/lantern` and `COPY --from=go-build --chown=65532:65532 --chmod=0700 /empty-data /data` (explicit numeric UID/GID ownership and `0700` mode since distroless has no shell). `cmd/lantern` imports `_ "time/tzdata"` so user-selected IANA time zones (Kindle schedule) resolve without OS zoneinfo files; there is no `TZ` environment variable.
+- **Artifacts come from devenv**: the devenv `release-build` script builds `web/dist/`, then static binaries with the devenv Go toolchain (`CGO_ENABLED=0 GOOS=linux GOARCH={amd64,arm64} go build -trimpath -ldflags="-s -w"`) into `out/linux/<arch>/lantern`, and creates an empty `out/empty-data` (mode `0700`). Development, CI, e2e, and released images therefore share one toolchain; no Node or Go version lives in the `Dockerfile`.
+- **`Dockerfile` only packages**: a single `gcr.io/distroless/static-debian12:nonroot` stage copies `out/${TARGETOS}/${TARGETARCH}/lantern` to `/lantern` and `COPY --chown=65532:65532 --chmod=0700 out/empty-data /data` (explicit numeric UID/GID ownership and `0700` mode since distroless has no shell). `.dockerignore` admits only `out/`, so `docker build` fails without running `release-build` first. Adding an architecture means adding it to both the `release-build` loop and `platforms` in `release.yml`.
+- **Base image is unpinned**: the distroless tag floats without an `@sha256` digest so rebuilds pick up upstream security patches (CA certificates); if an upstream update breaks the image, fix it manually.
+- `cmd/lantern` imports `_ "time/tzdata"` so user-selected IANA time zones (Kindle schedule) resolve without OS zoneinfo files; there is no `TZ` environment variable.
 - **Container smoke check**: verify DB creation and a WAL write inside the built container running as UID `65532` with `/data` mounted as a directory.
 
 ## Runtime & Release
 
-- **Release**: pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds `linux/amd64` + `linux/arm64` and pushes `ghcr.io/<owner>/reader` tagged `X.Y.Z`, plus `latest` for non-prerelease versions (metadata-action default `latest=auto`). The README example uses `:latest`. The workflow's verify job rejects tags whose commit is not an ancestor of `origin/main`, so tag merged `main` commits; before pushing any tag, read `release.yml` for its gates. A one-off build from another branch deletes that ancestry check in the branch's own `release.yml` (the workflow runs from the tagged commit) and must use a version below the next `main` release; `v0.2.2` was such a build (temporary `GET /api/export/sqlite` full-database download on the pre-`v0.3.0` schema, branch deleted).
+- **Release**: pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which sets up devenv (`.github/actions/devenv`), runs `release-build`, runs `e2e` against the shipped `out/linux/amd64/lantern` (`E2E_LANTERN_BIN`), then packages `linux/amd64` + `linux/arm64` and pushes `ghcr.io/<owner>/reader` tagged `X.Y.Z`, plus `latest` for non-prerelease versions (metadata-action default `latest=auto`). The README example uses `:latest`. The workflow's verify job rejects tags whose commit is not an ancestor of `origin/main`, so tag merged `main` commits; before pushing any tag, read `release.yml` for its gates. A one-off build from another branch deletes that ancestry check in the branch's own `release.yml` (the workflow runs from the tagged commit) and must use a version below the next `main` release; `v0.2.2` was such a build (temporary `GET /api/export/sqlite` full-database download on the pre-`v0.3.0` schema, branch deleted).
 - **Single instance**: startup holds an exclusive advisory lock on `<DATA_DIR>/lantern.lock`; a second process exits with `another Lantern instance is already using DATA_DIR`, so a failed rebind during manual tests leaves the old binary serving.
 - **Data**: `/data` must be a directory or named volume (SQLite needs `-wal`/`-shm`), writable by UID `65532`.
 - **Shutdown & restarts**: `internal/app` caps graceful shutdown at `3s` (`shutdownTimeout` in `cmd/lantern`); Docker's default 10s `stop_grace_period` is only the SIGKILL backstop, so the compose example omits it (some deploy panels accept only an integer there). A persistent database failure exits non-zero and `restart: unless-stopped` restarts the container; `docker stop` never restarts it (`reader-engineering` Fail fast rule).

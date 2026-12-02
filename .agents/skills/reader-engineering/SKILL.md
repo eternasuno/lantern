@@ -13,7 +13,7 @@ Conditional files:
 - Read [database.md](database.md) when modifying SQLite connections, migrations, schema, indexes, or repositories.
 - Read [ui.md](ui.md) when modifying styling, layout, shared UI controls, focus handling, or article body rendering.
 - Read [upstream-issues.md](upstream-issues.md) before upgrading dependencies or adopting Solid `action` / optimistic APIs.
-- Read [deployment.md](deployment.md) when modifying `Dockerfile`, `go:embed` static serving, SPA fallback, or container build stages.
+- Read [deployment.md](deployment.md) when modifying `Dockerfile`, the devenv `release-build` script, `release.yml`, `go:embed` static serving, or SPA fallback.
 
 ## Technology Choices
 
@@ -29,6 +29,7 @@ Conditional files:
 | Kindle EPUB & Mail | stdlib `archive/zip` + `image/{jpeg,png}` (EPUB 3) + `github.com/wneessen/go-mail` | incremental EPUB assembly (compressed chapters/images spooled to temp files, final ZIP streamed) with stored `mimetype` zip entry and bounded-memory image downscaling (`<= 1200×1600`, JPEG quality 75); context-aware SMTP (`3m` timeout) with implicit TLS (`465`) & mandatory STARTTLS (`587`) |
 | Frontend SPA | SolidJS 2 (`solid-js`, `@solidjs/web`), `@solidjs/router`, `@solid-primitives/i18n`, `@tanstack/virtual-core`. Dev tooling: `@solidjs/diagnostics` | async-in-graph reactivity, Solid i18n primitives, thin custom wrapper over framework-agnostic `@tanstack/virtual-core` avoids the `@tanstack/solid-virtual` peer mismatch |
 | Styling & Build | Tailwind CSS 4 (`@tailwindcss/vite`), daisyUI 5, Vite (`@solidjs/vite-plugin`), TypeScript, Biome, Vitest | native OXC Solid compiler (no Babel needed), zero runtime CSS-in-JS |
+| End-to-end tests | `@playwright/test` with Chromium from nixpkgs (`playwright-driver.browsers-chromium` via devenv) | real browser against the real binary; nixpkgs browsers keep local and CI runs identical without downloads |
 
 ## Package Layout & Dependencies
 
@@ -82,7 +83,9 @@ internal/domain   ──> Go stdlib + github.com/google/uuid only
 
 ## Testing
 
-Tests must run anywhere, CI included, without the outside environment. The whole Go suite runs under `go test -race -timeout=30s ./...`.
+Two layers. Fast tests (`tests`) must run anywhere, CI included, without the outside environment; the whole Go suite runs under `go test -race -timeout=30s ./...`. End-to-end tests (`e2e`) run the real binary in a real browser and gate merging. Put each behavior in the cheapest layer that proves it: rules, edge cases, races, and error mapping stay in fast tests, and an end-to-end test covers only a user journey across the SPA, HTTP API, workers, and SQLite that fast tests cannot connect.
+
+- **End-to-end (`web/e2e/`)**: the devenv `e2e` script builds `web/dist` and the binary into a temporary directory, then runs `playwright test`. Playwright starts the binary (`E2E_LANTERN_BIN`, `E2E_DATA_DIR` on a temporary disk database, `ALLOW_PRIVATE_NETWORK=true`) and `e2e/fixtures/server.ts`, a local site serving RSS feeds and article pages; tests never reach the internet. Ports, password, and the stored session live in `e2e/env.ts`; the `setup` project signs in through the API, and anonymous tests reset `storageState`. Tests share one server and database and run serially, so each spec uses its own fixture feeds or pages and asserts only on them. Select elements by role and accessible name with the `zh-CN` copy from `reader-spec`, and name a test after the spec rule or scenario it covers. `@playwright/test` must equal the nixpkgs `playwright-driver` version; after `devenv update`, bump it to match. Chromium runs through `channel: 'chromium'` because nixpkgs ships no `chrome-headless-shell`.
 
 - **Go isolation**: tests never read or write the disk, use the network, open sockets, depend on external services, or wait on real time (`time.Sleep`, `time.After` hang guards, wall-clock `time.Now`/`time.Since`). Inject side-effecting dependencies and replace them in tests: `domain.Clock`, the fetcher dialer and DNS lookup (in-memory `net.Pipe` connections), the SMTP `Config.DialContext`, the EPUB spool store, and in-memory SQLite via `sqlite.OpenMemory` (memdb VFS, unique name per test, shared by the read and write pools). Wait on fake ticks, channel signals, or `testing/synctest` virtual time. Read golden files with `//go:embed`. ID generation is not injected: `github.com/google/uuid` (`uuid.NewV7`, `uuid.NewString`) is called directly, and tests never assert generated ID values. Behavior that only shows on a real disk or across processes (flock, file permissions, symlinks, WAL) gets no unit tests.
 - **Frontend isolation**: UI and state tests mock the request objects in `src/api/` (`test/setup.ts` mocks `client`, `feeds`, `settings`). After `vi.resetModules()`, configure them through the same module registry as the code under test (`ctx.api`, `harness.api`). They never stub global `fetch` or fake HTTP routes. Only `test/api-*.test.ts` stub `fetch`, and they own the wire format (URL, method, body).

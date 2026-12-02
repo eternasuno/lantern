@@ -5,11 +5,14 @@
     "includes": [
       "src/**",
       "test/**",
+      "e2e/**",
       "vite.config.ts",
+      "playwright.config.ts",
       "package.json",
       "tsconfig.json",
       "tsconfig.node.json",
       "tsconfig.test-node.json",
+      "tsconfig.e2e.json",
       "biome.json"
     ]
   },

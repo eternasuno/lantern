@@ -63,7 +63,7 @@ devenv up              # Go API on :8080 + Vite on :5173 (log in with dev-passwo
 
 Without devenv, run `pnpm --dir web dev` and `APP_PASSWORD=dev-password APP_URL=http://localhost:5173 DATA_DIR=.data go run ./cmd/lantern`.
 
-Development variables live in `secretspec.toml` (values in the gitignored `.env`). Inside the devenv shell, `check` runs golangci-lint and the web typecheck/lint; `tests` runs the Go (race) and web tests.
+Development variables live in `secretspec.toml` (values in the gitignored `.env`). Inside the devenv shell, `check` runs golangci-lint and the web typecheck/lint; `tests` runs the Go (race) and web tests; `e2e` builds the app and runs the Playwright end-to-end tests in a headless browser.
 
 ## Quick-save bookmarklet
 
