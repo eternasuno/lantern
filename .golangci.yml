@@ -53,6 +53,11 @@ linters:
         - name: error-return
         - name: error-strings
         - name: errorf
+        - name: file-length-limit
+          arguments:
+            - max: 400
+              skipComments: true
+              skipBlankLines: true
         - name: increment-decrement
         - name: indent-error-flow
         - name: modifies-parameter

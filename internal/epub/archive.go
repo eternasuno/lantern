@@ -2,7 +2,6 @@ package epub
 
 import (
 	"archive/zip"
-	"bufio"
 	"bytes"
 	"compress/flate"
 	"context"
@@ -14,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -150,19 +148,6 @@ var (
 	coverJPEG []byte
 )
 
-type chapterMeta struct {
-	title              string
-	section            string
-	sectionNumber      int
-	hasRemoteResources bool
-}
-
-type imageManifestItem struct {
-	number    int
-	fileName  string
-	mediaType string
-}
-
 type spooledEntry struct {
 	name             string
 	method           uint16
@@ -253,41 +238,6 @@ func compressDeflateBoundedWith(fw *flate.Writer, name string, raw []byte, maxBy
 	}, nil
 }
 
-func measureArchiveSize(
-	ctx context.Context,
-	meta archiveMeta,
-	existing []spooledEntry,
-	added []spooledEntry,
-	maxBytes int64,
-) (int64, error) {
-	lw := &limitCountWriter{limit: maxBytes}
-	writer := zip.NewWriter(lw)
-
-	if err := writeStaticAndNavEntries(ctx, writer, meta); err != nil {
-		return lw.count, err
-	}
-
-	if err := writeZeroEntries(ctx, writer, existing); err != nil {
-		return lw.count, err
-	}
-
-	if err := writeZeroEntries(ctx, writer, added); err != nil {
-		return lw.count, err
-	}
-
-	if err := writeStreamedZipEntry(writer, "OEBPS/content.opf", zip.Deflate, func(w io.Writer) error {
-		return writeOPF(w, meta)
-	}); err != nil {
-		return lw.count, err
-	}
-
-	if err := writer.Close(); err != nil {
-		return lw.count, wrapArchiveWriteError(err)
-	}
-
-	return lw.count, nil
-}
-
 func writeFinalArchive(
 	ctx context.Context,
 	meta archiveMeta,
@@ -320,90 +270,6 @@ func writeFinalArchive(
 	return buf.Bytes(), nil
 }
 
-func spooledEntryZipBytes(entry spooledEntry) int64 {
-	return zipLocalFileHeaderLen + zipCentralDirHeaderLen + 2*int64(len(entry.name)) + int64(entry.compressedSize)
-}
-
-func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, opensSection bool, newImages []imageManifestItem) int64 {
-	hrefLen := int64(len(chapterHref(chapterIndex)))
-	escapedTitleLen := int64(escapedXMLTextLen(chapter.title))
-	plainDigits := int64(decimalDigits(chapterIndex + 1))
-	paddedDigits := max(int64(4), plainDigits)
-
-	entryIDAttrLen := int64(len(` id="toc-"`)) + paddedDigits
-	sequencePrefixLen := int64(decimalDigits(chapter.sectionNumber) + len(". "))
-	navLine := int64(27) + hrefLen + escapedTitleLen + entryIDAttrLen + sequencePrefixLen
-	ncxBlock := int64(102) + paddedDigits + plainDigits + escapedTitleLen + hrefLen + sequencePrefixLen
-	if opensSection {
-		escapedSectionLen := int64(escapedXMLTextLen(chapter.section))
-		navLine += int64(38) + hrefLen + escapedSectionLen
-		ncxBlock += int64(101) + paddedDigits + plainDigits + escapedSectionLen + hrefLen
-	}
-
-	opfChapter := int64(93) + 2*paddedDigits + hrefLen
-	if chapter.hasRemoteResources {
-		opfChapter += int64(len(remoteResourcesAttr))
-	}
-
-	var opfImages int64
-	for _, img := range newImages {
-		imgDigits := max(int64(4), int64(decimalDigits(img.number)))
-		opfImages += int64(47) + imgDigits + int64(len(img.fileName)) + int64(len(img.mediaType))
-	}
-
-	return navLine + ncxBlock + opfChapter + opfImages
-}
-
-func estimateArchiveUpperBound(
-	anchoredSize int64,
-	spooledSinceAnchor int64,
-	navMetaSinceAnchor int64,
-	totalEntries int,
-	anchoredZip64 bool,
-) int64 {
-	blocks := navMetaSinceAnchor/deflateStoredBlockStride + 1
-	navUpperBound := navMetaSinceAnchor + blocks*deflateBlockHeaderBytes + deflateFixedStreamSlack
-
-	var zip64Delta int64
-	if totalEntries >= zipMaxNonZip64Entries && !anchoredZip64 {
-		zip64Delta = zip64EOCDOverheadLen
-	}
-
-	return anchoredSize + spooledSinceAnchor + navUpperBound + zip64Delta
-}
-
-func measurementMargin(maxBytes int64) int64 {
-	return min(maxMeasurementMargin, max(minMeasurementMargin, maxBytes/32))
-}
-
-func decimalDigits(n int) int {
-	digits := 1
-	for n >= 10 {
-		n /= 10
-		digits++
-	}
-
-	return digits
-}
-
-func escapedXMLTextLen(text string) int {
-	n := 0
-	for _, r := range text {
-		switch r {
-		case '&':
-			n += 5
-		case '<', '>':
-			n += 4
-		default:
-			if isXMLChar(r) {
-				n += utf8.RuneLen(r)
-			}
-		}
-	}
-
-	return n
-}
-
 func writeStaticAndNavEntries(ctx context.Context, writer *zip.Writer, meta archiveMeta) error {
 	staticEntries := []struct {
 		name    string
@@ -434,25 +300,6 @@ func writeStaticAndNavEntries(ctx context.Context, writer *zip.Writer, meta arch
 		}
 
 		if err := writeZipEntry(writer, entry.name, entry.method, entry.body); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func writeZeroEntries(ctx context.Context, writer *zip.Writer, entries []spooledEntry) error {
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-
-		fw, err := createRawEntry(writer, entry)
-		if err != nil {
-			return err
-		}
-
-		if err := writeZeros(fw, entry.compressedSize); err != nil {
 			return err
 		}
 	}
@@ -516,19 +363,6 @@ func createRawEntry(writer *zip.Writer, entry spooledEntry) (io.Writer, error) {
 	return fw, nil
 }
 
-func writeZeros(w io.Writer, remaining uint64) error {
-	for remaining > 0 {
-		chunk := min(remaining, uint64(len(zeroCopyBuf)))
-		if _, err := w.Write(zeroCopyBuf[:chunk]); err != nil {
-			return wrapArchiveWriteError(err)
-		}
-
-		remaining -= chunk
-	}
-
-	return nil
-}
-
 func writeZipEntry(writer *zip.Writer, name string, method uint16, body []byte) error {
 	entry, err := writer.CreateHeader(&zip.FileHeader{Name: name, Method: method})
 	if err != nil {
@@ -561,231 +395,4 @@ func wrapArchiveWriteError(err error) error {
 	}
 
 	return fmt.Errorf("write epub archive: %s", domain.SanitizeErrorText(err.Error()))
-}
-
-type stickyXMLWriter struct {
-	bw  *bufio.Writer
-	err error
-}
-
-func newStickyXMLWriter(w io.Writer) *stickyXMLWriter {
-	return &stickyXMLWriter{bw: bufio.NewWriter(w)}
-}
-
-func (w *stickyXMLWriter) ok() bool {
-	return w.err == nil
-}
-
-func (w *stickyXMLWriter) writeString(s string) {
-	if w.err != nil {
-		return
-	}
-
-	if _, err := w.bw.WriteString(s); err != nil {
-		w.err = err
-	}
-}
-
-func (w *stickyXMLWriter) writeRune(r rune) {
-	if w.err != nil {
-		return
-	}
-
-	if _, err := w.bw.WriteRune(r); err != nil {
-		w.err = err
-	}
-}
-
-func (w *stickyXMLWriter) printf(format string, args ...any) {
-	if w.err != nil {
-		return
-	}
-
-	if _, err := fmt.Fprintf(w.bw, format, args...); err != nil {
-		w.err = err
-	}
-}
-
-func (w *stickyXMLWriter) flush() error {
-	if w.err != nil {
-		return w.err
-	}
-
-	return w.bw.Flush()
-}
-
-func writeNav(w io.Writer, meta archiveMeta) error {
-	sw := newStickyXMLWriter(w)
-	sw.writeString(xmlDeclaration)
-	sw.writeString("<!DOCTYPE html>\n")
-	sw.writeString(meta.locale.htmlOpenTag())
-	sw.writeString("<head>\n<meta charset=\"utf-8\"/>\n<title>")
-	writeEscapedText(sw, meta.title)
-	sw.writeString("</title>\n<link rel=\"stylesheet\" type=\"text/css\" href=\"styles.css\"/>\n</head>\n<body>\n")
-	sw.writeString("<nav epub:type=\"toc\" id=\"toc\">\n<h1>" + meta.locale.toc + "</h1>\n<ol>\n")
-
-	for i, ch := range meta.chapters {
-		if !sw.ok() {
-			break
-		}
-
-		if opensSection(meta.chapters, i) {
-			if i > 0 {
-				sw.writeString(navSectionClose)
-			}
-
-			sw.printf("<li><a href=\"%s\">", chapterHref(i))
-			writeEscapedText(sw, ch.section)
-			sw.writeString("</a>\n<ol>\n")
-		}
-
-		sw.printf("<li id=\"%s\"><a href=\"%s\">%d. ", tocEntryID(i), chapterHref(i), ch.sectionNumber)
-		writeEscapedText(sw, ch.title)
-		sw.writeString("</a></li>\n")
-	}
-
-	if len(meta.chapters) > 0 {
-		sw.writeString(navSectionClose)
-	}
-
-	sw.writeString("</ol>\n</nav>\n")
-	writeNavLandmarks(sw, meta.locale)
-	sw.writeString("</body>\n</html>\n")
-
-	return sw.flush()
-}
-
-func writeNavLandmarks(sw *stickyXMLWriter, locale bookLocale) {
-	sw.writeString("<nav epub:type=\"landmarks\" id=\"landmarks\" hidden=\"\">\n<ol>\n")
-	sw.writeString("<li><a epub:type=\"cover\" href=\"" + coverPageHref + "\">" + locale.cover + "</a></li>\n")
-	sw.writeString("<li><a epub:type=\"toc\" href=\"" + navHref + "#toc\">" + locale.toc + "</a></li>\n")
-	sw.writeString("<li><a epub:type=\"bodymatter\" href=\"" + chapterHref(0) + "\">" + locale.start + "</a></li>\n")
-	sw.writeString("</ol>\n</nav>\n")
-}
-
-func writeNCX(w io.Writer, meta archiveMeta) error {
-	sw := newStickyXMLWriter(w)
-	sw.writeString(xmlDeclaration)
-	sw.writeString("<ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\">\n")
-	sw.writeString("<head>\n<meta name=\"dtb:uid\" content=\"")
-	writeEscapedAttr(sw, meta.identity.identifier)
-	sw.writeString("\"/>\n<meta name=\"dtb:depth\" content=\"2\"/>\n")
-	sw.writeString("<meta name=\"dtb:totalPageCount\" content=\"0\"/>\n")
-	sw.writeString("<meta name=\"dtb:maxPageNumber\" content=\"0\"/>\n</head>\n")
-	sw.writeString("<docTitle><text>")
-	writeEscapedText(sw, meta.title)
-	sw.writeString("</text></docTitle>\n<navMap>\n")
-
-	for i, ch := range meta.chapters {
-		if !sw.ok() {
-			break
-		}
-
-		// A section shares its first chapter's target, so it shares that playOrder.
-		if opensSection(meta.chapters, i) {
-			if i > 0 {
-				sw.writeString(ncxNavPointClose)
-			}
-
-			sw.printf("<navPoint id=\"section-%04d\" playOrder=\"%d\">\n<navLabel><text>", i+1, i+1)
-			writeEscapedText(sw, ch.section)
-			sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n", chapterHref(i))
-		}
-
-		sw.printf("<navPoint id=\"navPoint-%04d\" playOrder=\"%d\">\n<navLabel><text>%d. ", i+1, i+1, ch.sectionNumber)
-		writeEscapedText(sw, ch.title)
-		sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n"+ncxNavPointClose, chapterHref(i))
-	}
-
-	if len(meta.chapters) > 0 {
-		sw.writeString(ncxNavPointClose)
-	}
-
-	sw.writeString("</navMap>\n</ncx>\n")
-
-	return sw.flush()
-}
-
-func writeOPF(w io.Writer, meta archiveMeta) error {
-	sw := newStickyXMLWriter(w)
-	sw.writeString(xmlDeclaration)
-	sw.writeString("<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"book-id\">\n")
-	sw.writeString("<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n")
-	sw.writeString("<dc:identifier id=\"book-id\">")
-	writeEscapedText(sw, meta.identity.identifier)
-	sw.writeString("</dc:identifier>\n<dc:title>")
-	writeEscapedText(sw, meta.title)
-	sw.writeString("</dc:title>\n<dc:language>" + string(meta.locale.language) + "</dc:language>\n<dc:creator>")
-	writeEscapedText(sw, bookCreator)
-	sw.writeString("</dc:creator>\n<meta property=\"dcterms:modified\">" + meta.identity.modifiedAt.UTC().Format("2006-01-02T15:04:05Z") + "</meta>\n")
-	sw.writeString("<meta name=\"cover\" content=\"cover-image\"/>\n")
-	sw.writeString("</metadata>\n<manifest>\n")
-	sw.writeString("<item id=\"nav\" href=\"" + navHref + "\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n")
-	sw.writeString("<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\n")
-	sw.writeString("<item id=\"css\" href=\"styles.css\" media-type=\"text/css\"/>\n")
-	sw.writeString("<item id=\"cover-image\" href=\"images/" + coverImageFileName + "\" media-type=\"image/jpeg\" properties=\"cover-image\"/>\n")
-	sw.writeString("<item id=\"cover\" href=\"" + coverPageHref + "\" media-type=\"application/xhtml+xml\"/>\n")
-
-	writeOPFManifest(sw, meta)
-	writeOPFSpine(sw, meta.chapters)
-	sw.writeString("<guide>\n")
-	sw.writeString("<reference type=\"cover\" title=\"" + meta.locale.cover + "\" href=\"" + coverPageHref + "\"/>\n")
-	sw.writeString("<reference type=\"toc\" title=\"" + meta.locale.toc + "\" href=\"" + navHref + "\"/>\n")
-	sw.writeString("<reference type=\"text\" title=\"" + meta.locale.start + "\" href=\"" + chapterHref(0) + "\"/>\n")
-	sw.writeString("</guide>\n</package>\n")
-
-	return sw.flush()
-}
-
-func writeOPFManifest(sw *stickyXMLWriter, meta archiveMeta) {
-	for i, ch := range meta.chapters {
-		if !sw.ok() {
-			return
-		}
-
-		props := ""
-		if ch.hasRemoteResources {
-			props = remoteResourcesAttr
-		}
-
-		sw.printf("<item id=\"chapter-%04d\" href=\"%s\" media-type=\"application/xhtml+xml\"%s/>\n", i+1, chapterHref(i), props)
-	}
-
-	for _, img := range meta.images {
-		if !sw.ok() {
-			return
-		}
-
-		sw.printf("<item id=\"img-%04d\" href=\"images/%s\" media-type=\"%s\"/>\n", img.number, img.fileName, img.mediaType)
-	}
-
-	sw.writeString("</manifest>\n")
-}
-
-func writeOPFSpine(sw *stickyXMLWriter, chapters []chapterMeta) {
-	sw.writeString("<spine toc=\"ncx\">\n<itemref idref=\"cover\"/>\n<itemref idref=\"nav\"/>\n")
-
-	for i := range chapters {
-		if !sw.ok() {
-			return
-		}
-
-		sw.printf("<itemref idref=\"chapter-%04d\"/>\n", i+1)
-	}
-
-	sw.writeString("</spine>\n")
-}
-
-// opensSection reports whether chapter i starts a new TOC section; the packer
-// keeps each section's chapters contiguous.
-func opensSection(chapters []chapterMeta, i int) bool {
-	return i == 0 || chapters[i-1].section != chapters[i].section
-}
-
-func chapterHref(index int) string {
-	return fmt.Sprintf("%schapter-%04d.xhtml", chapterSourcePrefix, index+1)
-}
-
-func tocEntryID(index int) string {
-	return fmt.Sprintf("toc-%04d", index+1)
 }
