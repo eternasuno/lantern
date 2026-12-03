@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { APP_URL, FIXTURE_URL } from './env';
 
-test('SP: an added link opens extracted, and saving it again reuses the page', async ({
+test('SP: an added link stays put, opens extracted, and saving it again reuses the page', async ({
   page,
 }) => {
   const articleUrl = `${FIXTURE_URL}/articles/slow-reading`;
@@ -16,8 +16,11 @@ test('SP: an added link opens extracted, and saving it again reuses the page', a
   await dialog.getByRole('button', { name: '添加' }).click();
 
   await expect(page.getByText('文章已添加')).toBeVisible();
-  await expect(page).toHaveURL(/\/later\/[0-9a-f-]{36}(\?all)?$/);
-  const pagePath = new URL(page.url()).pathname;
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/later(\?all)?$/);
+
+  const row = page.getByRole('link', { name: /The Art of Slow Reading/ });
+  await row.click();
   const reader = page.getByRole('main');
   await expect(
     reader.getByRole('heading', { level: 1, name: 'The Art of Slow Reading' })
@@ -29,7 +32,6 @@ test('SP: an added link opens extracted, and saving it again reuses the page', a
   const tracked = `${articleUrl}?utm_source=newsletter`;
   await page.goto(`/save#url=${encodeURIComponent(tracked)}`);
   await page.getByRole('button', { name: '确认保存' }).click();
-  await expect(page).toHaveURL(
-    (url) => url.origin === APP_URL && url.pathname === pagePath
-  );
+  await expect(page.getByText('该文章已在稍后阅读中')).toBeVisible();
+  await expect(page).toHaveURL(`${APP_URL}/save`);
 });

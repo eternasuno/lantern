@@ -3,8 +3,8 @@ import { createSignal } from 'solid-js';
 import type { SavedPage } from '../api';
 import { t } from '../i18n';
 import { errorText } from '../state';
-import { createOrFindSavedPage } from '../state/saved-page-create';
-import { Dialog, Input, showToast } from '../ui';
+import { saveLinkToLater } from '../state/saved-page-create';
+import { Dialog, Input } from '../ui';
 import { createOpenReset } from './createOpenReset';
 import { DialogActions } from './DialogActions';
 
@@ -13,7 +13,6 @@ interface AddLinkDialogProps {
   opener?: HTMLElement;
   onClose: () => void;
   onSaved: (page: SavedPage) => void;
-  onDuplicateFound: (page: SavedPage) => void;
 }
 
 const useAddLinkDialogForm = (props: AddLinkDialogProps) => {
@@ -41,8 +40,9 @@ const useAddLinkDialogForm = (props: AddLinkDialogProps) => {
     setError(undefined);
 
     try {
-      const { page, created } = await createOrFindSavedPage(target);
-      finishAddLink(props, page, created);
+      const page = await saveLinkToLater(target);
+      props.onClose();
+      if (page) props.onSaved(page);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -55,7 +55,7 @@ const useAddLinkDialogForm = (props: AddLinkDialogProps) => {
 
 /**
  * `SP-ADD-1`: adding a link checks duplicates by normalized URL on the server.
- * A `409 SavedPageAlreadyExists` opens the existing page instead of erroring.
+ * Success or a `409 SavedPageAlreadyExists` closes the dialog with a toast and stays put.
  */
 export function AddLinkDialog(props: AddLinkDialogProps): JSX.Element {
   const form = useAddLinkDialogForm(props);
@@ -95,14 +95,3 @@ export function AddLinkDialog(props: AddLinkDialogProps): JSX.Element {
     </Dialog>
   );
 }
-
-const finishAddLink = (
-  props: AddLinkDialogProps,
-  page: SavedPage,
-  created: boolean
-): void => {
-  if (created) showToast(t('later.addedToast'), 'success');
-  props.onClose();
-  if (created) props.onSaved(page);
-  else props.onDuplicateFound(page);
-};

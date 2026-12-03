@@ -136,23 +136,28 @@ describe('quick save page', () => {
     await settle(4);
 
     expect(create).toHaveBeenCalledExactlyOnceWith('https://example.com/post');
-    expect(history.get()).toBe('/later/page-1');
+    expect(history.get()).toBe('/save');
+    expect(harness.modules.ui.currentToast()).toMatchObject({
+      message: '文章已添加',
+    });
+    expect(inputValue(container, 'input[type="url"]')).toBe('');
   });
 
-  it('opens the existing page by conflict id when the URL is already saved', async () => {
+  it('stays on /save with a toast when the URL is already saved', async () => {
     const { ApiError, savedPagesApi } = harness.api;
     vi.mocked(savedPagesApi.create).mockRejectedValue(
       new ApiError('SavedPageAlreadyExists', 409, undefined, 'page-1')
     );
-    vi.mocked(savedPagesApi.getById).mockResolvedValue(savedPage());
 
     const { container, history } = mountApp(SAVE_PATH);
     await settle(4);
     submitForm(container);
     await settle(4);
 
-    expect(savedPagesApi.getById).toHaveBeenCalledWith('page-1');
-    expect(history.get()).toBe('/later/page-1');
-    expect(harness.modules.ui.currentToast()).toBeNull();
+    expect(savedPagesApi.getById).not.toHaveBeenCalled();
+    expect(history.get()).toBe('/save');
+    expect(harness.modules.ui.currentToast()).toMatchObject({
+      message: '该文章已在稍后阅读中',
+    });
   });
 });

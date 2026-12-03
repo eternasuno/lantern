@@ -18,26 +18,27 @@ import {
   textsOf,
 } from './support/dialog-helpers';
 
-it('AddLinkDialog creates saved pages and reports duplicates inline', async () => {
+it('AddLinkDialog saves or reports duplicates with a toast and closes', async () => {
   const created = savedPage({ id: 'created' });
   vi.mocked(savedPagesApi.create).mockResolvedValueOnce(created);
   const out = await addLink(`  ${POST_URL}  `);
 
   expect(savedPagesApi.create).toHaveBeenCalledWith(POST_URL);
   expect(out.onSaved).toHaveBeenCalledWith(created);
+  expect(out.onClose).toHaveBeenCalledOnce();
+  expect(currentToast()).toMatchObject({ message: '文章已添加' });
 
   reset();
   dismissToast();
-  const existing = savedPage({ id: 'existing' });
   vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-    new ApiError('SavedPageAlreadyExists', 409, undefined, existing.id)
+    new ApiError('SavedPageAlreadyExists', 409, undefined, 'existing')
   );
-  vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(existing);
   const found = await addLink(POST_URL);
 
-  expect(savedPagesApi.getById).toHaveBeenCalledWith(existing.id);
-  expect(found.onDuplicateFound).toHaveBeenCalledWith(existing);
-  expect(currentToast()).toBeNull();
+  expect(savedPagesApi.getById).not.toHaveBeenCalled();
+  expect(found.onSaved).not.toHaveBeenCalled();
+  expect(found.onClose).toHaveBeenCalledOnce();
+  expect(currentToast()).toMatchObject({ message: '该文章已在稍后阅读中' });
 });
 
 describe('SubscribeFeedDialog preview', () => {

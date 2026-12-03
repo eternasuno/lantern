@@ -203,7 +203,7 @@ const moveFeedAndCleanArticle = async (
   );
 };
 
-/** `SP-ADD-1`, `FD-MOVE-1`: navigation that keeps the sidebar summaries in sync. */
+/** `SP-ADD-1`, `FD-MOVE-1`: list updates and navigation that keep the sidebar summaries in sync. */
 const useArticleActions = (
   scope: Accessor<LibraryScope>,
   unreadOnly: Accessor<boolean>,
@@ -212,9 +212,6 @@ const useArticleActions = (
   const openScope = (target: LibraryScope, articleId?: string): void => {
     navigate(buildLibraryUrl(target, { articleId, unreadOnly: false }));
   };
-
-  const openExistingPage = (page: SavedPage): void =>
-    openScope({ kind: 'later' }, page.id);
 
   const openFeed = (feed: Feed): void =>
     openScope({ kind: 'feed', feedId: feed.id });
@@ -227,14 +224,13 @@ const useArticleActions = (
 
   const handleSavedPage = (page: SavedPage): void => {
     insertSavedPageLocal(page);
-    openExistingPage(page);
+    void invalidateSidebar();
   };
 
   const handleMoveFeed = (feed: Feed, folderId: string | null): Promise<void> =>
     moveFeedAndCleanArticle(feed, folderId, scope, unreadOnly, navigate);
 
   return {
-    openExistingPage,
     openFeed,
     openSubscribedFeed,
     handleSavedPage,
