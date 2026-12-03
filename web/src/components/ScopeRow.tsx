@@ -28,7 +28,7 @@ interface ScopeRowProps {
   children?: JSX.Element;
 }
 
-/** `LIB-COUNT-1`: sidebar rows hide zero unread counts; the count swaps with the `⋯` menu. */
+/** `LIB-COUNT-1`: sidebar rows hide zero unread counts; the count swaps with the `⋯` menu (beside it on touch). */
 export function ScopeRow(props: ScopeRowProps): JSX.Element {
   return (
     <div class={[ROW_CLASSES, rowClasses(props.active)]}>
