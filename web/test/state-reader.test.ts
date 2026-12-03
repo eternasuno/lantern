@@ -162,9 +162,8 @@ it('refreshes open article in scope without resetting mode, selection, or auto-m
   const release = mountLibraryViewport(state);
   await ctx.queueLoadedLibrary({
     scope: { kind: 'later' },
-    items: [makePage({ id: uuid(1018), read: false })],
+    items: [makePage({ id: uuid(1018), read: true })],
     feeds: [],
-    saved: 1,
   });
   vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(
     makePage({ id: uuid(1018), read: true })

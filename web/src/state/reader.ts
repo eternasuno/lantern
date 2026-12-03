@@ -208,6 +208,7 @@ export const openArticleByRoute = async (
   const canCommitCached =
     cached !== null && (cached.kind === 'later' || hasKnownFeed(cached));
   showOpeningState(scope, articleId, cached, canCommitCached);
+  const cachedRead = cached === null ? undefined : markOpenedRead(cached);
 
   const loaded = await loadOpeningArticle(scope, articleId, requestGeneration);
   if (loaded === undefined) return;
@@ -225,7 +226,7 @@ export const openArticleByRoute = async (
   flush();
 
   const current = library.articleById(loaded.id) ?? loaded;
-  const readPromise = markOpenedRead(current);
+  const readPromise = cachedRead ?? markOpenedRead(current);
   const mode = await resolveInitialMode(
     scope,
     current,
