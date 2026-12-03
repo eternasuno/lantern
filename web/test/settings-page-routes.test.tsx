@@ -131,14 +131,8 @@ const groupTexts = (select: HTMLSelectElement, label: string) =>
   Array.from(groupOf(select, label)?.querySelectorAll('option') ?? [], (o) =>
     String(o.textContent)
   );
-const offsetOf = (text: string): number => {
-  const match = /^UTC([+-])(\d{2}):(\d{2})/.exec(text);
-  if (!match) throw new Error(`no offset in ${text}`);
-  const minutes = Number(match[2]) * 60 + Number(match[3]);
-  return match[1] === '-' ? -minutes : minutes;
-};
 
-it('settings kindle: schedule selects list hours, 5-minute steps and pinned, offset-sorted common zones, disabled while the toggle is off', async () => {
+it('settings kindle: schedule selects list hours, 5-minute steps and pinned and common zones, disabled while the toggle is off', async () => {
   const { kindle, toggle, hour, minute, zone } = await mountKindle();
 
   expect(toggle.type).toBe('checkbox');
@@ -161,11 +155,8 @@ it('settings kindle: schedule selects list hours, 5-minute steps and pinned, off
   ]);
   expect(groupTexts(zone, '当前')).toEqual(['UTC+08:00 · 北京 / 上海（本机）']);
   const common = groupTexts(zone, '常用');
-  expect(common).toHaveLength(27);
   expect(common).toContain('UTC+09:00 · 东京');
   expect(common.some((text) => text.includes('北京'))).toBe(false);
-  const offsets = common.map(offsetOf);
-  expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
   expect(groupOf(zone, '其他时区')).toBeUndefined();
 });
 

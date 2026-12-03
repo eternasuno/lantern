@@ -137,13 +137,13 @@ it('stops without polling feedsApi.list when the library unmounts before the tic
   const sidebar = sidebarCalls();
   queueRefreshedReload(uuid(1001), uuid(1070));
 
-  const { isDone } = startWait(uuid(1001));
+  const { poll } = startWait(uuid(1001));
   unmountLibrary();
 
   await vi.advanceTimersByTimeAsync(4000);
+  await poll;
   ctx.solid.flush();
 
-  expect(isDone()).toBe(true);
   expectStopped(feeds, snapshots, sidebar);
 });
 
@@ -159,9 +159,8 @@ it('skips ticks on another scope and polls once the empty feed opens', async () 
   await openEmptyScope({ kind: 'later' });
   const feeds = feedListCalls();
 
-  const { poll, isDone } = startWait(uuid(1001));
+  const { poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(4000);
-  expect(isDone()).toBe(false);
   expect(feedListCalls()).toBe(feeds);
 
   await openEmptyScope({ kind: 'feed', feedId: uuid(1001) });
@@ -186,7 +185,7 @@ it('stops polling once another scope opens after the feed was viewed', async () 
     makeFeed({ id: uuid(1001) }),
   ]);
 
-  const { isDone } = startWait(uuid(1001));
+  const { poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
   expect(feedListCalls()).toBe(feeds + 1);
   expect(snapshotCalls()).toBe(snapshots);
@@ -197,9 +196,9 @@ it('stops polling once another scope opens after the feed was viewed', async () 
   queueRefreshedReload(uuid(1001), uuid(1090));
 
   await vi.advanceTimersByTimeAsync(4000);
+  await poll;
   ctx.solid.flush();
 
-  expect(isDone()).toBe(true);
   expectStopped(feeds + 1, laterSnapshots, sidebar);
 });
 

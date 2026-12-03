@@ -28,29 +28,26 @@ type completedSend struct {
 type fakeKindleSendRepository struct {
 	domain.KindleSendRepository
 
-	mu              sync.Mutex
-	manualSettings  *domain.Settings
-	savedPages      []domain.SavedPage
-	feeds           []domain.Feed
-	items           map[string][]domain.FeedItem
-	listErr         error
-	claimErr        error
-	recordErr       error
-	recordFailure   int
-	completeErr     error
-	completeFailure int
-	running         bool
-	dueClaims       []domain.ClaimedKindleSend
-	dueSlotBusy     []bool
-	onGetArticle    func(ref domain.KindleArticleRef)
-	onRecord        func(ctx context.Context)
-	afterComplete   func()
+	mu             sync.Mutex
+	manualSettings *domain.Settings
+	savedPages     []domain.SavedPage
+	feeds          []domain.Feed
+	items          map[string][]domain.FeedItem
+	listErr        error
+	claimErr       error
+	recordErr      error
+	recordFailure  int
+	completeErr    error
+	running        bool
+	dueClaims      []domain.ClaimedKindleSend
+	onGetArticle   func(ref domain.KindleArticleRef)
+	onRecord       func(ctx context.Context)
 
-	recordCalls   int
-	completeCalls int
-	created       []domain.KindleSendRecord
-	accepted      []acceptedBook
-	completed     []completedSend
+	recordCalls int
+	dueCalls    int
+	created     []domain.KindleSendRecord
+	accepted    []acceptedBook
+	completed   []completedSend
 }
 
 func (r *fakeKindleSendRepository) ClaimManualSend(ctx context.Context, sendID string, now time.Time) (domain.ClaimedKindleSend, error) {
@@ -90,15 +87,15 @@ func deliverySnapshot(settings domain.Settings) domain.KindleDelivery {
 	}
 }
 
-func (r *fakeKindleSendRepository) ClaimDueSend(ctx context.Context, sendID string, now time.Time, slotBusy bool) (domain.ClaimedKindleSend, error) {
+func (r *fakeKindleSendRepository) ClaimDueSend(ctx context.Context, sendID string, now time.Time) (domain.ClaimedKindleSend, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	r.dueCalls++
 
 	if r.claimErr != nil {
 		return domain.ClaimedKindleSend{}, r.claimErr
 	}
-
-	r.dueSlotBusy = append(r.dueSlotBusy, slotBusy)
 
 	if len(r.dueClaims) == 0 {
 		return domain.ClaimedKindleSend{}, nil
@@ -220,12 +217,8 @@ func (r *fakeKindleSendRepository) findFeedLocked(id string) *domain.Feed {
 }
 
 func (r *fakeKindleSendRepository) RecordBookAccepted(ctx context.Context, sendID string, bookIndex int, savedPageIDs []string, feedItemIDs []string, articleDelta int) error {
-	r.mu.Lock()
-	onRecord := r.onRecord
-	r.mu.Unlock()
-
-	if onRecord != nil {
-		onRecord(ctx)
+	if r.onRecord != nil {
+		r.onRecord(ctx)
 	}
 
 	r.mu.Lock()
@@ -237,18 +230,14 @@ func (r *fakeKindleSendRepository) RecordBookAccepted(ctx context.Context, sendI
 		return err
 	}
 
+	if r.recordErr != nil {
+		return r.recordErr
+	}
+
 	if r.recordFailure > 0 {
 		r.recordFailure--
 
-		if r.recordErr != nil {
-			return r.recordErr
-		}
-
 		return errors.New("record failed")
-	}
-
-	if r.recordErr != nil {
-		return r.recordErr
 	}
 
 	r.accepted = append(r.accepted, acceptedBook{
@@ -263,21 +252,6 @@ func (r *fakeKindleSendRepository) RecordBookAccepted(ctx context.Context, sendI
 }
 
 func (r *fakeKindleSendRepository) CompleteSend(ctx context.Context, sendID string, status domain.KindleStatus, errSummary *string, finishedAt time.Time) error {
-	hook, err := r.completeLocked(ctx, sendID, status, errSummary, finishedAt)
-	if err != nil {
-		return err
-	}
-
-	// The terminal status is committed here; the hook pauses the caller before
-	// it can release its in-process slot.
-	if hook != nil {
-		hook()
-	}
-
-	return nil
-}
-
-func (r *fakeKindleSendRepository) completeLocked(ctx context.Context, sendID string, status domain.KindleStatus, errSummary *string, finishedAt time.Time) (func(), error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -291,25 +265,17 @@ func (r *fakeKindleSendRepository) completeLocked(ctx context.Context, sendID st
 		hasDeadline: hasDeadline,
 	})
 
-	r.completeCalls++
-
 	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	if r.completeFailure > 0 {
-		r.completeFailure--
-
-		return nil, errors.New("transient complete failure")
+		return err
 	}
 
 	if r.completeErr != nil {
-		return nil, r.completeErr
+		return r.completeErr
 	}
 
 	r.running = false
 
-	return r.afterComplete, nil
+	return nil
 }
 
 // hasRunningRow reports whether a send is persisted as running.
@@ -339,13 +305,6 @@ func (r *fakeKindleSendRepository) completedList() []completedSend {
 	defer r.mu.Unlock()
 
 	return append([]completedSend(nil), r.completed...)
-}
-
-func (r *fakeKindleSendRepository) completeCallsList() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	return r.completeCalls
 }
 
 func (r *fakeKindleSendRepository) recordCallsList() int {

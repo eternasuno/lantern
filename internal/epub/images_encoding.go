@@ -99,7 +99,7 @@ func (b *Builder) optimizeOrKeepImage(
 		return preparedImage{}
 	}
 
-	defer budget.release(needed)
+	defer budget.Release(needed)
 
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {

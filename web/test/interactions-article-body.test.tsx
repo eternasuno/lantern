@@ -52,9 +52,9 @@ const clickAndReport = (target: Element): { prevented: boolean } => {
 };
 
 describe('ArticleBody lightbox opening', () => {
-  it('opens ImageLightbox on image click and closes on Escape', () => {
+  it('opens ImageLightbox on nested image click and closes on Escape', () => {
     const body = mountBody(
-      `<p>Intro</p><img src="${PHOTO}" alt="Sample photo">`
+      `<figure><div><img src="${PHOTO}" alt="Sample photo"></div></figure>`
     );
     expect(lightbox()).toBeNull();
 
@@ -70,17 +70,6 @@ describe('ArticleBody lightbox opening', () => {
 
     pressEscape();
     expect(lightbox()).toBeNull();
-  });
-
-  it('opens ImageLightbox for images nested in other markup', () => {
-    const body = mountBody(
-      `<figure><div><img src="${PHOTO}" alt="Nested"></div></figure>`
-    );
-
-    imageOf(body).click();
-    flush();
-
-    expect(lightbox()?.querySelector('img')?.getAttribute('src')).toBe(PHOTO);
   });
 
   it.each([['Enter'], [' ']])(

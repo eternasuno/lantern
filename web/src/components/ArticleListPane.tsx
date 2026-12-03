@@ -31,10 +31,10 @@ interface ArticleListPaneProps {
   onToggleNav: () => void;
   navToggleRef: (element: HTMLButtonElement) => void;
   onNavigate: (url: string) => void;
-  onRequestAddLink: () => void;
+  onRequestAddLink: (opener?: HTMLButtonElement | MouseEvent) => void;
   onRequestAddFeed: () => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
-  onRequestNewFolder: (feed: Feed) => void;
+  onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
 }
 
 function ArticleListContent(props: ArticleListPaneProps): JSX.Element {

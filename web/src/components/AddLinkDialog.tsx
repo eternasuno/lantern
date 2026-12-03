@@ -10,6 +10,7 @@ import { DialogActions } from './DialogActions';
 
 interface AddLinkDialogProps {
   open: boolean;
+  opener?: HTMLElement;
   onClose: () => void;
   onSaved: (page: SavedPage) => void;
   onDuplicateFound: (page: SavedPage) => void;
@@ -62,6 +63,7 @@ export function AddLinkDialog(props: AddLinkDialogProps): JSX.Element {
   return (
     <Dialog
       open={props.open}
+      opener={props.opener}
       title={t('later.addLinkTitle')}
       closeLabel={t('common.close')}
       busy={form.submitting()}

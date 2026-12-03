@@ -159,10 +159,6 @@ func TestFeedRepoFinishForDeletedFeedIsIgnored(t *testing.T) {
 		t.Fatalf("fail refresh for deleted feed: %v", err)
 	}
 
-	if err := store.Feeds().ReleaseRefresh(ctx, attemptID, feed.ID); err != nil {
-		t.Fatalf("release refresh for deleted feed: %v", err)
-	}
-
 	if got := countRows(t, store, `SELECT (SELECT COUNT(*) FROM feed_refresh) + (SELECT COUNT(*) FROM feed_item) + (SELECT COUNT(*) FROM feed_schedule)`); got != 0 {
 		t.Fatalf("rows written for a deleted feed = %d, want 0", got)
 	}

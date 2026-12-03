@@ -26,7 +26,7 @@ func newRefreshFixture(due ...domain.Feed) *refreshFixture {
 		feeds:   newTestFeedRepository(due...),
 		fetcher: &fakeFeedFetcher{body: []byte("x"), finalURL: "https://example.com/feed.xml"},
 		parser:  &fakeFeedParser{},
-		fatals:  fatalRecorder{first: make(chan struct{})},
+		fatals:  fatalRecorder{},
 	}
 
 	fx.cfg = RefreshConfig{

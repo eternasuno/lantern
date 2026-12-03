@@ -3,16 +3,21 @@ package httpserver
 import (
 	"net/http"
 	"testing"
+
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestCSRFOriginAndReferer(t *testing.T) {
 	t.Parallel()
+
+	httpOrigin := domain.Origin{Scheme: "http", Host: "lantern.example.com", Port: "80"}
 	cases := []struct {
-		name, appURL, method, target, origin, referer, errorCode string
-		origins, referers                                        []string
-		body                                                     any
-		authenticated                                            bool
-		want                                                     int
+		name, method, target, origin, referer, errorCode string
+		appOrigin                                        domain.Origin
+		origins, referers                                []string
+		body                                             any
+		authenticated                                    bool
+		want                                             int
 	}{
 		{name: "matching origin", origin: testAppURL, want: http.StatusNoContent},
 		{name: "default https port", origin: testAppURL + ":443", want: http.StatusNoContent},
@@ -42,9 +47,9 @@ func TestCSRFOriginAndReferer(t *testing.T) {
 		{name: "null referer", referer: "null"},
 		{name: "referer trailing colon", referer: testAppURL + ":/login"},
 		{name: "duplicate referer", referers: []string{testAppURL + "/login", testAppURL + "/later"}},
-		{name: "http explicit port", appURL: "http://lantern.example.com", origin: "http://lantern.example.com:80", want: http.StatusNoContent},
-		{name: "http implicit port", appURL: "http://lantern.example.com:80", origin: "http://lantern.example.com", want: http.StatusNoContent},
-		{name: "https against http", appURL: "http://lantern.example.com", origin: "https://lantern.example.com:443", want: http.StatusForbidden},
+		{name: "http explicit port", appOrigin: httpOrigin, origin: "http://lantern.example.com:80", want: http.StatusNoContent},
+		{name: "http implicit port", appOrigin: httpOrigin, origin: "http://lantern.example.com", want: http.StatusNoContent},
+		{name: "https against http", appOrigin: httpOrigin, origin: "https://lantern.example.com:443", want: http.StatusForbidden},
 		{name: "saved pages before auth", method: http.MethodPost, target: "/api/saved-pages", body: map[string]any{"url": "https://example.com/post"}, want: http.StatusForbidden},
 		{name: "saved pages evil origin", method: http.MethodPost, target: "/api/saved-pages", body: map[string]any{"url": "https://example.com/post"}, authenticated: true, origin: "https://evil.example.com", want: http.StatusForbidden},
 		{name: "logout missing origin", method: http.MethodPost, target: "/api/auth/logout", want: http.StatusForbidden},
@@ -57,8 +62,8 @@ func TestCSRFOriginAndReferer(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarnessWith(t, func(cfg *Config) {
-				if tc.appURL != "" {
-					cfg.AppURL = tc.appURL
+				if tc.appOrigin.Scheme != "" {
+					cfg.AppOrigin = tc.appOrigin
 				}
 			})
 			method, target, body := tc.method, tc.target, tc.body

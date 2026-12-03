@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -48,7 +49,7 @@ const (
 // live in SQLite and are read dynamically instead.
 type envConfig struct {
 	AppPassword         string
-	AppURL              string
+	AppOrigin           domain.Origin
 	Port                string
 	DataDir             string
 	SessionSecret       []byte
@@ -223,9 +224,9 @@ func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies, c
 		return nil, fmt.Errorf("prepare static assets: %w", err)
 	}
 
-	handler, err := httpserver.NewServer(httpserver.Config{
+	handler := httpserver.NewServer(httpserver.Config{
 		AppPassword:      cfg.AppPassword,
-		AppURL:           cfg.AppURL,
+		AppOrigin:        cfg.AppOrigin,
 		SessionSecret:    cfg.SessionSecret,
 		Now:              clock,
 		HealthCheck:      func(ctx context.Context) error { return store.ReadDB().PingContext(ctx) },
@@ -242,9 +243,6 @@ func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies, c
 		Refresher:        deps.refreshQueue,
 		Kindle:           deps.kindleSender,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("build http server: %w", err)
-	}
 
 	return handler, nil
 }
@@ -256,7 +254,8 @@ func loadConfig(getenv func(string) string) (envConfig, error) {
 	}
 
 	appURL := envOrDefault(getenv, "APP_URL", defaultAppURL)
-	if err := httpserver.ValidateAppURL(appURL); err != nil {
+	appOrigin, err := parseAppOrigin(appURL)
+	if err != nil {
 		return envConfig{}, err
 	}
 
@@ -267,12 +266,31 @@ func loadConfig(getenv func(string) string) (envConfig, error) {
 
 	return envConfig{
 		AppPassword:         appPassword,
-		AppURL:              appURL,
+		AppOrigin:           appOrigin,
 		Port:                envOrDefault(getenv, "PORT", defaultPort),
 		DataDir:             envOrDefault(getenv, "DATA_DIR", defaultDataDir),
 		SessionSecret:       sessionSecret,
 		AllowPrivateNetwork: isTruthy(getenv("ALLOW_PRIVATE_NETWORK")),
 	}, nil
+}
+
+func parseAppOrigin(rawAppURL string) (domain.Origin, error) {
+	appURL, err := url.Parse(strings.TrimSpace(rawAppURL))
+	if err != nil {
+		// The raw URL may embed credentials, so never echo it or the parse error.
+		return domain.Origin{}, errors.New("http: invalid APP_URL")
+	}
+
+	if appURL.User != nil || appURL.Host == "" || appURL.Opaque != "" || strings.HasSuffix(appURL.Host, ":") {
+		return domain.Origin{}, errors.New("http: invalid APP_URL")
+	}
+
+	appOrigin, ok := domain.OriginFromURL(appURL)
+	if !ok || (appOrigin.Scheme != "http" && appOrigin.Scheme != "https") {
+		return domain.Origin{}, errors.New("http: invalid APP_URL")
+	}
+
+	return appOrigin, nil
 }
 
 func loadSessionSecret(getenv func(string) string) ([]byte, error) {

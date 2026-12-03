@@ -1,5 +1,4 @@
 import type {
-  BrowserlessSettingsView,
   Feed,
   FeedItem,
   FeedItemGroup,
@@ -7,11 +6,8 @@ import type {
   FeedPreview,
   FeedUnreadCount,
   Folder,
-  KindleLanguage,
-  KindleSchedule,
   KindleSendRecord,
   KindleSends,
-  KindleSettingsView,
   OPMLImportResult,
   ReaderMode,
   SavedPage,
@@ -19,8 +15,6 @@ import type {
   SavedPageUnreadCount,
   Session,
   Settings,
-  SMTPSecurity,
-  SmtpSettingsView,
   SortOrder,
   UnreadCounts,
 } from './types';
@@ -60,13 +54,8 @@ export const isUuidV7 = (value: unknown): value is string =>
 const isOptionalString = (value: unknown): value is string | undefined =>
   value === undefined || typeof value === 'string';
 
-const isOptionalBoolean = (value: unknown): value is boolean | undefined =>
-  value === undefined || typeof value === 'boolean';
-
-const isOptionalObject = <T>(
-  value: unknown,
-  guard: TypeGuard<T>
-): value is T | undefined => value === undefined || guard(value);
+const isOptionalRecord = (value: unknown): boolean =>
+  value === undefined || isRecord(value);
 
 const invalidResponse = (status: number): ApiError =>
   new ApiError('InvalidResponse', status);
@@ -240,85 +229,37 @@ export const isOPMLImportResult: TypeGuard<OPMLImportResult> = (
   isFiniteNumber(value.skippedFeeds) &&
   isFiniteNumber(value.createdFolders);
 
-const isSMTPSecurity = (value: unknown): value is SMTPSecurity =>
-  value === 'tls' || value === 'starttls';
+export const decodeSettings: Decoder<Settings> = (payload, status) => {
+  if (!isRecord(payload)) {
+    throw invalidResponse(status);
+  }
 
-const isKindleLanguage = (value: unknown): value is KindleLanguage =>
-  value === 'zh' || value === 'en' || value === 'ja';
+  const { browserless, smtp, kindle } = payload;
+  if (!isOptionalRecord(browserless) || !isOptionalRecord(smtp)) {
+    throw invalidResponse(status);
+  }
 
-const isBrowserlessSettingsView: TypeGuard<BrowserlessSettingsView> = (
-  value
-): value is BrowserlessSettingsView =>
-  isRecord(value) &&
-  isString(value.url) &&
-  isBoolean(value.tokenConfigured) &&
-  isBoolean(value.residentialProxy);
+  if (kindle !== undefined) {
+    if (!isRecord(kindle) || !isOptionalRecord(kindle.schedule)) {
+      throw invalidResponse(status);
+    }
+  }
 
-const isSmtpSettingsView: TypeGuard<SmtpSettingsView> = (
-  value
-): value is SmtpSettingsView =>
-  isRecord(value) &&
-  isString(value.senderEmail) &&
-  isString(value.host) &&
-  isFiniteNumber(value.port) &&
-  isSMTPSecurity(value.security) &&
-  isOptionalString(value.user) &&
-  isOptionalBoolean(value.passwordConfigured);
-
-const isKindleSchedule: TypeGuard<KindleSchedule> = (
-  value
-): value is KindleSchedule =>
-  isRecord(value) &&
-  Number.isInteger(value.hour) &&
-  Number.isInteger(value.minute) &&
-  isString(value.timezone);
-
-const isKindleSettingsView: TypeGuard<KindleSettingsView> = (
-  value
-): value is KindleSettingsView =>
-  isRecord(value) &&
-  isString(value.kindleEmail) &&
-  isKindleLanguage(value.language) &&
-  isOptionalObject(value.schedule, isKindleSchedule) &&
-  isOptionalString(value.nextSendAt);
-
-export const isSettings: TypeGuard<Settings> = (value): value is Settings =>
-  isRecord(value) &&
-  isFiniteNumber(value.retention) &&
-  isOptionalObject(value.browserless, isBrowserlessSettingsView) &&
-  isOptionalObject(value.smtp, isSmtpSettingsView) &&
-  isOptionalObject(value.kindle, isKindleSettingsView);
-
-const isKindleTrigger = (
-  value: unknown
-): value is KindleSendRecord['trigger'] =>
-  value === 'manual' || value === 'scheduled';
-
-const isKindleStatus = (value: unknown): value is KindleSendRecord['status'] =>
-  value === 'running' || value === 'succeeded' || value === 'failed';
-
-const RFC3339 =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-
-const isRfc3339 = (value: unknown): value is string =>
-  isString(value) && RFC3339.test(value) && Number.isFinite(Date.parse(value));
+  return payload as unknown as Settings;
+};
 
 export const isKindleSendRecord: TypeGuard<KindleSendRecord> = (
   value
-): value is KindleSendRecord =>
-  isRecord(value) &&
-  isNonEmptyString(value.id) &&
-  isKindleTrigger(value.trigger) &&
-  isKindleStatus(value.status) &&
-  isFiniteNumber(value.articleCount) &&
-  isFiniteNumber(value.bookCount) &&
-  isOptionalString(value.error) &&
-  isRfc3339(value.startedAt) &&
-  (value.finishedAt === undefined || isRfc3339(value.finishedAt));
+): value is KindleSendRecord => isRecord(value) && isUuidV7(value.id);
 
-export const isKindleSends: TypeGuard<KindleSends> = (
-  value
-): value is KindleSends =>
-  isRecord(value) &&
-  isBoolean(value.running) &&
-  isArrayOf(isKindleSendRecord)(value.items);
+export const decodeKindleSends: Decoder<KindleSends> = (payload, status) => {
+  if (
+    !isRecord(payload) ||
+    !isBoolean(payload.running) ||
+    !isArrayOf(isKindleSendRecord)(payload.items)
+  ) {
+    throw invalidResponse(status);
+  }
+
+  return payload as unknown as KindleSends;
+};

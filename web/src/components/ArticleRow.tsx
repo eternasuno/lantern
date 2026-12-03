@@ -183,7 +183,7 @@ function ReadToggle(props: {
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        void toggleArticleRead(props.row.id, !props.row.read);
+        void toggleArticleRead(props.row, !props.row.read);
       }}
     >
       <span

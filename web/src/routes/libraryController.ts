@@ -24,6 +24,7 @@ interface FolderDialogState {
   mode: 'create' | 'rename';
   folder: Folder | null;
   moveFeed?: Feed;
+  opener?: HTMLElement;
 }
 
 export type LibraryController = ReturnType<typeof createLibraryController>;
@@ -91,28 +92,27 @@ const useDrawer = () => {
 
 /** `LIB-ADD-*`, `FD-MOVE-1`: the four library dialogs and their open flags. */
 const useDialogs = () => {
-  const [addLinkOpen, setAddLinkOpen] = createSignal(false);
+  const [addLinkDialog, setAddLinkDialog] = createSignal<{
+    opener?: HTMLElement;
+  }>();
   const [addFeedOpen, setAddFeedOpen] = createSignal(false);
   const [folderDialog, setFolderDialog] =
     createSignal<FolderDialogState | null>(null);
 
-  const folder = (
-    mode: 'create' | 'rename',
-    target: Folder | null,
-    moveFeed?: Feed
-  ): void => {
-    setFolderDialog({ mode, folder: target, moveFeed });
-  };
-
   return {
-    addLinkOpen,
+    addLinkDialog,
     addFeedOpen,
     folderDialog,
-    requestAddLink: () => setAddLinkOpen(true),
+    requestAddLink: (opener?: HTMLButtonElement | MouseEvent) =>
+      setAddLinkDialog({
+        opener: opener instanceof HTMLButtonElement ? opener : undefined,
+      }),
     requestAddFeed: () => setAddFeedOpen(true),
-    requestNewFolder: (feed?: Feed) => folder('create', null, feed),
-    requestRenameFolder: (target: Folder) => folder('rename', target),
-    closeAddLink: () => setAddLinkOpen(false),
+    requestNewFolder: (moveFeed: Feed, opener?: HTMLElement) =>
+      setFolderDialog({ mode: 'create', folder: null, moveFeed, opener }),
+    requestRenameFolder: (folder: Folder, opener?: HTMLElement) =>
+      setFolderDialog({ mode: 'rename', folder, opener }),
+    closeAddLink: () => setAddLinkDialog(undefined),
     closeAddFeed: () => setAddFeedOpen(false),
     closeFolderDialog: () => setFolderDialog(null),
   };

@@ -30,9 +30,14 @@ const (
 			AND NOT EXISTS (SELECT 1 FROM feed_refresh WHERE feed_refresh.feed_id = feed_schedule.feed_id AND feed_refresh.status = ?)
 		ORDER BY next_refresh_at, feed_id LIMIT 1
 		RETURNING feed_id`
-	finishFeedRefreshQuery      = `UPDATE feed_refresh SET status = ?, error = ?, finished_at = ? WHERE id = ? AND feed_id = ? AND status = ?`
-	releaseFeedRefreshQuery     = `DELETE FROM feed_refresh WHERE id = ? AND feed_id = ? AND status = ?`
-	interruptFeedRefreshesQuery = `UPDATE feed_refresh SET status = ?, error = ?, finished_at = ? WHERE status = ? RETURNING feed_id`
+	finishFeedRefreshQuery        = `UPDATE feed_refresh SET status = ?, error = ?, finished_at = ? WHERE id = ? AND feed_id = ? AND status = ?`
+	pruneRecoveringRefreshesQuery = `WITH ranked AS (
+		SELECT id, ROW_NUMBER() OVER (PARTITION BY feed_id ORDER BY id DESC) AS position
+		FROM feed_refresh
+		WHERE feed_id IN (SELECT feed_id FROM feed_refresh WHERE status = ?)
+	)
+	DELETE FROM feed_refresh WHERE id IN (SELECT id FROM ranked WHERE position > ?)`
+	interruptFeedRefreshesQuery = `UPDATE feed_refresh SET status = ?, error = ?, finished_at = ? WHERE status = ?`
 	succeedFeedScheduleQuery    = `UPDATE feed_schedule SET next_refresh_at = ?, last_success_at = ?, consecutive_failures = 0, last_error = NULL WHERE feed_id = ?`
 	failFeedScheduleQuery       = `UPDATE feed_schedule SET next_refresh_at = ?, consecutive_failures = consecutive_failures + 1, last_error = ? WHERE feed_id = ?`
 	pruneFeedRefreshQuery       = `DELETE FROM feed_refresh WHERE feed_id = ? AND status <> ?

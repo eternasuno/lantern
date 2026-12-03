@@ -101,8 +101,7 @@ func TestLoginLimiterBoundsTrackedIPs(t *testing.T) {
 		t.Fatalf("tracked ips = %d, want %d (must not evict live windows)", tracked, maxTrackedLoginIPs)
 	}
 
-	// Fill table at t=0, advance half past expiry, and verify expired entries are
-	// pruned from the front without evicting unexpired entries.
+	// Stagger window starts so only half the entries expire before pruning.
 	clock = now
 	expLimiter := newLoginLimiter(func() time.Time { return clock })
 	for i := range maxTrackedLoginIPs {

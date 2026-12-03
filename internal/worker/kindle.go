@@ -17,8 +17,6 @@ const (
 	kindleDateLayout          = "2006-01-02"
 	detachedWriteTimeout      = 5 * time.Second
 	recordAcceptedTimeout     = 15 * time.Second
-	completeRetryBudget       = 15 * time.Second
-	completeBaseBackoff       = 100 * time.Millisecond
 	recordAcceptedMaxAttempts = 3
 	recordBaseBackoff         = 50 * time.Millisecond
 )
@@ -102,18 +100,27 @@ func (s *KindleSender) EnqueueManual(ctx context.Context) (domain.KindleSendReco
 // time has passed and no other send is active; a busy slot leaves the schedule
 // due for a later tick.
 func (s *KindleSender) CheckSchedule(ctx context.Context) error {
-	s.mu.Lock()
-	claimed, err := s.kindleSends.ClaimDueSend(ctx, domain.NewID(), s.now().UTC(), s.running)
-	if err != nil || !claimed.Claimed {
-		s.mu.Unlock()
+	_, err := s.checkSchedule(ctx)
 
-		return err
+	return err
+}
+
+func (s *KindleSender) checkSchedule(ctx context.Context) (checked bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.running {
+		return false, nil
+	}
+
+	claimed, err := s.kindleSends.ClaimDueSend(ctx, domain.NewID(), s.now().UTC())
+	if err != nil || !claimed.Claimed {
+		return true, err
 	}
 
 	s.startClaimedLocked(claimed)
-	s.mu.Unlock()
 
-	return nil
+	return true, nil
 }
 
 func (s *KindleSender) startClaimedLocked(claimed domain.ClaimedKindleSend) {
@@ -132,7 +139,11 @@ func (s *KindleSender) StartScheduler(ctx context.Context) {
 }
 
 func (s *KindleSender) checkScheduleLogged(ctx context.Context) {
-	err := s.CheckSchedule(ctx)
+	checked, err := s.checkSchedule(ctx)
+	if !checked {
+		return
+	}
+
 	if err == nil {
 		s.scheduleFailures.Store(0)
 
@@ -305,60 +316,25 @@ func (s *KindleSender) recordBookAccepted(ctx context.Context, sendID string, bo
 	return err
 }
 
-// persistTerminalStatus persists the terminal send status in one bounded
-// retry round. When the round exhausts its budget while ctx is still live, it
-// calls onFatal so the process exits non-zero. Missing send records are logged
-// and treated as done. On shutdown it makes at most one detached write attempt
-// and returns without calling onFatal (startup marks leftovers failed).
 func (s *KindleSender) persistTerminalStatus(ctx context.Context, sendID string, status domain.KindleStatus, sendErr error, finishedAt time.Time) {
-	summary := sanitizedSummary(sendErr)
-	budgetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), completeRetryBudget)
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), detachedWriteTimeout)
 	defer cancel()
 
-	backoff := completeBaseBackoff
-	var lastErr error
-
-	for attempt, wasCanceled := 1, false; !wasCanceled; attempt++ {
-		wasCanceled = ctx.Err() != nil
-		err := s.tryCompleteSend(budgetCtx, sendID, status, summary, finishedAt, attempt)
-		if err == nil {
-			return
-		}
-
-		if lastErr == nil || budgetCtx.Err() == nil || !errors.Is(err, context.DeadlineExceeded) {
-			lastErr = err
-		}
-
-		if !sleepUntilShutdownOrBudget(ctx, budgetCtx, backoff) && budgetCtx.Err() != nil {
-			break
-		}
-
-		backoff *= 2
-	}
-
-	if ctx.Err() == nil {
-		s.onFatal(fmt.Errorf("persist kindle send terminal status send_id=%s status=%s: %w", sendID, status, sanitizedError{cause: lastErr}))
-	}
-}
-
-func (s *KindleSender) tryCompleteSend(ctx context.Context, sendID string, status domain.KindleStatus, summary *string, finishedAt time.Time, attempt int) error {
-	completeCtx, cancel := context.WithTimeout(ctx, detachedWriteTimeout)
-	defer cancel()
-
-	err := s.kindleSends.CompleteSend(completeCtx, sendID, status, summary, finishedAt)
+	err := s.kindleSends.CompleteSend(writeCtx, sendID, status, sanitizedSummary(sendErr), finishedAt)
 	if err == nil {
-		return nil
+		return
 	}
 
 	if errors.Is(err, domain.ErrKindleSendNotFound) {
 		slog.Error("kindle send missing during terminal status update", "send_id", sendID)
 
-		return nil
+		return
 	}
 
-	logFailure(slog.LevelError, "persist kindle send terminal status failed", err, "send_id", sendID, "status", string(status), "attempt", attempt)
-
-	return err
+	logFailure(slog.LevelError, "persist kindle send terminal status failed", err, "send_id", sendID, "status", string(status))
+	if ctx.Err() == nil {
+		s.onFatal(fmt.Errorf("persist kindle send terminal status send_id=%s status=%s: %w", sendID, status, sanitizedError{cause: err}))
+	}
 }
 
 type sanitizedError struct {
@@ -371,15 +347,6 @@ func (e sanitizedError) Error() string {
 
 func (e sanitizedError) Unwrap() error {
 	return e.cause
-}
-
-func sleepUntilShutdownOrBudget(ctx context.Context, budgetCtx context.Context, delay time.Duration) bool {
-	waitCtx, cancel := context.WithCancel(budgetCtx)
-	defer cancel()
-	stop := context.AfterFunc(ctx, cancel)
-	defer stop()
-
-	return sleepWithContext(waitCtx, delay)
 }
 
 func sleepWithContext(ctx context.Context, delay time.Duration) bool {

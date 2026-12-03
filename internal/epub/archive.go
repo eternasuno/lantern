@@ -130,8 +130,6 @@ body.cover img {
 	zipLocalFileHeaderLen    = 30
 	zipCentralDirHeaderLen   = 46
 	zip64EOCDOverheadLen     = 76
-	zipMaxNonZip64Entries    = 65535
-	zipStaticEntryCount      = 8
 	maxMeasurementMargin     = 8 << 10
 	minMeasurementMargin     = 1 << 10
 	zipDeflateReaderVersion  = 20
@@ -245,27 +243,36 @@ func writeFinalArchive(
 ) ([]byte, error) {
 	var buf bytes.Buffer
 	lw := &limitCountWriter{limit: maxBytes, w: &buf}
-	writer := zip.NewWriter(lw)
-
-	if err := writeStaticAndNavEntries(ctx, writer, meta); err != nil {
+	if err := writeArchive(ctx, lw, meta, func(writer *zip.Writer) error {
+		return copySpooledEntries(ctx, writer, spool, spoolPath, entries)
+	}); err != nil {
 		return nil, err
 	}
 
-	if err := copySpooledEntries(ctx, writer, spool, spoolPath, entries); err != nil {
-		return nil, err
+	return buf.Bytes(), nil
+}
+
+func writeArchive(ctx context.Context, output io.Writer, meta archiveMeta, writeSpooled func(*zip.Writer) error) error {
+	writer := zip.NewWriter(output)
+	if err := writeStaticAndNavEntries(ctx, writer, meta); err != nil {
+		return err
+	}
+
+	if err := writeSpooled(writer); err != nil {
+		return err
 	}
 
 	if err := writeStreamedZipEntry(writer, "OEBPS/content.opf", zip.Deflate, func(w io.Writer) error {
 		return writeOPF(w, meta)
 	}); err != nil {
-		return nil, err
+		return err
 	}
 
 	if err := writer.Close(); err != nil {
-		return nil, wrapArchiveWriteError(err)
+		return wrapArchiveWriteError(err)
 	}
 
-	return buf.Bytes(), nil
+	return nil
 }
 
 func writeStaticAndNavEntries(ctx context.Context, writer *zip.Writer, meta archiveMeta) error {

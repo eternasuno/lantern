@@ -18,6 +18,7 @@ import {
   makeFeed,
   makeItem,
   makePage,
+  requireArticle,
   savedOrder,
   uuid,
 } from './support/state-fixture';
@@ -277,7 +278,7 @@ it('shows skeletons until content arrives and keeps keyed rows across read and p
   vi.mocked(savedPagesApi.byIds).mockResolvedValueOnce({
     items: [{ ...page, read: true }],
   });
-  await state.toggleArticleRead(page.id, true);
+  await state.toggleArticleRead(requireArticle(state, page.id), true);
   flush();
   expect(rowRoot(scroller, page.id)).toBe(row);
   expect(row?.hasAttribute('data-read')).toBe(true);

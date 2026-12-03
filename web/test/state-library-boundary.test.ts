@@ -39,31 +39,6 @@ it('resets listBoundary during scope and unread filter reloads', async () => {
   expect(state.listBoundary()).toBe(B1);
 });
 
-it('resets listBoundary on feed order changes', async () => {
-  const { state } = harness.modules;
-  await state.loadScopeFirstPage({ kind: 'feed', feedId: uuid(1001) }, false);
-  const { setOrder, itemsOrder } = harness.api.feedsApi;
-  vi.mocked(setOrder).mockResolvedValueOnce(undefined);
-  const feedOrder = Promise.withResolvers<FeedItemOrder>();
-  vi.mocked(itemsOrder).mockReturnValueOnce(feedOrder.promise);
-  const feedReload = state.changeFeedOrder(
-    {
-      id: uuid(1001),
-      url: 'https://example.com/feed.xml',
-      title: 'Feed 1',
-      folderId: null,
-      failureCount: 0,
-      readerMode: 'default',
-      order: 'newest',
-    },
-    'oldest'
-  );
-  await vi.waitFor(() => expect(state.listBoundary()).toBeNull());
-  feedOrder.resolve({ groups: [], boundary: B1 });
-  await feedReload;
-  expect(state.listBoundary()).toBe(B1);
-});
-
 it('sidebar counts: stores count boundaries, keeps previous pairs when count GETs fail, and clears on reset', async () => {
   const { state, solid } = harness.modules;
   const { ApiError, feedsApi, savedPagesApi } = harness.api;

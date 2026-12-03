@@ -52,22 +52,6 @@ func TestFeedRepoClaimDueRefreshSkipsNotDue(t *testing.T) {
 	requireClaimed(t, claimed, feed)
 }
 
-func TestFeedRepoClaimDueRefreshSkipsFeedsWithRunningAttempt(t *testing.T) {
-	t.Parallel()
-
-	store := newTestStore(t)
-	running := createFeedDueAt(t, store, "Running", nil, refreshAt(0))
-	waiting := createFeedDueAt(t, store, "Waiting", nil, refreshAt(1))
-
-	claimed, _ := claimDue(t, store, refreshAt(5))
-	requireClaimed(t, claimed, running)
-
-	claimed, _ = claimDue(t, store, refreshAt(5))
-	requireClaimed(t, claimed, waiting)
-
-	requireNothingDue(t, store, refreshAt(5))
-}
-
 func TestFeedRepoClaimDueRefreshRecordsRunningAttempt(t *testing.T) {
 	t.Parallel()
 
@@ -108,51 +92,6 @@ func TestFeedRepoClaimDueRefreshWaitsForScheduledTimeAfterFinish(t *testing.T) {
 
 	claimed, _ = claimDue(t, store, refreshAt(32))
 	requireClaimed(t, claimed, feed)
-}
-
-func TestFeedRepoReleaseRefreshLeavesFeedDueAndAggregatesUnchanged(t *testing.T) {
-	t.Parallel()
-
-	store := newTestStore(t)
-	ctx := context.Background()
-	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
-
-	recordSuccess(t, store, feed, refreshAt(1))
-
-	nextAt := refreshAt(1).Add(testRefreshInterval)
-	claimedAt := nextAt.Add(time.Minute)
-	claimed, attemptID := claimDue(t, store, claimedAt)
-	requireClaimed(t, claimed, feed)
-
-	if err := store.Feeds().ReleaseRefresh(ctx, attemptID, feed.ID); err != nil {
-		t.Fatalf("release refresh: %v", err)
-	}
-
-	if got := countRefreshRows(t, store, feed, "running"); got != 0 {
-		t.Fatalf("running rows after release = %d, want 0", got)
-	}
-
-	if got := countRows(t, store, `SELECT COUNT(*) FROM feed_refresh WHERE feed_id = ?`, feed.ID); got != 1 {
-		t.Fatalf("history rows after release = %d, want only the earlier success", got)
-	}
-
-	requireFeedState(t, store, feed, ptrTime(refreshAt(1)), 0, nil)
-	requireNextRefreshAt(t, store, feed, nextAt)
-
-	again, secondAttemptID := claimDue(t, store, claimedAt)
-	requireClaimed(t, again, feed)
-
-	if err := store.Feeds().FailRefresh(ctx, secondAttemptID, feed.ID, "boom", claimedAt, claimedAt.Add(testRefreshInterval)); err != nil {
-		t.Fatalf("fail refresh: %v", err)
-	}
-
-	if err := store.Feeds().ReleaseRefresh(ctx, secondAttemptID, feed.ID); err != nil {
-		t.Fatalf("release finished attempt: %v", err)
-	}
-
-	if got := countRefreshRows(t, store, feed, "failed"); got != 1 {
-		t.Fatalf("failed rows after releasing a finished attempt = %d, want the outcome kept", got)
-	}
 }
 
 func TestFeedRepoRecoverRunningRefreshes(t *testing.T) {

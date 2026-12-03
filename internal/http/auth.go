@@ -1,7 +1,6 @@
 package httpserver
 
 import (
-	"container/list"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -109,7 +108,7 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   s.secure,
+		Secure:   s.cfg.AppOrigin.Scheme == "https",
 		SameSite: http.SameSiteLaxMode,
 	})
 	writeNoContent(w)
@@ -134,7 +133,7 @@ func (s *server) sessionCookie(value string, now time.Time) *http.Cookie {
 		MaxAge:   int(sessionTTL / time.Second),
 		Expires:  now.Add(sessionTTL),
 		HttpOnly: true,
-		Secure:   s.secure,
+		Secure:   s.cfg.AppOrigin.Scheme == "https",
 		SameSite: http.SameSiteLaxMode,
 	}
 }
@@ -218,7 +217,7 @@ func (s *server) validateOriginHeader(values []string) bool {
 
 	origin, ok := domain.OriginFromURL(parsed)
 
-	return ok && origin == s.appOrigin
+	return ok && origin == s.cfg.AppOrigin
 }
 
 func isSerializedOriginURL(parsed *url.URL, rawOrigin string) bool {
@@ -250,7 +249,7 @@ func (s *server) validateRefererHeader(values []string) bool {
 
 	origin, ok := domain.OriginFromURL(parsed)
 
-	return ok && origin == s.appOrigin
+	return ok && origin == s.cfg.AppOrigin
 }
 
 func clientIP(r *http.Request) string {
@@ -287,24 +286,17 @@ func (w *loginWindow) reserve(now time.Time, limit int) bool {
 	return true
 }
 
-type loginEntry struct {
-	ip     string
-	window loginWindow
-}
-
 type loginLimiter struct {
 	mu       sync.Mutex
 	now      domain.Clock
-	attempts map[string]*list.Element
-	order    *list.List
+	attempts map[string]loginWindow
 	overflow loginWindow
 }
 
 func newLoginLimiter(now domain.Clock) *loginLimiter {
 	return &loginLimiter{
 		now:      now,
-		attempts: make(map[string]*list.Element),
-		order:    list.New(),
+		attempts: make(map[string]loginWindow),
 	}
 }
 
@@ -316,9 +308,15 @@ func (l *loginLimiter) reserveAttempt(ip string) bool {
 	defer l.mu.Unlock()
 
 	now := l.now()
-	if entry, ok := l.liveEntryLocked(ip, now); ok {
-		return entry.window.reserve(now, loginFailureLimit)
+	window := l.attempts[ip]
+	if window.isLive(now) {
+		allowed := window.reserve(now, loginFailureLimit)
+		l.attempts[ip] = window
+
+		return allowed
 	}
+
+	delete(l.attempts, ip)
 
 	// Keep untracked addresses in the active overflow window even if tracked
 	// slots open up via success or expiry, preventing rotating/blocked callers
@@ -328,18 +326,18 @@ func (l *loginLimiter) reserveAttempt(ip string) bool {
 	}
 
 	if len(l.attempts) >= maxTrackedLoginIPs {
-		l.pruneExpiredLocked(now)
+		for trackedIP, trackedWindow := range l.attempts {
+			if !trackedWindow.isLive(now) {
+				delete(l.attempts, trackedIP)
+			}
+		}
 	}
 
 	if len(l.attempts) >= maxTrackedLoginIPs {
 		return l.overflow.reserve(now, loginOverflowLimit)
 	}
 
-	entry := &loginEntry{
-		ip:     ip,
-		window: loginWindow{started: now, failures: 1},
-	}
-	l.attempts[ip] = l.order.PushBack(entry)
+	l.attempts[ip] = loginWindow{started: now, failures: 1}
 
 	return true
 }
@@ -348,46 +346,5 @@ func (l *loginLimiter) reset(ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if elem, tracked := l.attempts[ip]; tracked {
-		l.removeElementLocked(elem)
-	}
-}
-
-// liveEntryLocked returns the unexpired failure window for ip, dropping it when
-// the window has elapsed.
-func (l *loginLimiter) liveEntryLocked(ip string, now time.Time) (*loginEntry, bool) {
-	elem, tracked := l.attempts[ip]
-	if !tracked {
-		return nil, false
-	}
-
-	entry, ok := elem.Value.(*loginEntry)
-	if !ok || !entry.window.isLive(now) {
-		l.removeElementLocked(elem)
-
-		return nil, false
-	}
-
-	return entry, true
-}
-
-func (l *loginLimiter) pruneExpiredLocked(now time.Time) {
-	for front := l.order.Front(); front != nil; {
-		entry, ok := front.Value.(*loginEntry)
-		if ok && entry.window.isLive(now) {
-			break
-		}
-
-		next := front.Next()
-		l.removeElementLocked(front)
-		front = next
-	}
-}
-
-func (l *loginLimiter) removeElementLocked(elem *list.Element) {
-	if entry, ok := elem.Value.(*loginEntry); ok {
-		delete(l.attempts, entry.ip)
-	}
-
-	l.order.Remove(elem)
+	delete(l.attempts, ip)
 }

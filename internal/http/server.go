@@ -4,11 +4,8 @@ package httpserver
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -54,7 +51,7 @@ type KindleDispatcher interface {
 // layer needs.
 type Config struct {
 	AppPassword            string
-	AppURL                 string
+	AppOrigin              domain.Origin
 	SessionSecret          []byte
 	Now                    domain.Clock
 	ForegroundFetchTimeout time.Duration
@@ -77,67 +74,28 @@ type Config struct {
 }
 
 type Server struct {
-	cfg       Config
-	appOrigin domain.Origin
-	secure    bool
-	limiter   *loginLimiter
-	fetchSem  slotSemaphore
-	extracts  *extractGroup
-	mux       *http.ServeMux
+	cfg      Config
+	limiter  *loginLimiter
+	fetchSem slotSemaphore
+	mux      *http.ServeMux
 }
 
 type server = Server
 
-// NewServer validates the static configuration and wires the route table.
-func NewServer(cfg Config) (*Server, error) {
+func NewServer(cfg Config) *Server {
 	if cfg.ForegroundFetchTimeout <= 0 {
 		cfg.ForegroundFetchTimeout = defaultForegroundFetchTimeout
 	}
 
-	appOrigin, err := parseAppOrigin(cfg.AppURL)
-	if err != nil {
-		return nil, err
-	}
-
-	fetchSem := newSlotSemaphore(maxConcurrentForegroundFetches)
 	s := &server{
-		cfg:       cfg,
-		appOrigin: appOrigin,
-		secure:    appOrigin.Scheme == "https",
-		limiter:   newLoginLimiter(cfg.Now),
-		fetchSem:  fetchSem,
-		extracts:  newExtractGroup(fetchSem, cfg.ForegroundFetchTimeout),
+		cfg:      cfg,
+		limiter:  newLoginLimiter(cfg.Now),
+		fetchSem: newSlotSemaphore(maxConcurrentForegroundFetches),
 	}
 
 	s.mux = s.routes()
 
-	return s, nil
-}
-
-// ValidateAppURL checks that APP_URL is an http or https origin without credentials.
-func ValidateAppURL(rawAppURL string) error {
-	_, err := parseAppOrigin(rawAppURL)
-
-	return err
-}
-
-func parseAppOrigin(rawAppURL string) (domain.Origin, error) {
-	appURL, err := url.Parse(strings.TrimSpace(rawAppURL))
-	if err != nil {
-		// The raw URL may embed credentials, so never echo it or the parse error.
-		return domain.Origin{}, errors.New("http: invalid APP_URL")
-	}
-
-	if appURL.User != nil || appURL.Host == "" || appURL.Opaque != "" || strings.HasSuffix(appURL.Host, ":") {
-		return domain.Origin{}, errors.New("http: invalid APP_URL")
-	}
-
-	appOrigin, ok := domain.OriginFromURL(appURL)
-	if !ok || (appOrigin.Scheme != "http" && appOrigin.Scheme != "https") {
-		return domain.Origin{}, errors.New("http: invalid APP_URL")
-	}
-
-	return appOrigin, nil
+	return s
 }
 
 func (s *server) routes() *http.ServeMux {

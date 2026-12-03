@@ -29,20 +29,13 @@ type packer struct {
 }
 
 type draftBook struct {
-	identity           bookIdentity
+	finishedBook
 	anchoredSize       int64
 	spooledSinceAnchor int64
 	navMetaSinceAnchor int64
-	anchoredZip64      bool
-	spoolPath          string
 	spoolFile          spoolFile
-	entries            []spooledEntry
-	chapters           []chapterMeta
-	images             []imageManifestItem
 	imgRewrites        map[string]string
 	imageBytesUsed     int64
-	savedPageIDs       []string
-	feedItemIDs        []string
 }
 
 type finishedBook struct {
@@ -192,7 +185,6 @@ func (p *packer) commitCandidate(
 		book.anchoredSize = measuredAnchor
 		book.spooledSinceAnchor = 0
 		book.navMetaSinceAnchor = 0
-		book.anchoredZip64 = zipStaticEntryCount+len(book.entries) >= zipMaxNonZip64Entries
 	} else {
 		book.spooledSinceAnchor += plan.spooledZipBytes
 		book.navMetaSinceAnchor += plan.navMetaBytes
@@ -204,8 +196,8 @@ func (p *packer) commitCandidate(
 func (p *packer) ensureCurrentBook() *draftBook {
 	if p.current == nil {
 		p.current = &draftBook{
-			identity:    newBookIdentity(p.builder.now()),
-			imgRewrites: make(map[string]string),
+			finishedBook: finishedBook{identity: newBookIdentity(p.builder.now())},
+			imgRewrites:  make(map[string]string),
 		}
 	}
 
@@ -234,15 +226,7 @@ func (p *packer) finalizeCurrentBook() error {
 	}
 
 	p.current = nil
-	p.finished = append(p.finished, finishedBook{
-		identity:     cur.identity,
-		spoolPath:    cur.spoolPath,
-		entries:      cur.entries,
-		chapters:     cur.chapters,
-		images:       cur.images,
-		savedPageIDs: cur.savedPageIDs,
-		feedItemIDs:  cur.feedItemIDs,
-	})
+	p.finished = append(p.finished, cur.finishedBook)
 
 	return nil
 }

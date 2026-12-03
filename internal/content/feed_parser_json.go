@@ -9,8 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	gofeedjson "github.com/mmcdole/gofeed/json"
-
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
@@ -43,7 +41,7 @@ func (p *Parser) parseJSONFeedReader(r io.Reader, base *url.URL, limits feedLimi
 }
 
 func (p *Parser) parseJSONItems(
-	items []*gofeedjson.Item,
+	items []*jsonFeedItem,
 	base *url.URL,
 	budget *byteBudget,
 ) ([]domain.ParsedFeedEntry, error) {
@@ -75,7 +73,7 @@ func (p *Parser) parseJSONItems(
 	return entries, nil
 }
 
-func jsonItemContentHTML(item *gofeedjson.Item) string {
+func jsonItemContentHTML(item *jsonFeedItem) string {
 	if strings.TrimSpace(item.ContentHTML) != "" {
 		return item.ContentHTML
 	}
@@ -83,39 +81,54 @@ func jsonItemContentHTML(item *gofeedjson.Item) string {
 	return html.EscapeString(item.ContentText)
 }
 
-type jsonFeedDecodeState struct {
-	feed      gofeedjson.Feed
-	seenItems bool
+type jsonFeedItem struct {
+	URL           string `json:"url"`
+	Title         string `json:"title"`
+	DatePublished string `json:"date_published"`
+	Summary       string `json:"summary"`
+	ContentHTML   string `json:"content_html"`
+	ContentText   string `json:"content_text"`
 }
 
-func decodeJSONFeed(r io.Reader, maxItems int) (gofeedjson.Feed, error) {
+type jsonFeed struct {
+	Version     string
+	Title       string
+	Description string
+	HomePageURL string
+	Favicon     string
+	Icon        string
+	Items       []*jsonFeedItem
+	seenItems   bool
+}
+
+func decodeJSONFeed(r io.Reader, maxItems int) (jsonFeed, error) {
 	decoder := json.NewDecoder(r)
 
 	if err := expectJSONDelimiter(decoder, '{', "json feed must be an object"); err != nil {
-		return gofeedjson.Feed{}, err
+		return jsonFeed{}, err
 	}
 
-	var state jsonFeedDecodeState
+	var state jsonFeed
 	for decoder.More() {
 		key, err := readJSONObjectKey(decoder)
 		if err != nil {
-			return gofeedjson.Feed{}, err
+			return jsonFeed{}, err
 		}
 
 		if err := decodeJSONFeedField(decoder, &state, key, maxItems); err != nil {
-			return gofeedjson.Feed{}, err
+			return jsonFeed{}, err
 		}
 	}
 
 	if err := expectJSONDelimiter(decoder, '}', "unexpected end of json feed object"); err != nil {
-		return gofeedjson.Feed{}, err
+		return jsonFeed{}, err
 	}
 
-	if err := validateJSONFeedTrailer(decoder, state.feed.Version); err != nil {
-		return gofeedjson.Feed{}, err
+	if err := validateJSONFeedTrailer(decoder, state.Version); err != nil {
+		return jsonFeed{}, err
 	}
 
-	return state.feed, nil
+	return state, nil
 }
 
 func expectJSONDelimiter(decoder *json.Decoder, want json.Delim, mismatchMsg string) error {
@@ -169,22 +182,20 @@ func isSupportedJSONFeedVersion(version string) bool {
 	}
 }
 
-func decodeJSONFeedField(decoder *json.Decoder, state *jsonFeedDecodeState, key string, maxItems int) error {
+func decodeJSONFeedField(decoder *json.Decoder, state *jsonFeed, key string, maxItems int) error {
 	switch key {
 	case "version":
-		return decoder.Decode(&state.feed.Version)
+		return decoder.Decode(&state.Version)
 	case "title":
-		return decoder.Decode(&state.feed.Title)
+		return decoder.Decode(&state.Title)
 	case "description":
-		return decoder.Decode(&state.feed.Description)
+		return decoder.Decode(&state.Description)
 	case "icon":
-		return decodeJSONFeedString(decoder, &state.feed.Icon)
+		return decodeJSONFeedString(decoder, &state.Icon)
 	case "favicon":
-		return decodeJSONFeedString(decoder, &state.feed.Favicon)
+		return decodeJSONFeedString(decoder, &state.Favicon)
 	case "home_page_url":
-		return decodeJSONFeedString(decoder, &state.feed.HomePageURL)
-	case "authors":
-		return validateJSONAuthors(decoder)
+		return decodeJSONFeedString(decoder, &state.HomePageURL)
 	case "items":
 		if state.seenItems {
 			return errors.New("duplicate json feed items key")
@@ -197,7 +208,7 @@ func decodeJSONFeedField(decoder *json.Decoder, state *jsonFeedDecodeState, key 
 			return err
 		}
 
-		state.feed.Items = items
+		state.Items = items
 
 		return nil
 	default:
@@ -205,35 +216,7 @@ func decodeJSONFeedField(decoder *json.Decoder, state *jsonFeedDecodeState, key 
 	}
 }
 
-func validateJSONAuthors(decoder *json.Decoder) error {
-	tok, err := decoder.Token()
-	if err != nil {
-		return err
-	}
-
-	if tok == nil {
-		return nil
-	}
-
-	if tok != json.Delim('[') {
-		return errors.New("json feed authors must be an array")
-	}
-
-	for i := 0; decoder.More(); i++ {
-		var author *gofeedjson.Author
-		if err := decoder.Decode(&author); err != nil {
-			return err
-		}
-
-		if author == nil {
-			return fmt.Errorf("gofeed: JSON feed authors[%d] must not be null", i)
-		}
-	}
-
-	return expectJSONDelimiter(decoder, ']', "unexpected end of json feed authors")
-}
-
-func decodeJSONFeedItems(decoder *json.Decoder, maxItems int) ([]*gofeedjson.Item, error) {
+func decodeJSONFeedItems(decoder *json.Decoder, maxItems int) ([]*jsonFeedItem, error) {
 	tok, err := decoder.Token()
 	if err != nil {
 		return nil, err
@@ -247,7 +230,7 @@ func decodeJSONFeedItems(decoder *json.Decoder, maxItems int) ([]*gofeedjson.Ite
 		return nil, errors.New("json feed items must be an array")
 	}
 
-	var items []*gofeedjson.Item
+	var items []*jsonFeedItem
 	for decoder.More() {
 		if len(items) >= maxItems {
 			return nil, fmt.Errorf("feed item count exceeds limit %d", maxItems)
@@ -268,20 +251,14 @@ func decodeJSONFeedItems(decoder *json.Decoder, maxItems int) ([]*gofeedjson.Ite
 	return items, nil
 }
 
-func decodeJSONItem(decoder *json.Decoder, index int) (*gofeedjson.Item, error) {
-	var item *gofeedjson.Item
+func decodeJSONItem(decoder *json.Decoder, index int) (*jsonFeedItem, error) {
+	var item *jsonFeedItem
 	if err := decoder.Decode(&item); err != nil {
 		return nil, err
 	}
 
 	if item == nil {
-		return nil, fmt.Errorf("gofeed: JSON feed items[%d] must not be null", index)
-	}
-
-	for j, author := range item.Authors {
-		if author == nil {
-			return nil, fmt.Errorf("gofeed: JSON feed items[%d].authors[%d] must not be null", index, j)
-		}
+		return nil, fmt.Errorf("JSON feed items[%d] must not be null", index)
 	}
 
 	return item, nil

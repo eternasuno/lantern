@@ -6,13 +6,12 @@ import {
   handleMenuClick,
   handleMenuKeyDown,
   type MenuRefs,
-  rememberMenuTrigger,
   useMenuDismiss,
   useMenuFocus,
 } from './menu-focus';
 
 const ITEM_CLASSES =
-  'flex min-h-10 w-[calc(100%-1rem)] mx-2 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm leading-5 text-base-content transition-colors hover:bg-base-300/70 focus-visible:bg-base-300/70 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40';
+  'flex min-h-10 w-[calc(100%-1rem)] mx-2 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm leading-5 text-base-content transition-colors hover:bg-base-300/70 focus-visible:bg-base-300/70 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40';
 
 /**
  * Menus open below the trigger extending right; `flip-inline`, `flip-block`, then both
@@ -91,11 +90,6 @@ export function Menu(props: MenuProps): JSX.Element {
         <div
           ref={(el) => {
             refs.panel = el;
-            el.addEventListener(
-              'click',
-              (event) => rememberMenuTrigger(event, refs),
-              true
-            );
           }}
           role="menu"
           popover="manual"
@@ -149,21 +143,11 @@ export interface MenuItemProps {
   children?: JSX.Element;
   icon?: IconName;
   disabled?: boolean;
-  'aria-disabled'?: JSX.AriaAttributes['aria-disabled'];
-  onSelect?: () => void;
+  onSelect?: (trigger?: HTMLButtonElement) => void;
   danger?: boolean;
   submenu?: boolean;
   keepOpen?: boolean;
-  /**
-   * Marks an action that opens a dialog; focus returns to the menu trigger on close.
-   * The item must open its dialog synchronously within the same task for focus return
-   * to the trigger to work.
-   */
-  opensDialog?: boolean;
 }
-
-const isPropDisabled = (props: MenuItemProps): boolean =>
-  Boolean(props.disabled) || props['aria-disabled'] === 'true';
 
 /** Standard action or submenu trigger inside a {@link Menu}. */
 export const MenuItem = (props: MenuItemProps): JSX.Element => (
@@ -172,14 +156,20 @@ export const MenuItem = (props: MenuItemProps): JSX.Element => (
     role="menuitem"
     tabindex="-1"
     disabled={props.disabled}
-    aria-disabled={props['aria-disabled']}
     data-keep-open={props.submenu || props.keepOpen ? 'true' : undefined}
-    data-opens-dialog={props.opensDialog ? 'true' : undefined}
     class={[
       ITEM_CLASSES,
       { 'text-error hover:bg-error/10': Boolean(props.danger) },
     ]}
-    onClick={() => !isPropDisabled(props) && props.onSelect?.()}
+    onClick={(event) => {
+      const trigger =
+        event.currentTarget.closest('[role="menu"]')?.previousElementSibling;
+      if (trigger instanceof HTMLButtonElement) {
+        props.onSelect?.(trigger);
+      } else {
+        props.onSelect?.();
+      }
+    }}
   >
     <MenuItemBody
       lead={props.submenu ? 'chevron-right' : undefined}

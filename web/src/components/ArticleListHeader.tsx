@@ -29,9 +29,9 @@ interface ArticleListHeaderProps {
   onToggleNav: () => void;
   navToggleRef: (element: HTMLButtonElement) => void;
   onToggleUnread: () => void;
-  onRequestAddLink: () => void;
+  onRequestAddLink: (opener?: HTMLButtonElement | MouseEvent) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
-  onRequestNewFolder: (feed: Feed) => void;
+  onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
   onDeleteFeed: (feed: Feed) => void;
 }
 

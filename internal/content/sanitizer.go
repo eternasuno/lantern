@@ -107,7 +107,7 @@ func (s *Sanitizer) sanitizeHTMLWithBudget(rawHTML string, baseURL string, maxBy
 		return "", sanitizerError(err)
 	}
 
-	if err := rewriteFragmentURLs(nodes, parsePublicBaseURL(baseURL), maxBytes-len(rawHTML)); err != nil {
+	if err := rewriteFragmentURLs(nodes, parseBaseURL(baseURL), maxBytes-len(rawHTML)); err != nil {
 		return "", err
 	}
 
@@ -290,17 +290,6 @@ func parseBaseURL(baseURL string) *url.URL {
 	return parsed
 }
 
-func parsePublicBaseURL(baseURL string) *url.URL {
-	parsed := parseBaseURL(baseURL)
-	if parsed == nil {
-		return nil
-	}
-
-	redactURLCredentials(parsed)
-
-	return parsed
-}
-
 func resolveWithBase(base *url.URL, rawURL string) (*url.URL, bool) {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
@@ -325,15 +314,9 @@ func resolvePublicURL(base *url.URL, rawURL string) (*url.URL, bool) {
 		return nil, false
 	}
 
-	redactURLCredentials(resolved)
+	resolved.User = nil
 
 	return resolved, true
-}
-
-func redactURLCredentials(parsed *url.URL) {
-	if parsed != nil {
-		parsed.User = nil
-	}
 }
 
 func attributeValue(node *html.Node, key string) (string, bool) {

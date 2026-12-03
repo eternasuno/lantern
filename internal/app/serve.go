@@ -1,5 +1,5 @@
 // Package app manages the process lifecycle, including request admission and
-// draining and the ordered shutdown of HTTP, extractions, and workers.
+// draining and the ordered shutdown of HTTP and workers.
 package app
 
 import (
@@ -20,15 +20,9 @@ const (
 	writeTimeout = 60 * time.Second
 )
 
-// ShutdownHandler serves HTTP requests and waits for background extractions.
-type ShutdownHandler interface {
-	http.Handler
-	WaitExtractions(context.Context) error
-}
-
 // Serve runs HTTP until the context ends or serving stops, then drains requests
-// and extractions and stops workers within shutdownTimeout.
-func Serve(ctx context.Context, listener net.Listener, handler ShutdownHandler, stopWorkers func(), shutdownTimeout time.Duration) error {
+// and stops workers within shutdownTimeout.
+func Serve(ctx context.Context, listener net.Listener, handler http.Handler, stopWorkers func(), shutdownTimeout time.Duration) error {
 	trackedHandler := &handlerTracker{handler: handler, drained: make(chan struct{})}
 	server := &http.Server{
 		Addr:              listener.Addr().String(),
@@ -54,7 +48,7 @@ func Serve(ctx context.Context, listener net.Listener, handler ShutdownHandler, 
 		}
 	}
 
-	shutdownErr := shutdownAll(server, trackedHandler, handler, stopWorkers, shutdownTimeout)
+	shutdownErr := shutdownAll(server, trackedHandler, stopWorkers, shutdownTimeout)
 	if serveErr != nil {
 		return errors.Join(fmt.Errorf("serve http: %w", serveErr), shutdownErr)
 	}

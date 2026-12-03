@@ -214,47 +214,22 @@ func TestRecordBookAcceptedDoesNotReportFatalOnShutdown(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		now := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
-		baseCtx, cancelBase := context.WithCancel(context.Background())
-		defer cancelBase()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-		page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-		book := domain.EPUBBook{Title: "book-1", SavedPageIDs: []string{"page-1"}, ArticleCount: 1}
-
+		repoErr := errors.New("record failed")
 		sends := &fakeKindleSendRepository{
-			savedPages: []domain.SavedPage{page},
-			recordErr:  errors.New("record failed"),
-			onRecord: func(context.Context) {
-				cancelBase()
-			},
+			recordErr: repoErr,
+			onRecord:  func(context.Context) { cancel() },
 		}
-		sender := newTestKindleSender(t, KindleConfig{
-			BaseCtx:     baseCtx,
-			KindleSends: sends,
-			EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
-				return []domain.EPUBBook{book}, nil
-			}},
-			MailSender: &fakeMailSender{},
-			Now:        func() time.Time { return now },
-		})
+		sender := newTestKindleSender(t, KindleConfig{KindleSends: sends})
 
-		if _, err := sender.EnqueueManual(context.Background()); err != nil {
-			t.Fatalf("EnqueueManual() error = %v", err)
+		if err := sender.recordBookAccepted(ctx, "send-1", 0, domain.EPUBBook{}); !errors.Is(err, repoErr) {
+			t.Fatalf("recordBookAccepted() error = %v, want %v", err, repoErr)
 		}
-
-		sender.Wait()
 
 		if calls := sends.recordCallsList(); calls != 3 {
 			t.Fatalf("RecordBookAccepted calls = %d, want 3", calls)
-		}
-
-		completed := sends.completedList()
-		if len(completed) != 1 || completed[0].status != domain.KindleStatusFailed {
-			t.Fatalf("completed sends = %+v, want failed", completed)
-		}
-
-		if sender.IsRunning() {
-			t.Fatal("IsRunning() = true after shutdown")
 		}
 	})
 }
@@ -262,39 +237,14 @@ func TestRecordBookAcceptedDoesNotReportFatalOnShutdown(t *testing.T) {
 func TestRecordBookAcceptedDoesNotReportFatalOnMissingSend(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
-	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-	book := domain.EPUBBook{Title: "book-1", SavedPageIDs: []string{"page-1"}, ArticleCount: 1}
+	sends := &fakeKindleSendRepository{recordErr: domain.ErrKindleSendNotFound}
+	sender := newTestKindleSender(t, KindleConfig{KindleSends: sends})
 
-	sends := &fakeKindleSendRepository{
-		savedPages: []domain.SavedPage{page},
-		recordErr:  domain.ErrKindleSendNotFound,
+	if err := sender.recordBookAccepted(t.Context(), "send-1", 0, domain.EPUBBook{}); !errors.Is(err, domain.ErrKindleSendNotFound) {
+		t.Fatalf("recordBookAccepted() error = %v, want ErrKindleSendNotFound", err)
 	}
-	sender := newTestKindleSender(t, KindleConfig{
-		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
-			return []domain.EPUBBook{book}, nil
-		}},
-		MailSender: &fakeMailSender{},
-		Now:        func() time.Time { return now },
-	})
-
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
 
 	if calls := sends.recordCallsList(); calls != 1 {
-		t.Fatalf("RecordBookAccepted calls = %d, want 1 when send record is missing", calls)
-	}
-
-	completed := sends.completedList()
-	if len(completed) != 1 || completed[0].status != domain.KindleStatusFailed {
-		t.Fatalf("completed sends = %+v, want failed", completed)
-	}
-
-	if sender.IsRunning() {
-		t.Fatal("IsRunning() = true after missing send receipt failure")
+		t.Fatalf("RecordBookAccepted calls = %d, want 1", calls)
 	}
 }

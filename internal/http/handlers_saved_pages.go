@@ -61,10 +61,6 @@ func (s *server) handleSavedPageSnapshot(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if ids == nil {
-		ids = []string{}
-	}
-
 	writeJSON(w, http.StatusOK, savedPageSnapshotResponse{Boundary: params.Boundary, IDs: ids})
 }
 

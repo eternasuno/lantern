@@ -96,17 +96,24 @@ it('falls back to a full reload when the routed article changes during an in-pla
 });
 
 describe('in-place reload fallbacks and motion', () => {
-  it('falls back to the full reload, which reports the error, when the snapshot request fails', async () => {
+  it('shows the snapshot error after one failed request and lets Retry reload it', async () => {
     const { state, solid } = ctx;
     await loadLater();
-    vi.mocked(ctx.api.savedPagesApi.order)
-      .mockRejectedValueOnce(new ctx.api.ApiError('RequestFailed', 500))
-      .mockRejectedValueOnce(new ctx.api.ApiError('RequestFailed', 500));
+    const order = vi.mocked(ctx.api.savedPagesApi.order);
+    order.mockRejectedValueOnce(new ctx.api.ApiError('RequestFailed', 500));
     await (await motion()).reloadScopeInPlace(later, false);
     solid.flush();
 
+    expect(order).toHaveBeenCalledTimes(2);
     expect(state.rowIds()).toEqual([]);
-    expect(state.snapshotError()).not.toBeNull();
+    expect(state.snapshotError()).toBe('RequestFailed');
+    expect(state.snapshotLoading()).toBe(false);
+
+    order.mockResolvedValueOnce(savedOrder([third], B2));
+    await state.retryLoad();
+    expect(order).toHaveBeenCalledTimes(3);
+    expect(state.snapshotError()).toBeNull();
+    expect(state.rowIds()).toEqual([third.id]);
   });
 
   it('commits the fresh snapshot inside a list transition', async () => {
@@ -127,38 +134,6 @@ describe('in-place reload fallbacks and motion', () => {
     solid.flush();
     expect(state.rowIds()).toEqual([third.id, first.id]);
   });
-});
-
-it('keeps fetching content after an identical in-place reload interrupts a layout wait', async () => {
-  const { state, solid } = ctx;
-  await loadLater();
-  vi.stubGlobal('requestAnimationFrame', () => 0);
-  try {
-    const { reloadScopeInPlace } = await motion();
-    vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
-      savedOrder([third, second, first], B2)
-    );
-    await reloadScopeInPlace(later, false);
-    solid.flush();
-    expect(state.rowIds()).toEqual([third.id, second.id, first.id]);
-
-    vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
-      savedOrder([third, second, first], B2)
-    );
-    vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
-      items: [third, second, first],
-    });
-    const order = vi.mocked(ctx.api.savedPagesApi.order);
-    const byIds = vi.mocked(ctx.api.savedPagesApi.byIds);
-    const before = byIds.mock.calls.length;
-    await reloadScopeInPlace(later, false);
-    await vi.waitFor(() => expect(byIds).toHaveBeenCalledTimes(before + 1));
-    expect(byIds.mock.invocationCallOrder[before]).toBeGreaterThan(
-      order.mock.invocationCallOrder[2]
-    );
-  } finally {
-    vi.unstubAllGlobals();
-  }
 });
 
 describe('deferred saved-page removal', () => {

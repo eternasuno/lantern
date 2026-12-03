@@ -143,13 +143,13 @@ it('ReaderAppearanceMenu exposes menuitem/menuitemradio roles, subpanels, and ar
   expect(restored[1]?.textContent).toBe('字体衬线');
 });
 
-it('Menu skips disabled and aria-disabled items on entry, Arrow, Home, and End', async () => {
+it('Menu skips disabled items on entry, Arrow, Home, and End', async () => {
   const { container, panel } = await openMenu(
     () => (
       <Menu label="操作">
         <MenuItem disabled>禁用首项</MenuItem>
         <MenuItem>可用一</MenuItem>
-        <MenuItem aria-disabled="true">不可用中项</MenuItem>
+        <MenuItem disabled>不可用中项</MenuItem>
         <MenuItem>可用二</MenuItem>
         <MenuItem disabled>禁用末项</MenuItem>
       </Menu>

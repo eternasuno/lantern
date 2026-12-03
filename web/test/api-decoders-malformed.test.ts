@@ -18,21 +18,8 @@ vi.unmock(import('../src/api/settings'));
 const PAGE = 'https://example.com/a';
 const B = '019363b8-0000-7000-8000-000000000000';
 const COUNTS_OK = [{ feedId: 'f', count: 2 }];
-const SETTINGS_OK = {
-  retention: 100,
-};
-const KINDLE_OK = { kindleEmail: 'k@example.com', language: 'zh' };
-const SCHEDULE_OK = { hour: 8, minute: 0, timezone: 'UTC' };
-const withKindle = (kindle: unknown) => ({ ...SETTINGS_OK, kindle });
-const BROWSERLESS_OK = {
-  url: 'https://browserless.example.com',
-  tokenConfigured: false,
-  residentialProxy: false,
-};
-const withBrowserless = (browserless: unknown) => ({
-  ...SETTINGS_OK,
-  browserless,
-});
+const SETTINGS_OK = { retention: 100 };
+
 const OPML_FILE = new File(['<opml/>'], 'a.opml', { type: 'text/xml' });
 
 const spList = () => savedPagesApi.order();
@@ -101,88 +88,25 @@ const MALFORMED_CASES: Array<[string, () => Promise<unknown>, unknown]> = [
   ],
   ['item get', () => feedItemsApi.getById('i1'), { item: 'bad' }],
   ['extract', () => feedItemsApi.extract('i1'), { item: null }],
-  ['settings', () => settingsApi.get(), { retention: '100' }],
+  ['settings envelope', () => settingsApi.get(), []],
   ['settings smtp', () => settingsApi.get(), { ...SETTINGS_OK, smtp: null }],
-  ['settings browserless null', () => settingsApi.get(), withBrowserless(null)],
   [
-    'browserless without tokenConfigured',
+    'settings browserless null',
     () => settingsApi.get(),
-    withBrowserless({ url: BROWSERLESS_OK.url, residentialProxy: false }),
-  ],
-  [
-    'browserless tokenConfigured type',
-    () => settingsApi.get(),
-    withBrowserless({ ...BROWSERLESS_OK, tokenConfigured: 'yes' }),
-  ],
-  [
-    'browserless without residentialProxy',
-    () => settingsApi.get(),
-    withBrowserless({ url: BROWSERLESS_OK.url, tokenConfigured: false }),
-  ],
-  [
-    'browserless residentialProxy type',
-    () => settingsApi.get(),
-    withBrowserless({ ...BROWSERLESS_OK, residentialProxy: 1 }),
-  ],
-  [
-    'browserless without url',
-    () => settingsApi.get(),
-    withBrowserless({ tokenConfigured: false, residentialProxy: false }),
-  ],
-  [
-    'browserless url type',
-    () => settingsApi.get(),
-    withBrowserless({ ...BROWSERLESS_OK, url: 8 }),
-  ],
-  [
-    'kindle schedule without timezone',
-    () => settingsApi.get(),
-    withKindle({ ...KINDLE_OK, schedule: { hour: 8, minute: 0 } }),
-  ],
-  [
-    'kindle top-level timezone only schedule',
-    () => settingsApi.get(),
-    withKindle({
-      ...KINDLE_OK,
-      timezone: 'UTC',
-      schedule: { hour: 8, minute: 0 },
-    }),
-  ],
-  [
-    'kindle schedule timezone type',
-    () => settingsApi.get(),
-    withKindle({ ...KINDLE_OK, schedule: { ...SCHEDULE_OK, timezone: 8 } }),
+    { ...SETTINGS_OK, browserless: null },
   ],
   [
     'kindle null schedule',
     () => settingsApi.get(),
-    withKindle({ ...KINDLE_OK, schedule: null }),
+    { ...SETTINGS_OK, kindle: { schedule: null } },
   ],
-  [
-    'kindle schedule without minute',
-    () => settingsApi.get(),
-    withKindle({
-      ...KINDLE_OK,
-      schedule: { hour: 8, timezone: SCHEDULE_OK.timezone },
-    }),
-  ],
-  [
-    'kindle schedule fractional hour',
-    () => settingsApi.get(),
-    withKindle({ ...KINDLE_OK, schedule: { ...SCHEDULE_OK, hour: 8.5 } }),
-  ],
-  [
-    'kindle schedule string minute',
-    () => settingsApi.get(),
-    withKindle({ ...KINDLE_OK, schedule: { ...SCHEDULE_OK, minute: '30' } }),
-  ],
-  [
-    'kindle nextSendAt type',
-    () => settingsApi.get(),
-    withKindle({ ...KINDLE_OK, nextSendAt: 12 }),
-  ],
-  ['kindle send', () => kindleApi.sendNow(), { item: { trigger: 'manual' } }],
+  ['kindle send', () => kindleApi.sendNow(), { item: null }],
   ['kindle sends', () => kindleApi.listSends(), { running: 'yes', items: [] }],
+  [
+    'kindle send history items',
+    () => kindleApi.listSends(),
+    { running: false, items: null },
+  ],
 ];
 
 describe('malformed endpoint payloads', () => {

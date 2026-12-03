@@ -6,19 +6,6 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
-type failingFeedItemRepo struct {
-	domain.FeedItemRepository
-	err error
-}
-
-func (r *failingFeedItemRepo) SnapshotAll(context.Context, domain.SnapshotParams) ([]domain.FeedItemGroup, error) {
-	return nil, r.err
-}
-
-func (r *failingFeedItemRepo) GetByIDs(context.Context, []string) ([]domain.FeedItem, error) {
-	return nil, r.err
-}
-
 type unreadCountsSpyFeedItemRepo struct {
 	domain.FeedItemRepository
 	gotBoundary string

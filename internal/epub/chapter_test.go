@@ -90,27 +90,6 @@ func TestChapterNavOpfUncompressedBytesMatchesRenderedDelta(t *testing.T) {
 
 		before = after
 	}
-
-	t.Run("five-digit numbering", func(t *testing.T) {
-		const chapterNumber = 10_000
-		chapterIndex := chapterNumber - 1
-		meta := archiveMeta{title: meta.title, locale: meta.locale, identity: meta.identity}
-		// The archive writers derive chapter indexes from slice positions.
-		meta.chapters = make([]chapterMeta, chapterIndex, chapterNumber)
-		meta.chapters[chapterIndex-1] = chapterMeta{title: "Previous", sectionNumber: 9_999}
-		meta.images = []imageManifestItem{{number: 9_999, fileName: "img-9999.png", mediaType: "image/png"}}
-		before := renderedNavOpfSize(t, meta)
-
-		chapter := chapterMeta{title: "Continuation", sectionNumber: 10_000}
-		images := []imageManifestItem{{number: 10_000, fileName: "img-10000.png", mediaType: "image/png"}}
-		meta.chapters = append(meta.chapters, chapter)
-		meta.images = append(meta.images, images...)
-		after := renderedNavOpfSize(t, meta)
-		got := chapterNavOpfUncompressedBytes(chapterIndex, chapter, false, images)
-		if want := int64(after - before); got != want {
-			t.Fatalf("chapter %d: metadata estimate = %d, rendered delta = %d", chapterNumber, got, want)
-		}
-	})
 }
 
 func renderedNavOpfSize(t *testing.T, meta archiveMeta) int {

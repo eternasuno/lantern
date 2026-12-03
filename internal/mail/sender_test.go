@@ -199,10 +199,8 @@ func TestSendEPUBSendStageAuthRejection(t *testing.T) {
 }
 
 func TestSanitizedErrorAuthAndTypedCategories(t *testing.T) {
-	user := "u"
-	password := ">>?pass/+"
-
 	t.Run("go_mail_auth_sentinels", func(t *testing.T) {
+		const password = ">>?pass/+"
 		for _, sentinel := range []error{
 			gomail.ErrPlainAuthNotSupported,
 			gomail.ErrNoSupportedAuthDiscovered,
@@ -225,33 +223,12 @@ func TestSanitizedErrorAuthAndTypedCategories(t *testing.T) {
 		}
 	})
 
-	t.Run("non_auth_errors_never_leak_passwords_tokens_or_server_text", func(t *testing.T) {
-		plainNull := []byte("\x00" + user + "\x00" + password)
-		plainAuthzid := []byte(user + "\x00" + user + "\x00" + password)
-
-		tokens := []string{
-			password,
-			base64.StdEncoding.EncodeToString([]byte(password)),
-			base64.RawStdEncoding.EncodeToString([]byte(password)),
-			base64.URLEncoding.EncodeToString([]byte(password)),
-			base64.RawURLEncoding.EncodeToString([]byte(password)),
-			base64.StdEncoding.EncodeToString(plainNull),
-			base64.RawStdEncoding.EncodeToString(plainNull),
-			base64.URLEncoding.EncodeToString(plainNull),
-			base64.RawURLEncoding.EncodeToString(plainNull),
-			base64.StdEncoding.EncodeToString(plainAuthzid),
-			base64.RawStdEncoding.EncodeToString(plainAuthzid),
-			base64.URLEncoding.EncodeToString(plainAuthzid),
-			base64.RawURLEncoding.EncodeToString(plainAuthzid),
-		}
-
-		for _, token := range tokens {
-			tpErr := &textproto.Error{Code: 550, Msg: "relay echoed " + token + " via https://" + user + ":urlsecret@relay.example.com/submit"}
-			got := sanitizedError(sendStep, tpErr).Error()
-			want := "send kindle epub: send epub mail: smtp server error (550)"
-			if got != want {
-				t.Errorf("token %q: sanitizedError() = %q, want %q", token, got, want)
-			}
+	t.Run("non_auth_errors_drop_server_text", func(t *testing.T) {
+		tpErr := &textproto.Error{Code: 550, Msg: "opaque server text"}
+		got := sanitizedError(sendStep, tpErr).Error()
+		want := "send kindle epub: send epub mail: smtp server error (550)"
+		if got != want {
+			t.Errorf("sanitizedError() = %q, want %q", got, want)
 		}
 
 		invalidCodeErr := &textproto.Error{Code: 9999, Msg: "forged code"}

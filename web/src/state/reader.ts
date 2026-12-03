@@ -12,9 +12,10 @@ import { errorText } from './errorText';
 import type { LibraryArticle } from './library';
 import * as library from './library';
 import { refreshArticleSnapshot } from './library-mark-all';
-import { articleKindOf } from './library-store';
+import { articleKindOf, recordSnapshot } from './library-store';
 import type { ReadTarget } from './read-sync';
-import { beginRecordSnapshot, targetOf } from './read-sync';
+import { targetOf } from './read-sync';
+import { readRevision } from './read-sync-state';
 import { fetchArticle } from './read-sync-transport';
 import { clearReaderSaveState } from './reader-save';
 import type { LibraryScope } from './scope';
@@ -103,46 +104,51 @@ const showOpeningState = (
   flush();
 };
 
-/**
- * `RD-ARTICLE-1`: `undefined` means a newer navigation won or the load failed (already toasted),
- * so the caller stops; `null` means the article does not exist anymore. A loaded article is
- * merged into the record store while its snapshot is still tracked by the read sync.
- */
 const loadArticle = async (
   scope: LibraryScope,
   articleId: string,
   requestGeneration: number
 ): Promise<LibraryArticle | null | undefined> => {
-  const snapshot = beginRecordSnapshot();
-  try {
+  const wasCached = library.articleById(articleId) !== null;
+  for (;;) {
+    const snapshot = recordSnapshot();
     const loaded = await fetchArticle(articleKindOf(scope), articleId);
     if (isStale(requestGeneration)) return undefined;
     if (loaded === null) return null;
 
-    library.upsertArticle(loaded, snapshot.seq);
+    // A batch may have cached a stale bit while this uncached opening was in flight.
+    const hasCachedRead = wasCached && library.articleById(articleId) !== null;
+    if (!hasCachedRead && snapshot.readRevision !== readRevision()) continue;
+
+    library.upsertArticle(loaded, snapshot);
+
     return loaded;
+  }
+};
+
+const loadOpeningArticle = async (
+  scope: LibraryScope,
+  articleId: string,
+  requestGeneration: number
+): Promise<LibraryArticle | null | undefined> => {
+  try {
+    return await loadArticle(scope, articleId, requestGeneration);
   } catch (error) {
     if (isStale(requestGeneration)) return undefined;
 
     setLoadingArticle(false);
     flush();
     showToast(errorText(error), 'error');
+
     return undefined;
-  } finally {
-    snapshot.release();
   }
 };
 
-/** `RD-READ-1`: toggles or sets read state with the article's kind/feed fallback. */
 export const toggleOpenArticleRead = async (
   article: LibraryArticle,
   nextRead: boolean
 ): Promise<void> => {
-  await library.toggleArticleRead(article.id, nextRead, {
-    kind: article.kind,
-    feedId: article.kind === 'feed' ? article.feedId : null,
-    read: article.read,
-  });
+  await library.toggleArticleRead(article, nextRead);
 };
 
 const markOpenedRead = async (article: LibraryArticle): Promise<void> => {
@@ -203,7 +209,7 @@ export const openArticleByRoute = async (
     cached !== null && (cached.kind === 'later' || hasKnownFeed(cached));
   showOpeningState(scope, articleId, cached, canCommitCached);
 
-  const loaded = await loadArticle(scope, articleId, requestGeneration);
+  const loaded = await loadOpeningArticle(scope, articleId, requestGeneration);
   if (loaded === undefined) return;
 
   if (loaded === null) {
@@ -337,19 +343,18 @@ export const adjacentArticleIds = (): {
  * display mode, or auto-marking read.
  */
 export const refreshOpenArticle = async (
-  covers: (target: ReadTarget) => boolean,
-  canCommit?: (seq: number) => boolean
+  covers: (target: ReadTarget) => boolean
 ): Promise<void> => {
   const current = openArticle();
   if (current === null || !covers(targetOf(current))) return;
 
   const reqGen = generation;
-  await refreshArticleSnapshot(current.kind, current.id, (loaded, seq) => {
+  await refreshArticleSnapshot(current.kind, current.id, (loaded, snapshot) => {
     const stale =
       isStale(reqGen) || openArticleId() !== current.id || articleMissing();
-    if (stale || canCommit?.(seq) === false) return;
+    if (stale) return;
 
-    if (loaded !== null) library.upsertArticle(loaded, seq);
+    if (loaded !== null) library.upsertArticle(loaded, snapshot);
     else {
       setArticleMissing(true);
       library.retainReaderArticle(null);

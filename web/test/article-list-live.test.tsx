@@ -90,7 +90,6 @@ const mockListResponses = () => {
   return {
     anchor: initial[20],
     pages,
-    firstInserted: added[0],
     byIds,
     insertPages: () => {
       byIds.mockClear();
@@ -99,9 +98,8 @@ const mockListResponses = () => {
   };
 };
 
-it('refreshes the anchored window first after a live insertion above the viewport', async () => {
-  const { anchor, firstInserted, pages, byIds, insertPages } =
-    mockListResponses();
+it('refreshes and renders the anchored window after a live insertion above the viewport', async () => {
+  const { anchor, pages, byIds, insertPages } = mockListResponses();
   await state.loadScopeFirstPage(scope, false);
   const anchorRestored = Promise.withResolvers<void>();
   const scroller = mountScrolledList(() => anchorRestored.resolve());
@@ -123,12 +121,16 @@ it('refreshes the anchored window first after a live insertion above the viewpor
     // Complete the old window request before the restored scroll event reports its range.
     await anchorRestored.promise;
     pending.resolve({ items: pendingIds.flatMap((id) => pages.get(id) ?? []) });
-    await vi.waitFor(() => expect(byIds).toHaveBeenCalled());
+    await vi.waitFor(() => {
+      expect(byIds.mock.calls.some(([ids]) => ids.includes(anchor.id))).toBe(
+        true
+      );
+      expect(
+        scroller.querySelector(`a[href$="/${anchor.id}?all"]`)
+      ).not.toBeNull();
+    });
 
     expect(state.listBoundary()).toBe(liveBoundary);
-    const firstRequest = byIds.mock.calls[0]?.[0];
-    expect(firstRequest).toContain(anchor.id);
-    expect(firstRequest).not.toContain(firstInserted.id);
     expect(scroller.scrollTop).toBe(80 * rowHeight);
   } finally {
     stopLive();

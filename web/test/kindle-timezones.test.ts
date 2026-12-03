@@ -47,6 +47,8 @@ describe('timezoneGroups', () => {
     expect(commonValues).not.toContain('Asia/Kolkata');
     expect(commonValues).not.toContain('Asia/Tokyo');
     expect(groups.common).toHaveLength(COMMON_TIMEZONES.length - 2);
+    const offsets = groups.common.map((option) => offsetOf(option.label));
+    expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
     expect(groups.others).toEqual([]);
   });
 

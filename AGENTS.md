@@ -5,10 +5,10 @@ Lantern is a single-user self-hosted RSS reader, read-later app, and Kindle EPUB
 ## Repository Layout
 
 - `cmd/lantern/` — application entrypoint for configuration, SQLite startup migration and recovery, and dependency wiring.
-- `internal/app/` — process lifecycle for request admission and drain, and ordered shutdown of HTTP, extractions, and workers.
+- `internal/app/` — process lifecycle for request admission and drain, and ordered shutdown of HTTP and workers.
 - `internal/domain/` — core entities, value normalization/validation, selection/retention logic, and repository/adapter interfaces.
 - `internal/sqlite/` — SQLite connection (`modernc.org/sqlite`), goose Go migrations (`migrations/`), and repository implementations.
-- `internal/content/` — feed parsing (`gofeed`), Readability extraction (`codeberg.org/readeck/go-readability/v2`), HTML sanitization (`bluemonday`), and the webpage extractor (direct fetch, then Browserless fallback).
+- `internal/content/` — feed parsing (`gofeed` for XML and `encoding/json` for JSON Feed), Readability extraction (`codeberg.org/readeck/go-readability/v2`), HTML sanitization (`bluemonday`), and the webpage extractor (direct fetch, then Browserless fallback).
 - `internal/fetcher/` — SSRF-safe HTTP client and the Browserless `/unblock` REST client.
 - `internal/epub/` — EPUB 3 builder (`archive/zip`) with bounded-concurrency image embedding and 20 MiB splitting.
 - `internal/mail/` — SMTP mail sender (`github.com/wneessen/go-mail`).
@@ -28,7 +28,7 @@ Read the relevant skill before making changes:
 
 - **Docs split**: `README.md` is for humans (what it is, how to run it, configuration). Anything agents need (architecture, rules, release mechanics, gotchas) lives here and in the project skills, never in the README.
 - **Deployed**: Lantern is deployed; schema changes add a new goose Go migration (one file per version in `internal/sqlite/migrations`). A migration may change freely until a release ships it from `main`; after that it is frozen, and migrations must preserve existing data. The database enforces only structure (types, keys, `UNIQUE`, `NOT NULL`); business rules live in Go. Keep application code free of legacy compatibility shims or lenient-read paths outside migrations.
-- **Fail fast**: unexpected or unresolvable errors crash the process instead of being worked around; only persistent internal database failures in background code are fatal, never external failures or shutdown. Details in `lantern-engineering`.
+- **Fail fast**: unexpected or unresolvable errors exit the process. Internal database failures in background work can trigger worker `OnFatal`. External failures and shutdown cancellation stay nonfatal. See `lantern-engineering` for each worker’s failure handling.
 
 - **Handoff**: a cross-session or cross-machine handoff lives at the repository root as `HANDOFF.md`, is committed with the branch, and is deleted before the branch merges into `main`.
 - **Spec & code in sync**: update the matching `lantern-spec` file in the same change when product behavior changes.

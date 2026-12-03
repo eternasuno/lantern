@@ -238,14 +238,6 @@ func (r *SettingRepo) DeleteSMTP(ctx context.Context) error {
 // or its hour, minute, or timezone changed. An unchanged schedule keeps its
 // stored next send time; kindle.NextSendAt is ignored.
 func (r *SettingRepo) UpdateKindle(ctx context.Context, kindle domain.KindleSettings, now time.Time) error {
-	// An out-of-range schedule has no occurrence, and computing its next send
-	// time would never return while holding the only writer.
-	if kindle.Schedule != nil {
-		if _, err := domain.ValidateKindleSchedule(*kindle.Schedule); err != nil {
-			return err
-		}
-	}
-
 	return r.updateSettingsInTx(ctx, func(tx *sql.Tx, current domain.Settings) error {
 		if current.SMTP == nil {
 			return domain.NewError(domain.ErrSMTPNotConfigured, nil)

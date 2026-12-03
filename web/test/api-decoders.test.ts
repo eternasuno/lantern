@@ -37,7 +37,7 @@ const ITEM_BATCH = { items: [{ ...ITEM_OK, id: B, feedId: B }] };
 const SAVED_BATCH = { items: [{ ...PAGE_OK, id: B }] };
 const SETTINGS_OK = { retention: 100 };
 const SEND_OK = {
-  id: 's',
+  id: B,
   trigger: 'manual',
   status: 'running',
   startedAt: '2026-11-24T00:00:00Z',
@@ -220,21 +220,17 @@ describe('URL and extraction validation', () => {
 });
 
 describe('Kindle record validation', () => {
-  it.each([
-    { id: '' },
-    { articleCount: undefined },
-    { bookCount: undefined },
-    { startedAt: '2026-11-24' },
-    { startedAt: 'Nov 24 2026 00:00:00 UTC' },
-    { finishedAt: 'yesterday' },
-  ])('rejects invalid Kindle record %o', async (patch) => {
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({ running: false, items: [{ ...SEND_OK, ...patch }] })
-    );
-    await expect(kindleApi.listSends()).rejects.toMatchObject({
-      code: 'InvalidResponse',
-    });
-  });
+  it.each(['', '019363b8-0000-4000-8000-000000000000'])(
+    'rejects an invalid Kindle send ID %j',
+    async (id) => {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ running: false, items: [{ ...SEND_OK, id }] })
+      );
+      await expect(kindleApi.listSends()).rejects.toMatchObject({
+        code: 'InvalidResponse',
+      });
+    }
+  );
 
   it('accepts RFC3339 Kindle timestamps with offsets and fractions', async () => {
     const item = {

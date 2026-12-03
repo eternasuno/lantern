@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -17,8 +16,6 @@ const (
 	defaultRefreshConcurrency = 5
 	refreshInterval           = 30 * time.Minute
 	refreshPollInterval       = time.Minute
-	releaseMaxAttempts        = 3
-	releaseBaseBackoff        = 50 * time.Millisecond
 )
 
 type RefreshConfig struct {
@@ -40,11 +37,6 @@ type RefreshQueue struct {
 	concurrency int
 	now         domain.Clock
 	onFatal     func(error)
-
-	// Consecutive database failures, counted per path: an empty claim by one
-	// worker says nothing about another worker's failing refresh.
-	claimFailures   atomic.Int32
-	refreshFailures atomic.Int32
 
 	wake chan struct{}
 	wg   sync.WaitGroup
@@ -77,7 +69,7 @@ func (q *RefreshQueue) Wake() {
 }
 
 // Start launches the worker pool and the scheduler tick, and wakes the pool once
-// so overdue feeds refresh immediately. They run until ctx is canceled.
+// so overdue feeds refresh immediately.
 func (q *RefreshQueue) Start(ctx context.Context) {
 	for range q.concurrency {
 		q.wg.Go(func() {
@@ -103,47 +95,43 @@ func (q *RefreshQueue) work(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-q.wake:
-			q.drain(ctx)
+			if !q.drain(ctx) {
+				return
+			}
 		}
 	}
 }
 
-// drain claims and refreshes due feeds until none is due, the database failed,
-// or ctx is canceled. Every claim wakes another idle worker so a backlog of due
-// feeds is shared across the pool.
-func (q *RefreshQueue) drain(ctx context.Context) {
+// drain reports whether the worker should wait for more work.
+func (q *RefreshQueue) drain(ctx context.Context) bool {
 	for ctx.Err() == nil {
 		attemptID := domain.NewID()
 
 		feed, err := q.feeds.ClaimDueRefresh(ctx, attemptID, q.now().UTC())
 		if err != nil {
 			if ctx.Err() == nil {
-				q.recordDBFailure(&q.claimFailures, "claim due feed refresh failed", err)
+				q.recordDBFailure("claim due feed refresh failed", err)
 			}
 
-			return
+			return false
 		}
 
-		q.claimFailures.Store(0)
-
 		if feed == nil {
-			return
+			return true
 		}
 
 		q.Wake()
 
-		// After a database error the worker waits for the next wake or tick
-		// instead of immediately re-claiming the feed it just released.
 		if !q.refresh(ctx, attemptID, *feed) {
-			return
+			return false
 		}
 	}
+
+	return false
 }
 
-// refresh runs one claimed attempt to a final state: succeeded or failed for
-// external outcomes, released for internal database errors so the feed stays
-// due. On shutdown it writes nothing and startup recovery marks the attempt
-// interrupted. It reports whether the attempt was recorded.
+// refresh reports whether the attempt was recorded. Startup recovery marks
+// attempts left running by a shutdown or database error as interrupted.
 func (q *RefreshQueue) refresh(ctx context.Context, attemptID string, feed domain.Feed) bool {
 	parsed, err := q.fetchAndParse(ctx, feed.URL)
 	if ctx.Err() != nil {
@@ -169,14 +157,11 @@ func (q *RefreshQueue) refresh(ctx context.Context, attemptID string, feed domai
 	}
 
 	if err == nil {
-		q.refreshFailures.Store(0)
-
 		return true
 	}
 
 	if ctx.Err() == nil {
-		q.recordDBFailure(&q.refreshFailures, "feed refresh failed", err, "feed_id", feed.ID)
-		q.releaseClaim(ctx, attemptID, feed.ID)
+		q.recordDBFailure("feed refresh failed", err, "feed_id", feed.ID)
 	}
 
 	return false
@@ -215,40 +200,9 @@ func resolveFeedTitle(parsedTitle string, feed domain.Feed) string {
 	return feed.URL.Host()
 }
 
-// releaseClaim gives a claimed feed back after a database error so it stays
-// due. A release that keeps failing leaves the feed marked running until the
-// next startup, so it is fatal unless the process is shutting down.
-func (q *RefreshQueue) releaseClaim(ctx context.Context, attemptID string, feedID string) {
-	backoff := releaseBaseBackoff
-
-	var err error
-
-	for attempt := 1; attempt <= releaseMaxAttempts; attempt++ {
-		err = q.feeds.ReleaseRefresh(ctx, attemptID, feedID)
-		if err == nil || ctx.Err() != nil {
-			return
-		}
-
-		logFailure(slog.LevelError, "release feed refresh failed", err, "feed_id", feedID, "attempt", attempt)
-
-		if attempt == releaseMaxAttempts || !sleepWithContext(ctx, backoff) {
-			break
-		}
-
-		backoff *= 2
-	}
-
-	if ctx.Err() == nil {
-		q.onFatal(fmt.Errorf("release feed refresh feed_id=%s: %w", feedID, sanitizedError{cause: err}))
-	}
-}
-
-func (q *RefreshQueue) recordDBFailure(streak *atomic.Int32, msg string, err error, attrs ...any) {
+func (q *RefreshQueue) recordDBFailure(msg string, err error, attrs ...any) {
 	logFailure(slog.LevelError, msg, err, attrs...)
-
-	if streak.Add(1) == fatalFailureStreak {
-		q.onFatal(fmt.Errorf("feed refresh database failed %d consecutive times: %w", fatalFailureStreak, sanitizedError{cause: err}))
-	}
+	q.onFatal(fmt.Errorf("%s: %w", msg, sanitizedError{cause: err}))
 }
 
 func isCanceled(ctx context.Context, err error) bool {

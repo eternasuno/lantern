@@ -42,7 +42,10 @@ it('feed move rollback: keeps a read toggle that settled while the retained arti
   const move = deferResult(ctx.api.feedsApi.moveToFolder);
   const toggle = deferResult(ctx.api.feedItemsApi.setRead);
   const moving = state.moveFeedToFolder(target, null);
-  const toggling = state.toggleArticleRead(uuid(1007), true);
+  const toggling = state.toggleArticleRead(
+    requireArticle(state, uuid(1007)),
+    true
+  );
   solid.flush();
 
   toggle.resolve();
@@ -71,7 +74,10 @@ it('feed move rollback: keeps a read toggle on a dropped article after the reade
   const moving = state.moveFeedToFolder(target, null);
   solid.flush();
   state.retainReaderArticle(uuid(1008));
-  const toggling = state.toggleArticleRead(uuid(1007), true);
+  const toggling = state.toggleArticleRead(
+    requireArticle(state, uuid(1007)),
+    true
+  );
   solid.flush();
 
   toggle.resolve();
@@ -99,7 +105,10 @@ it('overlapping feed move rollback: keeps a read toggle when the newer overlappi
   const toggle = deferResult(ctx.api.feedItemsApi.setRead);
   const p1 = state.moveFeedToFolder(target, 'd2');
   const p2 = state.moveFeedToFolder(target, 'd1');
-  const toggling = state.toggleArticleRead(uuid(1007), true);
+  const toggling = state.toggleArticleRead(
+    requireArticle(state, uuid(1007)),
+    true
+  );
   solid.flush();
 
   toggle.resolve();

@@ -6,6 +6,7 @@ import {
   makeFolder,
   makeItem,
   makePage,
+  requireArticle,
   uuid,
 } from './support/state-fixture';
 
@@ -259,7 +260,10 @@ it('prevents stale read toggle failure from rolling back a later session', async
     items: [makePage({ id: uuid(1018), read: false })],
   });
   const staleToggle = deferResult(ctx.api.savedPagesApi.setRead);
-  const staleCall = state.toggleArticleRead(uuid(1018), true);
+  const staleCall = state.toggleArticleRead(
+    requireArticle(state, uuid(1018)),
+    true
+  );
 
   state.markUnauthenticated();
 
@@ -268,7 +272,10 @@ it('prevents stale read toggle failure from rolling back a later session', async
     items: [makePage({ id: uuid(1018), read: false })],
   });
   const freshToggle = deferResult(ctx.api.savedPagesApi.setRead);
-  const freshCall = state.toggleArticleRead(uuid(1018), true);
+  const freshCall = state.toggleArticleRead(
+    requireArticle(state, uuid(1018)),
+    true
+  );
 
   staleToggle.reject(new ctx.api.ApiError('RequestFailed', 500));
   await expect(staleCall).resolves.toBe(false);

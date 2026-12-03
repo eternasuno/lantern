@@ -187,7 +187,8 @@ function AddDialogs(props: Pick<LibraryViewProps, 'ctl'>): JSX.Element {
   return (
     <>
       <AddLinkDialog
-        open={props.ctl.addLinkOpen()}
+        open={Boolean(props.ctl.addLinkDialog())}
+        opener={props.ctl.addLinkDialog()?.opener}
         onClose={props.ctl.closeAddLink}
         onSaved={props.ctl.handleSavedPage}
         onDuplicateFound={props.ctl.openExistingPage}
@@ -210,6 +211,7 @@ function ManageDialogs(props: Pick<LibraryViewProps, 'ctl'>): JSX.Element {
       {(dialog) => (
         <FolderNameDialog
           mode={dialog.mode}
+          opener={dialog.opener}
           initialName={dialog.folder?.name}
           folderId={dialog.folder?.id}
           onClose={props.ctl.closeFolderDialog}

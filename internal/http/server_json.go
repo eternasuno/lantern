@@ -3,8 +3,11 @@ package httpserver
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -69,7 +72,17 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 
 	if status >= http.StatusInternalServerError {
-		logInternalError(code, err)
+		var clean string
+		if err != nil {
+			clean = strings.NewReplacer("\r", " ", "\n", " ").Replace(domain.SanitizeErrorText(err.Error()))
+		}
+
+		text := fmt.Sprintf("%.512s", clean)
+		if len(text) < len(clean) {
+			text += "..."
+		}
+
+		slog.Error("request failed", "code", string(code), "error", text)
 	}
 
 	writeJSON(w, status, errorResponse{Error: string(code), ID: conflictID, URL: redactedURL})

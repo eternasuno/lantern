@@ -99,7 +99,6 @@ func TestStoreImportOPML(t *testing.T) {
 		t.Fatalf("skipped feeds = %d, want 3", result.SkippedFeeds)
 	}
 
-	newsFolderID := folderIDByName(t, store, "News")
 	byTitle := feedsByTitle(t, store)
 	if len(byTitle) != 5 {
 		t.Fatalf("feeds after import = %d, want 5", len(byTitle))
@@ -117,10 +116,6 @@ func TestStoreImportOPML(t *testing.T) {
 
 	requireNextRefreshAt(t, store, existing, refreshAt(0))
 
-	if folderID := byTitle["News 1"].FolderID; folderID == nil || *folderID != newsFolderID {
-		t.Fatalf("news feed folder = %v, want %s", folderID, newsFolderID)
-	}
-
 	if folderID := byTitle["Top"].FolderID; folderID != nil {
 		t.Fatalf("top level feed folder = %v, want nil", *folderID)
 	}
@@ -134,6 +129,16 @@ func TestStoreImportOPML(t *testing.T) {
 		t.Fatalf("folders after import = %d, want 2", len(folders))
 	}
 
+	newsFolderID := byTitle["News 1"].FolderID
+	if newsFolderID == nil {
+		t.Fatal("news feed has no folder")
+	}
+
+	if !slices.ContainsFunc(folders, func(folder domain.Folder) bool {
+		return folder.ID == *newsFolderID && folder.Name == "News"
+	}) {
+		t.Fatalf("news feed folder %q does not match the imported News folder", *newsFolderID)
+	}
 }
 
 func TestImportOPMLDuplicateURLsCreateOneFeedAndSchedule(t *testing.T) {

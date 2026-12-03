@@ -20,6 +20,7 @@ it('discards a response after a folder move and overlays the pending move on the
   await ctx.state.loadScopeFirstPage(folder, false);
   const stale = startLiveRequest(ctx.api.foldersApi.itemsOrder);
   const move = deferResult(ctx.api.feedsApi.moveToFolder);
+  ctx.queueSidebar();
   const moving = ctx.state.moveFeedToFolder(feed, null);
   stale.resolve(feedOrder([feedItem], liveBoundary));
   await settle();

@@ -53,8 +53,8 @@ func TestRefreshSyncsDueFeed(t *testing.T) {
 
 	assertSucceededRefresh(t, succeeded[0], claims[0].attemptID, finishedAt, entries)
 
-	if failed, released := fx.feeds.failedList(), fx.feeds.releasedList(); len(failed) != 0 || len(released) != 0 {
-		t.Fatalf("failed = %v, released = %v, want none", failed, released)
+	if failed := fx.feeds.failedList(); len(failed) != 0 {
+		t.Fatalf("failed = %v, want none", failed)
 	}
 }
 
@@ -184,8 +184,8 @@ func TestRefreshRecordsExternalFailures(t *testing.T) {
 				t.Fatalf("FailRefresh = %+v, want %+v", failed[0], want)
 			}
 
-			if len(fx.feeds.succeededList()) != 0 || len(fx.feeds.releasedList()) != 0 {
-				t.Fatal("external failure must not succeed or release the attempt")
+			if len(fx.feeds.succeededList()) != 0 {
+				t.Fatal("external failure must not succeed the attempt")
 			}
 		})
 	}
@@ -211,10 +211,6 @@ func TestRefreshExternalFailuresNeverFatal(t *testing.T) {
 	}
 
 	stop()
-
-	if released := fx.feeds.releasedList(); len(released) != 0 {
-		t.Fatalf("released = %v, want none for external failures", released)
-	}
 }
 
 func TestRefreshDrainsMoreDueFeedsThanWorkers(t *testing.T) {

@@ -3,8 +3,8 @@
  */
 
 import { createSignal, flush } from 'solid-js';
-import type { LibraryArticle } from './library-store';
-import { beginRecordSnapshot } from './read-sync';
+import type { LibraryArticle, RecordSnapshot } from './library-store';
+import { recordSnapshot } from './library-store';
 import { fetchArticle } from './read-sync-transport';
 import type { LibraryScope } from './scope';
 import { scopeBasePath } from './scope';
@@ -71,19 +71,16 @@ export const scopeMatcher = (scope: LibraryScope): ScopeMatcher => {
   }
 };
 
-/** Re-fetches one article detail inside a snapshot token and passes the decoded record to `commit`. */
 export const refreshArticleSnapshot = async (
   kind: LibraryArticle['kind'],
   articleId: string,
-  commit: (loaded: LibraryArticle | null, snapshotSeq: number) => void
+  commit: (loaded: LibraryArticle | null, snapshot: RecordSnapshot) => void
 ): Promise<void> => {
-  const snapshot = beginRecordSnapshot();
+  const snapshot = recordSnapshot();
   try {
-    commit(await fetchArticle(kind, articleId), snapshot.seq);
+    commit(await fetchArticle(kind, articleId), snapshot);
   } catch {
     // Best-effort refresh after mark-all; list reload keeps state consistent.
-  } finally {
-    snapshot.release();
   }
 };
 

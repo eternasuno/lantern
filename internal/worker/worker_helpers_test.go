@@ -38,18 +38,13 @@ func requireErrorCode(t *testing.T, err error, code domain.ErrorCode) {
 }
 
 type fatalRecorder struct {
-	mu    sync.Mutex
-	errs  []error
-	first chan struct{}
+	mu   sync.Mutex
+	errs []error
 }
 
 func (r *fatalRecorder) Record(err error) {
 	r.mu.Lock()
 	r.errs = append(r.errs, err)
-	if r.first != nil && len(r.errs) == 1 {
-		close(r.first)
-	}
-
 	r.mu.Unlock()
 }
 

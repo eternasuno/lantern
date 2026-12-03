@@ -91,10 +91,8 @@ const loadThousandRecords = async (
   );
 };
 
-it('evicts an idle unknown off-window record and drops its entry after an older GET releases', async () => {
+it('evicts the farthest cached record once an off-window fetch exceeds the cache budget', async () => {
   const { state } = ctx;
-  const { entries } = await import('../src/state/read-sync-state');
-  const { queueIdle } = await import('../src/state/read-sync');
   const items = Array.from({ length: 1001 }, (_, index) =>
     makeItem({ id: uuid(index + 1), feedId: uuid(2001) })
   );
@@ -102,36 +100,19 @@ it('evicts an idle unknown off-window record and drops its entry after an older 
   const last = items[1000].id;
   await loadThousandRecords(items);
 
-  const older = deferResult(ctx.api.feedItemsApi.byIds);
+  const batch = deferResult(ctx.api.feedItemsApi.byIds);
   state.requestWindow({ start: 1000, end: 1000 });
   expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
     6,
     [last],
     expect.anything()
   );
-  vi.mocked(ctx.api.feedItemsApi.setRead).mockRejectedValueOnce(
-    new ctx.api.ApiError('NetworkError', 0)
-  );
-  const recovery = deferResult(ctx.api.feedItemsApi.byIds);
-  await expect(state.toggleArticleRead(first, true)).resolves.toBe(false);
-  await vi.waitFor(() => expect(queueIdle()).toBe(true));
-  expect(entries.get(first)).toHaveProperty('confirmed', undefined);
   expect(state.articleById(first)).not.toBeNull();
 
-  older.resolve({ items: [items[1000]] });
-  await vi.waitFor(() =>
-    expect(ctx.api.feedItemsApi.byIds).toHaveBeenCalledTimes(7)
-  );
-  expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
-    7,
-    items.slice(980).map(({ id }) => id),
-    expect.anything()
-  );
+  batch.resolve({ items: [items[1000]] });
+  await vi.waitFor(() => expect(state.articleById(last)).not.toBeNull());
   expect(state.articleById(first)).toBeNull();
-  expect(entries.has(first)).toBe(false);
   expect(state.rowIds()).toContain(first);
-  recovery.resolve({ items: items.slice(980) });
-  await state.retryLoad();
 });
 
 it('retries only missing window IDs and keeps cached records fresh', async () => {

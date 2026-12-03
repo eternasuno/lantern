@@ -6,6 +6,7 @@ import {
   feedOrder,
   makeFeed,
   makeItem,
+  requireArticle,
   uuid,
 } from './support/state-fixture';
 
@@ -40,16 +41,14 @@ it('evicts the farthest records and preserves the reader, pending read, and movi
     feedOrder(items, boundary)
   );
   await state.loadScopeFirstPage({ kind: 'all' }, false);
-  vi.mocked(ctx.api.feedItemsApi.byIds).mockResolvedValueOnce({
-    items: items.slice(0, 24),
-  });
+  queueFeedBatches(ctx.api.feedItemsApi.byIds, items.slice(0, 24));
   state.requestWindow({ start: 0, end: 3 });
   await vi.waitFor(() =>
     expect(state.articleById(items[23].id)).not.toBeNull()
   );
   state.retainReaderArticle(items[1].id);
   const read = deferResult(ctx.api.feedItemsApi.setRead);
-  const reading = state.toggleArticleRead(items[2].id, true);
+  const reading = state.toggleArticleRead({ ...items[2], kind: 'feed' }, true);
   const move = deferResult(ctx.api.feedsApi.moveToFolder);
   const moving = state.moveFeedToFolder(movingFeed, 'destination');
   queueFeedBatches(ctx.api.feedItemsApi.byIds, items.slice(24));
@@ -72,7 +71,7 @@ it('evicts the farthest records and preserves the reader, pending read, and movi
   expect(state.articleById(items[1].id)).not.toBeNull();
 });
 
-it('trims the cache when an older GET releases a settled read pin', async () => {
+it('retires a settled read pin even while an older GET remains in flight', async () => {
   const { state } = ctx;
   const { hasActiveEntry } = await import('../src/state/read-sync-state');
   const { queueIdle } = await import('../src/state/read-sync');
@@ -99,13 +98,14 @@ it('trims the cache when an older GET releases a settled read pin', async () => 
     expect.anything()
   );
   vi.mocked(ctx.api.feedItemsApi.setRead).mockResolvedValueOnce(undefined);
-  expect(await state.toggleArticleRead(first, true)).toBe(true);
+  expect(
+    await state.toggleArticleRead(requireArticle(state, first), true)
+  ).toBe(true);
   await vi.waitFor(() => expect(queueIdle()).toBe(true));
-  expect(hasActiveEntry(first)).toBe(true);
+  expect(hasActiveEntry(first)).toBe(false);
 
   get.resolve({ items: [items[1000]] });
-  await vi.waitFor(() => expect(hasActiveEntry(first)).toBe(false));
-  expect(state.articleById(last)).not.toBeNull();
+  await vi.waitFor(() => expect(state.articleById(last)).not.toBeNull());
   expect(items.filter(({ id }) => state.articleById(id) !== null)).toHaveLength(
     1000
   );

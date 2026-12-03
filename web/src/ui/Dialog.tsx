@@ -2,10 +2,10 @@ import type { JSX } from '@solidjs/web';
 import { Portal } from '@solidjs/web';
 import { createEffect, createUniqueId, Show } from 'solid-js';
 import { Icon } from './Icon';
-import { takeMenuTrigger } from './menu-focus';
 
 export interface DialogProps {
   open: boolean;
+  opener?: HTMLElement;
   title: string;
   children?: JSX.Element;
   /** While busy, the dialog cannot be dismissed by Escape, close button, or a backdrop click. */
@@ -74,6 +74,7 @@ const trapTab = (event: KeyboardEvent, panel: HTMLElement): void => {
 
 export interface DialogFocusOptions {
   open: () => boolean;
+  opener?: () => HTMLElement | undefined;
   panel: () => HTMLElement | undefined;
   dismissable: () => boolean;
   onClose: () => void;
@@ -107,7 +108,7 @@ export const useDialogFocus = (options: DialogFocusOptions): void => {
         ? document.activeElement
         : null;
 
-    const menuTrigger = takeMenuTrigger();
+    const opener = options.opener?.();
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (
@@ -136,7 +137,7 @@ export const useDialogFocus = (options: DialogFocusOptions): void => {
 
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      restoreFocus([previouslyFocused, menuTrigger]);
+      restoreFocus([previouslyFocused, opener]);
     };
   });
 };
@@ -176,6 +177,7 @@ export function Dialog(props: DialogProps): JSX.Element {
 
   useDialogFocus({
     open: () => props.open,
+    opener: () => props.opener,
     panel: () => panel,
     dismissable,
     onClose: requestClose,

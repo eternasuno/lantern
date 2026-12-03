@@ -2,7 +2,6 @@ import {
   createRequestDeadline,
   DEFAULT_TIMEOUT_MS,
   type RequestDeadline,
-  raceWithAbort,
   toAbortError,
 } from './deadline';
 import type { Decoder, TypeGuard } from './decoders';
@@ -80,31 +79,20 @@ const throwDeadlineOrNetworkError = (
   throw new ApiError('NetworkError', 0);
 };
 
-const awaitWithDeadline = async <T>(
-  run: () => Promise<T>,
-  deadline: RequestDeadline,
-  callerSignal?: AbortSignal
-): Promise<T> => {
-  let value: T;
-  try {
-    value = await raceWithAbort(run(), deadline.signal);
-  } catch (error) {
-    return throwDeadlineOrNetworkError(deadline, callerSignal, error);
-  }
-
-  if (deadline.isCallerAborted() || deadline.isTimedOut()) {
-    return throwDeadlineOrNetworkError(deadline, callerSignal);
-  }
-
-  return value;
-};
-
-const readBodyText = (
+const readBodyText = async (
   response: Response,
   deadline: RequestDeadline,
   callerSignal?: AbortSignal
-): Promise<string> =>
-  awaitWithDeadline(() => response.text(), deadline, callerSignal);
+): Promise<string> => {
+  try {
+    const text = await response.text();
+    deadline.signal.throwIfAborted();
+
+    return text;
+  } catch (error) {
+    return throwDeadlineOrNetworkError(deadline, callerSignal, error);
+  }
+};
 
 const parseJsonSafely = (text: string): unknown => {
   try {
@@ -166,14 +154,6 @@ const buildRequestInit = (
   return init;
 };
 
-const send = (
-  url: string,
-  init: RequestInit,
-  deadline: RequestDeadline,
-  callerSignal?: AbortSignal
-): Promise<Response> =>
-  awaitWithDeadline(() => fetch(url, init), deadline, callerSignal);
-
 const unauthorizedError = (
   payload: unknown,
   isLogin: boolean,
@@ -198,6 +178,7 @@ const readErrorPayload = async (
 ): Promise<unknown> => {
   try {
     const text = await readBodyText(response, deadline, callerSignal);
+
     return parseJsonSafely(text);
   } catch (error) {
     if (deadline.isCallerAborted()) {
@@ -246,11 +227,19 @@ const executeRequest = async <T>(
     options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     options.signal
   );
+
   try {
     const authGeneration = readAuthGeneration();
     const url = buildUrl(path, options.params);
     const init = buildRequestInit(options, deadline.signal);
-    const response = await send(url, init, deadline, options.signal);
+    let response: Response;
+    try {
+      response = await fetch(url, init);
+      deadline.signal.throwIfAborted();
+    } catch (error) {
+      return throwDeadlineOrNetworkError(deadline, options.signal, error);
+    }
+
     if (!response.ok) {
       return await throwErrorResponse(
         response,

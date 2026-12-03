@@ -27,23 +27,6 @@ func openRawMemoryDB(t *testing.T, name string) *sql.DB {
 	return db
 }
 
-func createOKTable(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, `CREATE TABLE ok_table (id TEXT PRIMARY KEY) STRICT`)
-
-	return err
-}
-
-func failAfterPartialWrite(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(
-		ctx,
-		`CREATE TABLE partial_table (id TEXT PRIMARY KEY) STRICT;
-		INSERT INTO partial_table (id) VALUES ('one');
-		INSERT INTO missing_table (id) VALUES ('boom');`,
-	)
-
-	return err
-}
-
 func tableCount(t *testing.T, db *sql.DB, name string) int {
 	t.Helper()
 

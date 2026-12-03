@@ -20,11 +20,10 @@ import {
   listRevision,
   replaceSnapshot,
   requestState,
-  rowIds,
   snapshotLoading,
 } from './library-snapshot';
 import { trimRecordCache } from './library-store';
-import { refreshWindow, refreshWindowAfterLayout } from './library-window';
+import { refreshWindow } from './library-window';
 import { queueEpoch, queueIdle } from './read-sync';
 import { onSessionCleared } from './session';
 import { onLibraryTick } from './sidebar-refresh';
@@ -71,7 +70,6 @@ const fetchLiveSnapshot = async (): Promise<void> => {
       canApplyLiveSnapshot();
     if (!canCommit()) return;
 
-    const previousRows = rowIds();
     let committed = false;
     const commit = (): void => {
       // The transition captures the old rows first, so the guards are rechecked here.
@@ -84,9 +82,7 @@ const fetchLiveSnapshot = async (): Promise<void> => {
     await changeRows(changesRows(snapshot), commit);
     if (!committed) return;
 
-    if (rowIds() === previousRows) refreshWindow();
-    else refreshWindowAfterLayout();
-
+    refreshWindow();
     trimRecordCache();
   } finally {
     activeRequest = null;

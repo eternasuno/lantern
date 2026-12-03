@@ -47,12 +47,7 @@ func toFeedItemSnapshot(groups []domain.FeedItemGroup, boundary string) feedItem
 	return feedItemSnapshotResponse{
 		Boundary: boundary,
 		Groups: mapSlice(groups, func(group domain.FeedItemGroup) feedItemGroupJSON {
-			ids := group.IDs
-			if ids == nil {
-				ids = []string{}
-			}
-
-			return feedItemGroupJSON{FeedID: group.FeedID, IDs: ids}
+			return feedItemGroupJSON{FeedID: group.FeedID, IDs: group.IDs}
 		}),
 	}
 }

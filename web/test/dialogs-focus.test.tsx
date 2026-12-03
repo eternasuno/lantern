@@ -30,6 +30,9 @@ it('Dialog renders closeLabel, disables close when busy, and pulls outside Tab f
   outsideBtn.textContent = 'Outside';
   document.body.append(outsideBtn);
   outsideBtn.focus();
+  const opener = document.createElement('button');
+  opener.textContent = 'Menu trigger';
+  document.body.append(opener);
 
   const [open, setOpen] = createSignal(true);
   const [busy, setBusy] = createSignal(true);
@@ -38,6 +41,7 @@ it('Dialog renders closeLabel, disables close when busy, and pulls outside Tab f
   mount(() => (
     <Dialog
       open={open()}
+      opener={opener}
       title="Title"
       closeLabel="关闭弹窗"
       busy={busy()}

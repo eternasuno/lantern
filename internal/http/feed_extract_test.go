@@ -3,16 +3,15 @@ package httpserver
 import (
 	"context"
 	"errors"
-	"github.com/eternasuno/lantern/internal/domain"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestFeedItemExtract(t *testing.T) {
@@ -62,20 +61,17 @@ func TestFeedItemExtract(t *testing.T) {
 	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+failing.ID+"/extract", nil), http.StatusUnprocessableEntity, "ArticleExtractorError")
 }
 
-func TestFeedItemExtractCoalescesAndFirstWriterWins(t *testing.T) {
+func TestFeedItemExtractReturnsFirstStoredContent(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
 	feed := h.seedFeed("Go Blog", "https://feeds.example.com/rss", nil)
 	item := h.seedItem(feed.ID, "https://example.com/race", nil)
 
-	started := make(chan struct{}, 1)
+	started := make(chan struct{}, 2)
 	release := make(chan struct{})
 	h.extractor.beforeExtract = func(ctx context.Context, target domain.NormalizedURL) error {
-		select {
-		case started <- struct{}{}:
-		default:
-		}
+		started <- struct{}{}
 		<-release
 
 		return nil
@@ -95,7 +91,7 @@ func TestFeedItemExtractCoalescesAndFirstWriterWins(t *testing.T) {
 	}
 
 	<-started
-	waitForExtractWaiters(t, h.handler.(*server).extracts, item.ID, 2)
+	<-started
 
 	// Simulate an independent worker winning the race before extract finishes.
 	const firstContent = "<p>first</p>"
@@ -123,54 +119,8 @@ func TestFeedItemExtractCoalescesAndFirstWriterWins(t *testing.T) {
 	h.extractor.mu.Lock()
 	calls := h.extractor.calls
 	h.extractor.mu.Unlock()
-	if calls != 1 {
-		t.Fatalf("webpage extract calls = %d, want 1 (coalesced)", calls)
-	}
-}
-
-func TestFeedItemExtractRechecksCacheInGroup(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	feed := h.seedFeed("Go Blog", "https://feeds.example.com/rss", nil)
-	item := h.seedItem(feed.ID, "https://example.com/reread", nil)
-	h.extractor.article = domain.ExtractedArticle{Title: "Extracted", Content: "<p>extracted</p>"}
-
-	secondAtGate := make(chan struct{})
-	releaseSecond := make(chan struct{})
-	var gateHits atomic.Int32
-	h.handler.(*server).extracts.beforeJoin = func(string) {
-		if gateHits.Add(1) == 1 {
-			close(secondAtGate)
-			<-releaseSecond
-		}
-	}
-
-	secondDone := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		secondDone <- h.authed(http.MethodPost, "/api/feed-items/"+item.ID+"/extract", nil)
-	}()
-
-	<-secondAtGate
-
-	first := h.authed(http.MethodPost, "/api/feed-items/"+item.ID+"/extract", nil)
-	requireStatus(t, first, http.StatusOK)
-
-	close(releaseSecond)
-	second := <-secondDone
-	requireStatus(t, second, http.StatusOK)
-
-	var resp itemResponse[feedItemJSON]
-	decodeBody(t, second, &resp)
-	if resp.Item == nil || resp.Item.ExtractedContent == nil || *resp.Item.ExtractedContent != "<p>extracted</p>" {
-		t.Fatalf("second response = %+v, want cached extracted content", resp.Item)
-	}
-
-	h.extractor.mu.Lock()
-	calls := h.extractor.calls
-	h.extractor.mu.Unlock()
-	if calls != 1 {
-		t.Fatalf("webpage extract calls = %d, want 1", calls)
+	if calls != 2 {
+		t.Fatalf("webpage extract calls = %d, want 2", calls)
 	}
 }
 
@@ -221,7 +171,7 @@ func TestForegroundFetchSemaphoreBoundsConcurrency(t *testing.T) {
 	wg.Wait()
 }
 
-func TestFeedItemExtractAdmissionAndDedupe(t *testing.T) {
+func TestFeedItemExtractAdmission(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
@@ -271,24 +221,16 @@ func TestFeedItemExtractAdmissionAndDedupe(t *testing.T) {
 	overflowItem := items[maxConcurrentForegroundFetches+1]
 	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+overflowItem.ID+"/extract", nil), http.StatusTooManyRequests, "TooManyRequests")
 
-	// Concurrent request for an already in-flight item still joins the existing job.
-	joinedDone := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		joinedDone <- h.authed(http.MethodPost, "/api/feed-items/"+items[0].ID+"/extract", nil)
-	}()
+	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+items[0].ID+"/extract", nil), http.StatusTooManyRequests, "TooManyRequests")
 
-	waitForExtractWaiters(t, h.handler.(*server).extracts, items[0].ID, 2)
 	close(release)
 	wg.Wait()
-
-	joined := <-joinedDone
-	requireStatus(t, joined, http.StatusOK)
 
 	h.extractor.mu.Lock()
 	calls := h.extractor.calls
 	h.extractor.mu.Unlock()
 	if want := maxConcurrentForegroundFetches + 1; calls != want {
-		t.Fatalf("extract calls = %d, want %d (joined request must not fetch again)", calls, want)
+		t.Fatalf("extract calls = %d, want %d", calls, want)
 	}
 }
 
@@ -318,24 +260,64 @@ func TestFeedItemExtractDeadline(t *testing.T) {
 	requireStatus(t, h.authed(http.MethodPost, "/api/feed-items/"+fast.ID+"/extract", nil), http.StatusOK)
 }
 
-func waitForExtractWaiters(t *testing.T, group *extractGroup, id string, want int) {
-	t.Helper()
-	deadline := time.NewTimer(5 * time.Second)
-	defer deadline.Stop()
-	for {
-		group.mu.Lock()
-		call := group.calls[id]
-		joined := call != nil && call.waiters >= want
-		group.mu.Unlock()
-		if joined {
-			return
-		}
+func TestFeedItemExtractRequestCancellation(t *testing.T) {
+	t.Parallel()
 
-		select {
-		case <-deadline.C:
-			t.Fatalf("extract %s did not reach %d waiters", id, want)
-		default:
-			runtime.Gosched()
-		}
+	repo := &countingExtractionRepo{}
+	h := newHarnessWith(t, func(cfg *Config) {
+		repo.FeedItemRepository = cfg.FeedItems
+		cfg.FeedItems = repo
+	})
+	feed := h.seedFeed("Feed", "https://feeds.example.com/rss", nil)
+	item := h.seedItem(feed.ID, "https://example.com/item", nil)
+	started := make(chan struct{})
+	h.extractor.beforeExtract = func(ctx context.Context, _ domain.NormalizedURL) error {
+		close(started)
+		<-ctx.Done()
+
+		return nil
+	}
+	h.extractor.article = domain.ExtractedArticle{Content: "<p>content</p>"}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	req := h.newRequest(http.MethodPost, "/api/feed-items/"+item.ID+"/extract", nil).WithContext(ctx)
+	req.AddCookie(h.sessionCookie())
+	finished := make(chan *httptest.ResponseRecorder, 1)
+	go func() { finished <- h.do(req) }()
+	<-started
+	cancel()
+
+	requireAPIError(t, <-finished, http.StatusInternalServerError, "RequestFailed")
+	if repo.saves != 0 {
+		t.Fatalf("save calls = %d, want 0", repo.saves)
+	}
+}
+
+type countingExtractionRepo struct {
+	domain.FeedItemRepository
+	saves int
+}
+
+func (r *countingExtractionRepo) SaveExtractedContentIfEmpty(ctx context.Context, id, content string) (*domain.FeedItem, error) {
+	r.saves++
+
+	return r.FeedItemRepository.SaveExtractedContentIfEmpty(ctx, id, content)
+}
+
+func TestFeedItemExtractContainsPanic(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	feed := h.seedFeed("Feed", "https://feeds.example.com/rss", nil)
+	item := h.seedItem(feed.ID, "https://example.com/item", nil)
+	h.extractor.beforeExtract = func(context.Context, domain.NormalizedURL) error {
+		panic("extractor panic")
+	}
+
+	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+item.ID+"/extract", nil), http.StatusInternalServerError, "RequestFailed")
+	if h.feedItemByID(item.ID).ExtractedContent != nil {
+		t.Fatal("panicking extraction saved content")
 	}
 }

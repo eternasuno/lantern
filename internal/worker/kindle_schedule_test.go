@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/eternasuno/lantern/internal/domain"
-	"sync"
 	"testing"
 	"time"
 )
@@ -112,8 +111,8 @@ func TestCheckScheduleSkipsWhenNotDueOrUnconfigured(t *testing.T) {
 
 	sender.Wait()
 
-	if len(sends.dueSlotBusy) != 1 || sends.dueSlotBusy[0] {
-		t.Fatalf("claim slot flags = %v, want one idle claim attempt", sends.dueSlotBusy)
+	if calls := sends.dueCalls; calls != 1 {
+		t.Fatalf("ClaimDueSend calls = %d, want 1", calls)
 	}
 
 	if completed := sends.completedList(); len(completed) != 0 || sender.IsRunning() {
@@ -143,91 +142,34 @@ func TestCheckScheduleReturnsClaimError(t *testing.T) {
 	}
 }
 
-func TestCheckScheduleDoesNotOrphanRunningRowWhileJobReleasesSlot(t *testing.T) {
+func TestCheckScheduleSkipsBusySlotAndClaimsWhenFree(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 3, 14, 10, 30, 0, 0, time.UTC)
+	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{scheduledClaim()}}
+	sender := newTestKindleSender(t, KindleConfig{KindleSends: sends})
+	sender.running = true
 
-	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{{}, scheduledClaim()}}
-
-	// Pause the first job after its terminal status is committed but before it
-	// can take the sender mutex to release the in-process slot.
-	committed := make(chan struct{})
-	release := make(chan struct{})
-
-	var pauseOnce sync.Once
-
-	sends.afterComplete = func() {
-		pauseOnce.Do(func() {
-			close(committed)
-			select {
-			case <-release:
-			case <-t.Context().Done():
-			}
-		})
+	if err := sender.CheckSchedule(t.Context()); err != nil {
+		t.Fatalf("CheckSchedule() with a busy slot: %v", err)
 	}
 
-	sender := newTestKindleSender(t, KindleConfig{
-		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{},
-		MailSender:  &fakeMailSender{},
-		Now:         func() time.Time { return now },
-	})
-
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
+	if calls := sends.dueCalls; calls != 0 {
+		t.Fatalf("ClaimDueSend calls with a busy slot = %d, want 0", calls)
 	}
 
-	<-committed
+	sender.running = false
 
-	if sends.hasRunningRow() || !sender.IsRunning() {
-		t.Fatalf("precondition: running row = %v, slot busy = %v, want no row and a busy slot", sends.hasRunningRow(), sender.IsRunning())
-	}
-
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("CheckSchedule() while the slot is releasing error = %v", err)
-	}
-
-	if len(sends.dueSlotBusy) != 1 || !sends.dueSlotBusy[0] {
-		t.Fatalf("claim slot flags = %v, want one busy claim attempt", sends.dueSlotBusy)
-	}
-
-	if completed := sends.completedList(); len(completed) != 1 || !sender.IsRunning() {
-		t.Fatalf("completed sends = %+v, slot busy = %v, want only the manual send and a busy slot", completed, sender.IsRunning())
-	}
-
-	if sends.hasRunningRow() {
-		t.Fatal("CheckSchedule inserted a running row that no job will ever complete")
-	}
-
-	close(release)
-	sender.Wait()
-
-	if sender.IsRunning() || sends.hasRunningRow() {
-		t.Fatalf("after release: slot busy = %v, running row = %v, want both clear", sender.IsRunning(), sends.hasRunningRow())
-	}
-
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("CheckSchedule() on the freed slot error = %v", err)
+	if err := sender.CheckSchedule(t.Context()); err != nil {
+		t.Fatalf("CheckSchedule() with a free slot: %v", err)
 	}
 
 	sender.Wait()
 
-	if len(sends.dueSlotBusy) != 2 || sends.dueSlotBusy[1] {
-		t.Fatalf("claim slot flags = %v, want a second attempt with a free slot", sends.dueSlotBusy)
+	if calls := sends.dueCalls; calls != 1 {
+		t.Fatalf("ClaimDueSend calls after slot release = %d, want 1", calls)
 	}
 
-	created := sends.createdList()
-	if len(created) != 2 || created[1].Trigger != domain.KindleTriggerScheduled {
-		t.Fatalf("created sends = %+v, want manual then scheduled", created)
-	}
-
-	completed := sends.completedList()
-	if len(completed) != 2 || completed[1].sendID != created[1].ID || completed[1].status != domain.KindleStatusSucceeded {
-		t.Fatalf("completed sends = %+v, want the scheduled send completed", completed)
-	}
-
-	if sender.IsRunning() || sends.hasRunningRow() {
-		t.Fatalf("final state: slot busy = %v, running row = %v, want both clear", sender.IsRunning(), sends.hasRunningRow())
+	if created := sends.createdList(); len(created) != 1 || created[0].Trigger != domain.KindleTriggerScheduled {
+		t.Fatalf("created sends = %+v, want one scheduled send", created)
 	}
 }

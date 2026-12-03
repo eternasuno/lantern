@@ -26,7 +26,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 
 func TestWriteErrorLogsSanitizedCauseOnServerError(t *testing.T) {
 	logs := captureLogs(t)
-	cause := errors.New("query failed for https://user:hunter2@example.com/feed\nsecond line")
+	cause := errors.New("query failed for https://user:hunter2@example.com/feed\r\nsecond line")
 	rec := httptest.NewRecorder()
 
 	writeError(rec, domain.NewError(domain.ErrFeedRepositoryError, cause))
@@ -35,12 +35,12 @@ func TestWriteErrorLogsSanitizedCauseOnServerError(t *testing.T) {
 		t.Fatalf("status = %d, want 500", rec.Code)
 	}
 
-	if strings.Contains(rec.Body.String(), "query failed") {
-		t.Fatalf("response body leaks the cause: %s", rec.Body.String())
+	if got, want := rec.Body.String(), "{\"error\":\"FeedRepositoryError\"}\n"; got != want {
+		t.Fatalf("response body = %q, want %q", got, want)
 	}
 
 	out := logs.String()
-	for _, want := range []string{"request failed", "FeedRepositoryError", "query failed"} {
+	for _, want := range []string{"request failed", "FeedRepositoryError", "query failed", "example.com/feed  second line"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("log %q missing %q", out, want)
 		}
@@ -65,10 +65,22 @@ func TestWriteErrorDoesNotLogClientErrors(t *testing.T) {
 	}
 }
 
-func TestBoundedErrorTextTruncatesOnRuneBoundary(t *testing.T) {
-	got := boundedErrorText(errors.New(strings.Repeat("错", maxLogErrorRunes+10)))
+func TestWriteErrorTruncatesLogsOnRuneBoundary(t *testing.T) {
+	logs := captureLogs(t)
+	limit := strings.Repeat("错", 512)
+	for _, tt := range []struct {
+		cause string
+		want  string
+	}{
+		{cause: limit, want: limit},
+		{cause: limit + strings.Repeat("错", 10), want: limit + "..."},
+	} {
+		logs.Reset()
+		writeError(httptest.NewRecorder(), errors.New(tt.cause))
 
-	if want := strings.Repeat("错", maxLogErrorRunes) + "..."; got != want {
-		t.Fatalf("bounded text length = %d runes, want %d", len([]rune(got)), len([]rune(want)))
+		_, text, _ := strings.Cut(logs.String(), " error=")
+		if got := strings.TrimSuffix(text, "\n"); got != tt.want {
+			t.Fatalf("logged error = %q, want %q", got, tt.want)
+		}
 	}
 }

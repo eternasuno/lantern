@@ -19,12 +19,12 @@ func TestServeDrainsAndStopsWorkers(t *testing.T) {
 	started, release, finished, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var releaseOnce sync.Once
 	defer releaseOnce.Do(func() { close(release) })
-	handler := noopExtractionHandler{http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(started)
 		<-release
 		w.WriteHeader(http.StatusOK)
 		close(finished)
-	})}
+	})
 	done := make(chan error, 1)
 	go func() {
 		done <- Serve(ctx, listener, handler, func() {
@@ -75,36 +75,6 @@ func TestServeDrainsAndStopsWorkers(t *testing.T) {
 	}
 }
 
-func TestServeWaitsForExtractionsBeforeWorkers(t *testing.T) {
-	listener, _ := newPipeHTTP(t)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	handler := &extractionWaitHandler{entered: make(chan struct{}), release: make(chan struct{})}
-	stopped := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		done <- Serve(ctx, listener, handler, func() { close(stopped) }, testShutdownTimeout)
-	}()
-	cancel()
-	<-handler.entered
-	select {
-	case <-stopped:
-		t.Fatal("workers stopped before extractions finished")
-	default:
-	}
-
-	close(handler.release)
-	if err := <-done; err != nil {
-		t.Fatalf("Serve: %v", err)
-	}
-
-	select {
-	case <-stopped:
-	default:
-		t.Fatal("workers did not stop")
-	}
-}
-
 func TestServeWaitsForForcedHandler(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		listener, client := newPipeHTTP(t)
@@ -120,12 +90,12 @@ func TestServeWaitsForForcedHandler(t *testing.T) {
 
 		stopped := make(chan struct{})
 		done := make(chan error, 1)
-		handler := noopExtractionHandler{http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			close(started)
 			<-r.Context().Done()
 			close(canceled)
 			<-release
-		})}
+		})
 		go func() {
 			done <- Serve(ctx, listener, handler, func() { close(stopped) }, 1200*time.Millisecond)
 		}()
@@ -177,11 +147,11 @@ func TestServeTimesOutWithBlockedHandler(t *testing.T) {
 		const timeout = 150 * time.Millisecond
 		stopped := make(chan struct{})
 		done := make(chan error, 1)
-		handler := noopExtractionHandler{http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer close(handlerDone)
 			close(started)
 			<-release
-		})}
+		})
 		go func() {
 			done <- Serve(ctx, listener, handler, func() { close(stopped) }, timeout)
 		}()
@@ -215,21 +185,21 @@ func TestServeEnforcesSingleDeadlineAcrossAllBlockedStages(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		listener, client := newPipeHTTP(t)
 
-		handler := &blockedShutdownHandler{
-			handlerStarted: make(chan struct{}),
-			releaseHandler: make(chan struct{}),
-			handlerDone:    make(chan struct{}),
-			extractEntered: make(chan struct{}),
-			releaseExtract: make(chan struct{}),
-		}
+		handlerStarted := make(chan struct{})
+		releaseHandler := make(chan struct{})
+		handlerDone := make(chan struct{})
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer close(handlerDone)
+			close(handlerStarted)
+			<-releaseHandler
+		})
 		workerStarted := make(chan struct{})
 		releaseWorkers := make(chan struct{})
 		workerDone := make(chan struct{})
 		t.Cleanup(func() {
-			close(handler.releaseHandler)
-			close(handler.releaseExtract)
+			close(releaseHandler)
 			close(releaseWorkers)
-			waitForChannelCleanup(handler.handlerStarted, handler.handlerDone)
+			waitForChannelCleanup(handlerStarted, handlerDone)
 			waitForChannelCleanup(workerStarted, workerDone)
 		})
 
@@ -246,14 +216,14 @@ func TestServeEnforcesSingleDeadlineAcrossAllBlockedStages(t *testing.T) {
 			}, timeout)
 		}()
 
-		startShutdownTestRequest(t, client, listener.Addr().String(), handler.handlerStarted)
+		startShutdownTestRequest(t, client, listener.Addr().String(), handlerStarted)
 
 		// The deadline sentinel fires only if shutdown runs past its virtual budget.
 		afterDeadline, cancelAfterDeadline := context.WithTimeout(t.Context(), timeout+time.Nanosecond)
 		defer cancelAfterDeadline()
 		cancel()
 
-		assertAllStageErrors(t, <-done, handler.extractEntered, workerStarted)
+		assertShutdownErrors(t, <-done, workerStarted)
 		if err := afterDeadline.Err(); err != nil {
 			t.Fatalf("shutdown exceeded its shared deadline: %v", err)
 		}

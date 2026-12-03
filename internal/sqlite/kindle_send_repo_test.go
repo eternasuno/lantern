@@ -50,25 +50,6 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 	overdueAt := time.Date(2024, 4, 30, 9, 0, 0, 0, time.UTC)
 	requireNextSendAt(t, store, &overdueAt)
 
-	if _, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt.Add(time.Minute)); err == nil {
-		t.Fatal("expected a send in progress error")
-	} else {
-		requireCode(t, err, domain.ErrKindleSendInProgress)
-	}
-
-	// A due scheduled claim skips without writing while a manual send runs.
-	skipped, err := repo.ClaimDueSend(ctx, domain.NewID(), startedAt.Add(time.Minute), false)
-	if err != nil {
-		t.Fatalf("claim due send while active: %v", err)
-	}
-
-	if skipped.Claimed {
-		t.Fatalf("expected due send to skip while manual send is running: %+v", skipped)
-	}
-
-	// A skipped scheduled claim leaves the occurrence due.
-	requireNextSendAt(t, store, &overdueAt)
-
 	recent, err := repo.ListRecent(ctx)
 	if err != nil {
 		t.Fatalf("list recent sends: %v", err)
@@ -98,9 +79,8 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 
 	requireNextSendAt(t, store, &overdueAt)
 
-	// With the manual send finished, the still-unclaimed occurrence fires once the slot is free.
 	dueClaimAt := time.Date(2024, 5, 1, 9, 30, 0, 0, time.UTC)
-	dueClaim, err := repo.ClaimDueSend(ctx, domain.NewID(), dueClaimAt, false)
+	dueClaim, err := repo.ClaimDueSend(ctx, domain.NewID(), dueClaimAt)
 	if err != nil {
 		t.Fatalf("claim due send: %v", err)
 	}

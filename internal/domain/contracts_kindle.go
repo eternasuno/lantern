@@ -90,7 +90,7 @@ type KindleSendRepository interface {
 	RecoverRunningOnStartup(ctx context.Context, now time.Time) error
 	ListRecent(ctx context.Context) ([]KindleSendRecord, error)
 	ClaimManualSend(ctx context.Context, sendID string, now time.Time) (ClaimedKindleSend, error)
-	ClaimDueSend(ctx context.Context, sendID string, now time.Time, slotBusy bool) (ClaimedKindleSend, error)
+	ClaimDueSend(ctx context.Context, sendID string, now time.Time) (ClaimedKindleSend, error)
 	ListUnreadForKindle(ctx context.Context) ([]KindleArticleRef, error)
 	GetKindleArticle(ctx context.Context, ref KindleArticleRef) (*SavedPage, *Feed, *FeedItem, error)
 	// RecordBookAccepted records book read marks and send counters idempotently

@@ -3,30 +3,9 @@ package httpserver
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/eternasuno/lantern/internal/domain"
 )
-
-var errExtractionsStillRunning = errors.New("extractions still running after cancellation grace")
-
-func (s *Server) WaitExtractions(ctx context.Context) error {
-	drained := s.extracts.closeAndDrained()
-	s.extracts.cancelInflight()
-
-	select {
-	case <-drained:
-		return nil
-	default:
-	}
-
-	select {
-	case <-drained:
-		return nil
-	case <-ctx.Done():
-		return fmt.Errorf("%w: %w", errExtractionsStillRunning, ctx.Err())
-	}
-}
 
 type slotSemaphore chan struct{}
 
@@ -51,7 +30,7 @@ func (s *server) withForegroundFetchTimeout(ctx context.Context) (context.Contex
 	return context.WithTimeout(ctx, s.cfg.ForegroundFetchTimeout)
 }
 
-func (s *server) extractWebpage(ctx context.Context, pageURL domain.NormalizedURL) (domain.ExtractedArticle, error) {
+func (s *server) extractWebpage(ctx context.Context, pageURL domain.NormalizedURL) (article domain.ExtractedArticle, err error) {
 	if !s.fetchSem.tryAcquire() {
 		return domain.ExtractedArticle{}, domain.NewError(domain.ErrTooManyRequests, nil)
 	}
@@ -61,5 +40,16 @@ func (s *server) extractWebpage(ctx context.Context, pageURL domain.NormalizedUR
 	fetchCtx, cancel := s.withForegroundFetchTimeout(ctx)
 	defer cancel()
 
-	return s.cfg.WebpageExtractor.ExtractWebpage(fetchCtx, pageURL)
+	defer func() {
+		if recover() != nil {
+			err = errors.New("webpage extraction panicked")
+		}
+	}()
+
+	article, err = s.cfg.WebpageExtractor.ExtractWebpage(fetchCtx, pageURL)
+	if err != nil {
+		return domain.ExtractedArticle{}, err
+	}
+
+	return article, fetchCtx.Err()
 }

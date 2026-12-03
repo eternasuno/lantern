@@ -6,6 +6,7 @@ import {
   makeFeed,
   makeItem,
   makePage,
+  requireArticle,
   savedOrder,
   uuid,
 } from './support/state-fixture';
@@ -179,10 +180,7 @@ describe('record store sync and eviction', () => {
     expect(state.openArticle()?.read).toBe(true);
 
     vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
-    await state.toggleArticleRead(uuid(1021), false, {
-      kind: 'later',
-      read: true,
-    });
+    await state.toggleArticleRead(requireArticle(state, uuid(1021)), false);
     solid.flush();
 
     expect(state.openArticle()?.read).toBe(false);

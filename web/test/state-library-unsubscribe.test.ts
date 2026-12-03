@@ -50,10 +50,14 @@ it('reloads page 1 of an active aggregate scope after deleting a feed', async ()
   });
 
   vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
-  queueItems([
+  const remaining = [
     makeItem({ id: uuid(1013), feedId: uuid(1006) }),
     makeItem({ id: uuid(1014), feedId: uuid(1006) }),
-  ]);
+  ];
+  queueItems(remaining);
+  vi.mocked(context.api.feedItemsApi.byIds).mockImplementation(async (ids) => ({
+    items: remaining.filter(({ id }) => ids.includes(id)),
+  }));
 
   await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
   solid.flush();
@@ -65,7 +69,11 @@ it('reloads page 1 of an active aggregate scope after deleting a feed', async ()
   expect(vi.mocked(feedsApi.remove).mock.invocationCallOrder[0]).toBeLessThan(
     vi.mocked(feedItemsApi.order).mock.invocationCallOrder[1]
   );
-  expect(feedItemsApi.byIds).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => {
+    expect(state.rowIds().map((id) => state.articleById(id))).toEqual(
+      remaining.map((item) => ({ ...item, kind: 'feed' }))
+    );
+  });
   expect(state.feeds().map((feed) => feed.id)).toEqual([uuid(1006)]);
   expect(state.rowIds()).toEqual([uuid(1013), uuid(1014)]);
   expect(state.listBoundary()).toBe(B);
