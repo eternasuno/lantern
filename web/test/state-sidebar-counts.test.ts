@@ -5,6 +5,7 @@ import {
   makeFeed,
   makeFolder,
   makePage,
+  requireArticle,
   uuid,
 } from './support/state-fixture';
 
@@ -167,16 +168,17 @@ it('drops count GET dispatched idle when a coalesced intent advances queue epoch
   const pCoal1 = readSync.requestRead(pageTarget('p-coal', false), true);
   const pCoal2 = readSync.requestRead(pageTarget('p-coal', true), false);
   stale.resolve();
-  await refreshing;
-  expect(state.savedUnreadCount()).toBe(1);
 
   hold.resolve();
   await Promise.all([pHold, pCoal1, pCoal2]);
   await vi.waitFor(() =>
     expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(3)
   );
+  expect(state.savedUnreadCount()).toBe(1);
+
   fresh.resolve();
-  await vi.waitFor(() => expect(state.savedUnreadCount()).toBe(2));
+  await refreshing;
+  expect(state.savedUnreadCount()).toBe(2);
 });
 
 it('drops count GET dispatched idle when a barrier advances queue epoch', async () => {
@@ -252,9 +254,7 @@ it('shows a covered idle row read without decrementing the saved unread badge', 
   vi.mocked(ctx.api.savedPagesApi.unreadCount).mockRejectedValue(
     new ctx.api.ApiError('InvalidResponse', 204)
   );
-  const older = readSync.beginRecordSnapshot();
-
-  await state.toggleArticleRead(uuid(1018), false);
+  await state.toggleArticleRead(requireArticle(state, uuid(1018)), false);
   solid.flush();
   expect(state.savedUnreadCount()).toBe(1);
 
@@ -266,5 +266,4 @@ it('shows a covered idle row read without decrementing the saved unread badge', 
   solid.flush();
   expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
   expect(state.savedUnreadCount()).toBe(1);
-  older.release();
 });

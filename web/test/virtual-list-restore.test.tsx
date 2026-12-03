@@ -51,7 +51,6 @@ const mountList = async (heightOf = (_key: string): number => ROW_HEIGHT) => {
           restore={restore}
           onRangeChange={reportRange}
           activeKey={activeKey()}
-          activeIndex={keys().indexOf(activeKey() ?? '')}
           renderItem={(key) => <span>{key}</span>}
         />
       </Show>

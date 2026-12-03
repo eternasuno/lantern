@@ -49,7 +49,10 @@ it('discards a live response while a newer list generation is still loading', as
 it.each([
   {
     change: 'prepended',
-    mutate: () => ctx.state.insertSavedPageLocal(third),
+    mutate: () => {
+      ctx.queueSidebar();
+      ctx.state.insertSavedPageLocal(third);
+    },
     ids: [third.id, second.id, first.id],
   },
   {
@@ -89,7 +92,7 @@ it('discards a live response when a read toggle enqueued during it has already d
   const pending = startLiveRequest(ctx.api.savedPagesApi.order);
   vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
   ctx.queueSidebar();
-  await ctx.state.toggleArticleRead(first.id, true);
+  await ctx.state.toggleArticleRead({ ...first, kind: 'later' }, true);
   await settle();
   expect(queueIdle()).toBe(true);
 
@@ -161,7 +164,7 @@ it('skips ticks before a snapshot is accepted and while loading', async () => {
 it('skips a visibility tick while the read queue is busy', async () => {
   await loadLater();
   const write = deferResult(ctx.api.savedPagesApi.setRead);
-  const toggle = ctx.state.toggleArticleRead(first.id, true);
+  const toggle = ctx.state.toggleArticleRead({ ...first, kind: 'later' }, true);
   expect(queueIdle()).toBe(false);
   ctx.queueSidebar();
   becomeVisible();

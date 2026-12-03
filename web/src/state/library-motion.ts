@@ -4,6 +4,7 @@
  */
 
 import { flush } from 'solid-js';
+import { errorCodeOf } from '../api';
 import { runListTransition } from '../ui';
 import type { FetchedSnapshot } from './library';
 import {
@@ -12,11 +13,7 @@ import {
   loadScopeFirstPage,
 } from './library';
 import * as store from './library-store';
-import {
-  abortWindow,
-  refreshWindow,
-  refreshWindowAfterLayout,
-} from './library-window';
+import { abortWindow, refreshWindow, resetWindow } from './library-window';
 import type { LibraryScope } from './scope';
 import { isSameScope } from './scope';
 
@@ -40,12 +37,34 @@ const showsList = (scope: LibraryScope, unreadOnly: boolean): boolean =>
   isSameScope(scope, store.activeScope()) &&
   unreadOnly === store.activeUnreadOnly();
 
-/**
- * `LIB-RELOAD-1` reloads that keep the scope (mark-all, unsubscribe): the current rows stay on
- * screen until the fresh snapshot arrives, then are replaced in a list transition. A failed
- * request, a list or routed-article change while it was in flight, or no list on screen falls
- * back to the full reload, which also reports the error.
- */
+const commitReload = async (
+  snapshot: FetchedSnapshot,
+  unreadOnly: boolean,
+  generation: number,
+  revision: number
+): Promise<boolean> => {
+  const canCommit = (): boolean =>
+    isCurrent(generation) &&
+    store.listRevision() === revision &&
+    keepsCurrentRoute(snapshot, unreadOnly);
+  if (!canCommit()) return false;
+
+  let committed = false;
+  await changeRows(store.changesRows(snapshot), () => {
+    if (!canCommit()) return;
+
+    store.replaceSnapshot(snapshot);
+    store.setSnapshotLoading(false);
+    flush();
+    committed = true;
+  });
+
+  if (committed && isCurrent(generation)) refreshWindow();
+
+  return committed;
+};
+
+/** `LIB-RELOAD-1`: keeps the current rows on screen while fetching their replacement. */
 export const reloadScopeInPlace = async (
   scope: LibraryScope,
   unreadOnly: boolean
@@ -61,39 +80,33 @@ export const reloadScopeInPlace = async (
   store.setSnapshotLoading(true);
   flush();
 
-  let snapshot: FetchedSnapshot | undefined;
+  const routedArticle = store.routeArticleId();
+  let snapshot: FetchedSnapshot;
   try {
     snapshot = await fetchSnapshot(scope, unreadOnly);
-  } catch {
-    snapshot = undefined;
-  }
-  if (!isCurrent(generation)) return;
+  } catch (error) {
+    if (!isCurrent(generation)) return;
 
-  let committed = false;
-  const previousRows = store.rowIds();
-  const fresh = snapshot;
-  // The route may have moved to another article, whose kept row the snapshot could lack.
-  const canCommit = (current: FetchedSnapshot): boolean =>
-    isCurrent(generation) &&
-    store.listRevision() === revision &&
-    keepsCurrentRoute(current, unreadOnly);
-  if (fresh !== undefined && canCommit(fresh)) {
-    await changeRows(store.changesRows(fresh), () => {
-      if (!canCommit(fresh)) return;
+    const routeChanged = unreadOnly && store.routeArticleId() !== routedArticle;
+    if (routeChanged) return loadScopeFirstPage(scope, unreadOnly);
 
-      store.replaceSnapshot(fresh);
-      store.setSnapshotLoading(false);
-      flush();
-      committed = true;
-    });
-  }
-  if (!isCurrent(generation)) return;
+    resetWindow();
+    store.clearRows();
+    store.setWindowError(null);
+    store.setSnapshotError(errorCodeOf(error));
+    store.setSnapshotLoading(false);
+    flush();
 
-  if (!committed) {
-    await loadScopeFirstPage(scope, unreadOnly);
     return;
   }
 
-  if (store.rowIds() === previousRows) refreshWindow();
-  else refreshWindowAfterLayout();
+  const committed = await commitReload(
+    snapshot,
+    unreadOnly,
+    generation,
+    revision
+  );
+  if (!committed && isCurrent(generation)) {
+    await loadScopeFirstPage(scope, unreadOnly);
+  }
 };

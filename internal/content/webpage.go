@@ -40,51 +40,31 @@ func (e *WebpageExtractor) ExtractWebpage(ctx context.Context, target domain.Nor
 		return domain.ExtractedArticle{}, err
 	}
 
-	article, failure := e.extractDirect(ctx, target, settings.Browserless)
-	if failure == nil {
-		return article, nil
+	htmlBody, finalURL, err := e.fetchDirect(ctx, target, settings.Browserless)
+	switch {
+	case errors.Is(err, domain.ErrBlockedAddress):
+		return domain.ExtractedArticle{}, err
+	case err == nil:
+		article, extractErr := e.articles.ExtractArticle(htmlBody, finalURL)
+		if extractErr == nil {
+			return article, nil
+		}
+
+		code, _ := domainCode(extractErr)
+		if code != domain.ErrArticleEmptyContent {
+			return domain.ExtractedArticle{}, extractErr
+		}
+
+		err = extractErr
 	}
 
-	if settings.Browserless == nil || !shouldFallBack(ctx, target, failure) {
-		return domain.ExtractedArticle{}, failure.err
+	if settings.Browserless == nil || ctx.Err() != nil || target.HasCredentials() {
+		return domain.ExtractedArticle{}, err
 	}
 
-	slog.Info("webpage direct fetch failed, retrying with browserless", "host", target.Host(), "reason", failureReason(failure.err))
+	slog.Info("webpage direct fetch failed, retrying with browserless", "host", target.Host(), "reason", failureReason(err))
 
 	return e.extractBrowserless(ctx, target, *settings.Browserless)
-}
-
-type directFailure struct {
-	err      error
-	fetching bool
-}
-
-func (f *directFailure) retryable() bool {
-	if f.fetching {
-		return !errors.Is(f.err, domain.ErrBlockedAddress)
-	}
-
-	code, ok := domainCode(f.err)
-
-	return ok && code == domain.ErrArticleEmptyContent
-}
-
-func shouldFallBack(ctx context.Context, target domain.NormalizedURL, failure *directFailure) bool {
-	return ctx.Err() == nil && !target.HasCredentials() && failure.retryable()
-}
-
-func (e *WebpageExtractor) extractDirect(ctx context.Context, target domain.NormalizedURL, browserless *domain.BrowserlessSettings) (domain.ExtractedArticle, *directFailure) {
-	htmlBody, finalURL, err := e.fetchDirect(ctx, target, browserless)
-	if err != nil {
-		return domain.ExtractedArticle{}, &directFailure{err: err, fetching: true}
-	}
-
-	article, err := e.articles.ExtractArticle(htmlBody, finalURL)
-	if err != nil {
-		return domain.ExtractedArticle{}, &directFailure{err: err}
-	}
-
-	return article, nil
 }
 
 func (e *WebpageExtractor) fetchDirect(ctx context.Context, target domain.NormalizedURL, browserless *domain.BrowserlessSettings) (string, string, error) {

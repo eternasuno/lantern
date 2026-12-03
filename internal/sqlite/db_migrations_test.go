@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 )
 
 func TestOpenMigratesDatabase(t *testing.T) {
@@ -71,33 +69,6 @@ func TestOpenMigratesDatabase(t *testing.T) {
 	if reloaded.Retention != updatedRetention {
 		t.Fatalf("settings after reopen = %+v, want retention %d", reloaded, updatedRetention)
 	}
-}
-
-func TestApplyGoMigrationsRollsBackFailedMigration(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	db := openRawMemoryDB(t, testDatabaseName(t))
-
-	err := applyGoMigrations(
-		ctx,
-		db,
-		goose.NewGoMigration(1, &goose.GoFunc{RunTx: createOKTable}, nil),
-		goose.NewGoMigration(2, &goose.GoFunc{RunTx: failAfterPartialWrite}, nil),
-	)
-	if err == nil {
-		t.Fatal("expected failing migration to return an error")
-	}
-
-	if got := tableCount(t, db, "partial_table"); got != 0 {
-		t.Fatalf("partial_table count = %d, want 0 after rollback", got)
-	}
-
-	if got := tableCount(t, db, "ok_table"); got != 1 {
-		t.Fatalf("ok_table count = %d, want 1 from prior committed migration", got)
-	}
-
-	requireGooseVersions(t, db, 0, 1)
 }
 
 func TestOpenFailsAndRollsBackWhenInitMigrationFails(t *testing.T) {

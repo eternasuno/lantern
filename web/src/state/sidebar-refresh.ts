@@ -10,8 +10,6 @@ import { onSessionCleared } from './session';
 
 const SIDEBAR_REFRESH_INTERVAL_MS = 60_000;
 
-export type SnapshotField = 'feeds' | 'folders' | 'feedCounts' | 'savedCount';
-
 export type SidebarSnapshotResults = [
   PromiseSettledResult<Array<Feed>>,
   PromiseSettledResult<Array<Folder>>,
@@ -19,36 +17,28 @@ export type SidebarSnapshotResults = [
   PromiseSettledResult<SavedPageUnreadCount>,
 ];
 
-interface SidebarRefreshStore {
-  captureEpochs: () => Record<SnapshotField, number>;
-  hasEpochChanged: (start: Readonly<Record<SnapshotField, number>>) => boolean;
-  applySnapshot: (
-    results: SidebarSnapshotResults,
-    startEpochs: Readonly<Record<SnapshotField, number>>,
-    countsAllowed: boolean
-  ) => boolean;
-}
+type ApplySnapshot = (
+  results: SidebarSnapshotResults,
+  countsAllowed: boolean
+) => boolean;
 
 interface SidebarRefreshOwner {
   refresh: () => Promise<void>;
   invalidate: () => Promise<void>;
   joinIfActive: () => Promise<void> | null;
-  markRerunNeeded: () => void;
+  markStale: () => void;
   clear: () => void;
 }
 
 interface ActiveRefresh {
   promise: Promise<void>;
-  startEpochs: Record<SnapshotField, number>;
-  startQueueIdle: boolean;
-  startQueueEpoch: number;
-  rerunNeeded: boolean;
+  resume?: () => void;
 }
 
-let storeRef: SidebarRefreshStore | null = null;
+let applySnapshot: ApplySnapshot | null = null;
 let activeRefresh: ActiveRefresh | null = null;
-let deferredCountRefresh = false;
-let deferredDrainUnsub: (() => void) | null = null;
+let revision = 0;
+let refreshOnDrain = false;
 
 type LibraryTickListener = (reason: 'periodic' | 'visible') => void;
 
@@ -66,15 +56,6 @@ export const onLibraryTick = (listener: LibraryTickListener): (() => void) => {
 };
 
 const isPollingMounted = (): boolean => activeMounts.size > 0;
-
-const isCleanInFlight = (): boolean =>
-  activeRefresh?.startQueueIdle === true &&
-  activeRefresh.startQueueEpoch === queueEpoch();
-
-const clearDeferredDrain = (): void => {
-  deferredDrainUnsub?.();
-  deferredDrainUnsub = null;
-};
 
 const clearPollingTimer = (): void => {
   if (pollingTimer === null) return;
@@ -95,7 +76,7 @@ function onPollingTick(): void {
   if (!queueIdle()) return;
 
   for (const listener of libraryTickListeners) listener('periodic');
-  void startOrJoinRefresh(false);
+  void startOrJoinRefresh();
 }
 
 const onVisibilityChange = (): void => {
@@ -106,106 +87,100 @@ const onVisibilityChange = (): void => {
   }
   schedulePollingTimer();
   for (const listener of libraryTickListeners) listener('visible');
-  void startOrJoinRefresh(false);
+  void startOrJoinRefresh();
 };
 
-const onMountQueueDrain = (): void => {
-  if (!isPollingMounted()) return;
-  deferredCountRefresh = false;
-  if (!isCleanInFlight()) {
-    void startOrJoinRefresh(true);
+const onDrain = (): void => {
+  activeRefresh?.resume?.();
+  if (isPollingMounted() || refreshOnDrain) void startOrJoinRefresh();
+};
+
+const finishRound = (
+  apply: ApplySnapshot,
+  results: SidebarSnapshotResults,
+  startRevision: number,
+  startQueueEpoch: number | null
+): boolean => {
+  const idle = queueIdle();
+  const countsAllowed = idle && startQueueEpoch === queueEpoch();
+  refreshOnDrain = !idle;
+  if (revision === startRevision && apply(results, countsAllowed)) {
+    schedulePollingTimer();
   }
+
+  const superseded = revision !== startRevision;
+
+  return superseded || (idle && !countsAllowed);
 };
 
-const onDeferredDrain = (): void => {
-  clearDeferredDrain();
-  if (isPollingMounted()) return;
-  const shouldRun =
-    deferredCountRefresh || (activeRefresh !== null && !isCleanInFlight());
-  deferredCountRefresh = false;
-  if (shouldRun && !isCleanInFlight()) {
-    void startOrJoinRefresh(true);
-  }
-};
-
-const ensureDeferredDrain = (): void => {
-  if (isPollingMounted() || deferredDrainUnsub !== null) return;
-  deferredDrainUnsub = onQueueDrained(onDeferredDrain);
-};
-
-const runRefreshRound = async (
+const runRefresh = async (
   owner: ActiveRefresh,
-  store: SidebarRefreshStore
+  apply: ApplySnapshot
 ): Promise<void> => {
-  while (activeRefresh === owner) {
-    const current = activeRefresh;
-    current.rerunNeeded = false;
-    current.startEpochs = store.captureEpochs();
-    current.startQueueIdle = queueIdle();
-    current.startQueueEpoch = queueEpoch();
-    ensureDeferredDrain();
-    const results: SidebarSnapshotResults = await Promise.allSettled([
-      feedsApi.list(),
-      foldersApi.list(),
-      feedsApi.unreadCounts(),
-      savedPagesApi.unreadCount(),
-    ]);
+  try {
+    while (activeRefresh === owner) {
+      const startRevision = revision;
+      const startQueueEpoch = queueIdle() ? queueEpoch() : null;
+      const results: SidebarSnapshotResults = await Promise.allSettled([
+        feedsApi.list(),
+        foldersApi.list(),
+        feedsApi.unreadCounts(),
+        savedPagesApi.unreadCount(),
+      ]);
 
-    if (activeRefresh !== owner) return;
+      if (
+        activeRefresh !== owner ||
+        !finishRound(apply, results, startRevision, startQueueEpoch)
+      ) {
+        return;
+      }
 
-    const countsAllowed =
-      current.startQueueIdle && queueEpoch() === current.startQueueEpoch;
-    deferredCountRefresh = !countsAllowed;
-    if (store.applySnapshot(results, current.startEpochs, countsAllowed)) {
-      schedulePollingTimer();
+      if (!queueIdle()) {
+        await new Promise<void>((resolve) => {
+          owner.resume = resolve;
+        });
+        delete owner.resume;
+      }
     }
-    if (!current.rerunNeeded) return;
+  } finally {
+    if (activeRefresh === owner) activeRefresh = null;
   }
 };
 
-const startOrJoinRefresh = (invalidate: boolean): Promise<void> => {
-  if (storeRef === null) return Promise.resolve();
-  const store = storeRef;
+const startOrJoinRefresh = (): Promise<void> => {
+  if (applySnapshot === null) return Promise.resolve();
+  if (activeRefresh !== null) return activeRefresh.promise;
 
-  if (activeRefresh !== null) {
-    if (invalidate || store.hasEpochChanged(activeRefresh.startEpochs)) {
-      activeRefresh.rerunNeeded = true;
-    }
-    return activeRefresh.promise;
-  }
+  stopDrainListener ??= onQueueDrained(onDrain);
+  const owner: ActiveRefresh = { promise: Promise.resolve() };
+  activeRefresh = owner;
+  owner.promise = runRefresh(owner, applySnapshot);
 
-  const state: ActiveRefresh = {
-    promise: Promise.resolve(),
-    startEpochs: store.captureEpochs(),
-    startQueueIdle: queueIdle(),
-    startQueueEpoch: queueEpoch(),
-    rerunNeeded: false,
-  };
-  activeRefresh = state;
-  state.promise = runRefreshRound(state, store).finally(() => {
-    if (activeRefresh !== state) return;
-    activeRefresh = null;
-    if (!deferredCountRefresh) clearDeferredDrain();
-  });
+  return owner.promise;
+};
 
-  return state.promise;
+const markStale = (): void => {
+  revision += 1;
 };
 
 export const createSidebarRefresh = (
-  store: SidebarRefreshStore
+  apply: ApplySnapshot
 ): SidebarRefreshOwner => {
-  storeRef = store;
+  applySnapshot = apply;
+
   return {
-    refresh: () => startOrJoinRefresh(false),
-    invalidate: () => startOrJoinRefresh(true),
-    joinIfActive: () => activeRefresh?.promise ?? null,
-    markRerunNeeded: () => {
-      if (activeRefresh !== null) activeRefresh.rerunNeeded = true;
+    refresh: startOrJoinRefresh,
+    invalidate: () => {
+      markStale();
+
+      return startOrJoinRefresh();
     },
+    joinIfActive: () => activeRefresh?.promise ?? null,
+    markStale,
     clear: () => {
+      activeRefresh?.resume?.();
       activeRefresh = null;
-      deferredCountRefresh = false;
-      clearDeferredDrain();
+      refreshOnDrain = false;
     },
   };
 };
@@ -216,14 +191,14 @@ const stopPolling = (): void => {
     document.removeEventListener('visibilitychange', onVisibilityChange);
     visibilityBound = false;
   }
-  stopDrainListener?.();
-  stopDrainListener = null;
 };
 
 const clearSidebarRefresh = (): void => {
   activeMounts.clear();
   libraryTickListeners.clear();
   stopPolling();
+  stopDrainListener?.();
+  stopDrainListener = null;
 };
 
 export const mountSidebarRefresh = (): (() => void) => {
@@ -232,8 +207,7 @@ export const mountSidebarRefresh = (): (() => void) => {
   activeMounts.add(token);
 
   if (wasEmpty) {
-    clearDeferredDrain();
-    stopDrainListener = onQueueDrained(onMountQueueDrain);
+    stopDrainListener ??= onQueueDrained(onDrain);
     document.addEventListener('visibilitychange', onVisibilityChange);
     visibilityBound = true;
     schedulePollingTimer();

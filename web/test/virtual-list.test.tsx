@@ -61,18 +61,11 @@ const mountList = (options: {
   items: () => Array<string>;
   estimateSize?: number;
   metrics: ViewportMetrics;
-  panelClass?: string;
-  panelDisplay?: string;
   onRangeChange?: VirtualListProps['onRangeChange'];
   activeKey?: () => string | null;
-  activeIndex?: () => number;
 }) => {
   const notifyResize = installResizeObserver();
   const wrapper = document.createElement('div');
-  if (options.panelClass !== undefined) wrapper.className = options.panelClass;
-  if (options.panelDisplay !== undefined) {
-    wrapper.style.display = options.panelDisplay;
-  }
   document.body.append(wrapper);
 
   disposers.push(
@@ -83,7 +76,6 @@ const mountList = (options: {
           estimateSize={() => options.estimateSize ?? 136}
           onRangeChange={options.onRangeChange}
           activeKey={options.activeKey?.()}
-          activeIndex={options.activeIndex?.()}
           renderItem={(key) => <div>{key}</div>}
         />
       ),
@@ -136,26 +128,24 @@ describe('VirtualList visibility and virtualization', () => {
     expect(rendered.length).toBeLessThan(20);
   });
 
-  it('does not render fallback static rows when viewport height is zero or hidden', () => {
+  it('does not render fallback static rows when viewport height is zero', () => {
     const [items] = createSignal(
       Array.from({ length: 10 }, (_, index) => `Row ${index}`)
     );
     const { scroller } = mountList({
       items,
       metrics: { clientHeight: 0, scrollHeight: 0 },
-      panelDisplay: 'none',
     });
 
     expect(scroller.querySelectorAll('[data-index]')).toHaveLength(0);
   });
 });
 
-it('reports null visibility for a hidden panel', () => {
+it('reports null visibility for a zero-height viewport', () => {
   const onRangeChange = vi.fn();
   mountList({
     items: () => ['row'],
-    metrics: { clientHeight: 600, scrollHeight: 1000 },
-    panelDisplay: 'none',
+    metrics: { clientHeight: 0, scrollHeight: 1000 },
     onRangeChange,
   });
   expect(onRangeChange).toHaveBeenLastCalledWith({ start: 0, end: -1 }, null);
@@ -269,12 +259,7 @@ it('VirtualList keeps the viewport stable when appending rows while scrolled awa
     items,
     estimateSize: 100,
     metrics: { clientHeight: 500, scrollHeight: 3000 },
-    panelDisplay: 'flex',
     activeKey: activeId,
-    activeIndex: () => {
-      const key = activeId();
-      return key === null ? -1 : items().indexOf(key);
-    },
   });
 
   scrollTo.mockClear();
@@ -295,7 +280,7 @@ it('VirtualList keeps the viewport stable when appending rows while scrolled awa
   expect(scrollTo).toHaveBeenCalledTimes(1);
 });
 
-it('VirtualList scrolls once when the active index first becomes available after list load', async () => {
+it('VirtualList scrolls once when the active key first becomes available after list load', async () => {
   const [items, setItems] = createSignal<Array<string>>([]);
   const [activeId] = createSignal<string | null>('Row 25');
 
@@ -303,12 +288,7 @@ it('VirtualList scrolls once when the active index first becomes available after
     items,
     estimateSize: 100,
     metrics: { clientHeight: 500, scrollHeight: 3000 },
-    panelDisplay: 'flex',
     activeKey: activeId,
-    activeIndex: () => {
-      const key = activeId();
-      return key === null ? -1 : items().indexOf(key);
-    },
   });
 
   expect(scrollTo).not.toHaveBeenCalled();

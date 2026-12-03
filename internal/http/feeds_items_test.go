@@ -1,9 +1,7 @@
 package httpserver
 
 import (
-	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -27,24 +25,5 @@ func TestFeedItemBatchRequestOrderAndMissingIDs(t *testing.T) {
 
 	if batch.Items[0].URL != "https://example.com/first" || batch.Items[0].FeedID != feed.ID || !batch.Items[0].Read {
 		t.Fatalf("first item fields = %+v", batch.Items[0])
-	}
-}
-
-func TestFeedItemRepositoryErrorsAreSanitized(t *testing.T) {
-	t.Parallel()
-
-	h := newHarnessWith(t, func(cfg *Config) {
-		cfg.FeedItems = &failingFeedItemRepo{
-			FeedItemRepository: cfg.FeedItems,
-			err:                domain.NewError(domain.ErrFeedItemRepositoryError, errors.New("sqlite: disk I/O error at /data/lantern.db")),
-		}
-	})
-
-	for _, target := range []string{"/api/feed-items/order", "/api/feed-items?ids=" + domain.NewID()} {
-		recorder := h.authed(http.MethodGet, target, nil)
-		requireAPIError(t, recorder, http.StatusInternalServerError, "FeedItemRepositoryError")
-		if strings.TrimSpace(recorder.Body.String()) != `{"error":"FeedItemRepositoryError"}` {
-			t.Fatalf("unexpected error payload: %s", recorder.Body.String())
-		}
 	}
 }

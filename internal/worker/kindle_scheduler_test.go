@@ -37,7 +37,7 @@ func TestStartSchedulerChecksImmediatelyAndEveryMinute(t *testing.T) {
 				go sender.StartScheduler(ctx)
 
 				synctest.Wait()
-				if got := len(sends.dueSlotBusy); got != 1 {
+				if got := sends.dueCalls; got != 1 {
 					t.Fatalf("startup schedule checks = %d, want 1", got)
 				}
 
@@ -45,13 +45,13 @@ func TestStartSchedulerChecksImmediatelyAndEveryMinute(t *testing.T) {
 				if name == "periodic" {
 					time.Sleep(time.Minute - time.Nanosecond)
 					synctest.Wait()
-					if len(sends.dueSlotBusy) != 1 || len(sends.createdList()) != 0 {
+					if sends.dueCalls != 1 || len(sends.createdList()) != 0 {
 						t.Fatal("scheduler checked again before one minute elapsed")
 					}
 
 					time.Sleep(time.Nanosecond)
 					synctest.Wait()
-					if got := len(sends.dueSlotBusy); got != 2 {
+					if got := sends.dueCalls; got != 2 {
 						t.Fatalf("schedule checks at one minute = %d, want 2", got)
 					}
 
@@ -110,9 +110,15 @@ func TestCheckScheduleLoggedConsecutiveFailuresAndReset(t *testing.T) {
 
 	// Three consecutive failures trigger OnFatal exactly once (4th stays 1).
 	sends.setClaimError(dbErr)
-	for range 4 {
-		sender.checkScheduleLogged(context.Background())
+	sender.checkScheduleLogged(context.Background())
+	sender.checkScheduleLogged(context.Background())
+
+	if got := fatals.Count(); got != 0 {
+		t.Fatalf("OnFatal calls after 2 new failures = %d, want 0", got)
 	}
+
+	sender.checkScheduleLogged(context.Background())
+	sender.checkScheduleLogged(context.Background())
 
 	got := fatals.Errors()
 	if len(got) != 1 {
@@ -129,6 +135,38 @@ func TestCheckScheduleLoggedConsecutiveFailuresAndReset(t *testing.T) {
 
 	if strings.Contains(got[0].Error(), "alice:secret") {
 		t.Fatalf("fatal error leaks credentials: %q", got[0].Error())
+	}
+}
+
+func TestCheckScheduleLoggedKeepsFailureStreakWhenBusy(t *testing.T) {
+	t.Parallel()
+
+	dbErr := domain.NewError(domain.ErrSettingRepositoryError, errors.New("schedule query failed"))
+	sends := &fakeKindleSendRepository{}
+	var fatals fatalRecorder
+
+	sender := newTestKindleSender(t, KindleConfig{KindleSends: sends, OnFatal: fatals.Record})
+	sends.setClaimError(dbErr)
+	sender.checkScheduleLogged(t.Context())
+	sender.checkScheduleLogged(t.Context())
+
+	sender.running = true
+	sender.checkScheduleLogged(t.Context())
+	sender.running = false
+
+	if got := sends.dueCalls; got != 2 {
+		t.Fatalf("ClaimDueSend calls after busy tick = %d, want 2", got)
+	}
+
+	if got := fatals.Count(); got != 0 {
+		t.Fatalf("OnFatal calls after busy tick = %d, want 0", got)
+	}
+
+	sender.checkScheduleLogged(t.Context())
+
+	got := fatals.Errors()
+	if len(got) != 1 || !errors.Is(got[0], dbErr) {
+		t.Fatalf("OnFatal errors after third database failure = %v, want one wrapping %v", got, dbErr)
 	}
 }
 

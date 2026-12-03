@@ -8,6 +8,7 @@ import { DialogActions } from './DialogActions';
 
 export interface FolderNameDialogProps {
   mode: 'create' | 'rename';
+  opener?: HTMLElement;
   initialName?: string;
   folderId?: string;
   onClose: () => void;
@@ -60,6 +61,7 @@ export function FolderNameDialog(props: FolderNameDialogProps): JSX.Element {
   return (
     <Dialog
       open={true}
+      opener={props.opener}
       title={dialogTitle(props.mode)}
       closeLabel={t('common.close')}
       busy={form.submitting()}

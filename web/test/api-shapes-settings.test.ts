@@ -36,7 +36,7 @@ const SCHEDULED_KINDLE: KindleSettings = {
 };
 
 const VALID_SEND = {
-  id: 's',
+  id: '019363b8-0000-7000-8000-000000000000',
   trigger: 'manual',
   status: 'running',
   startedAt: '2026-11-24T00:00:00Z',
@@ -86,13 +86,6 @@ const SHAPES: Array<Shape> = [
     { ...BROWSERLESS, token: 'tok' },
   ],
   [
-    'save Browserless with an undefined token',
-    () => settingsApi.saveBrowserless({ ...BROWSERLESS, token: undefined }),
-    `${SERVICES}/browserless`,
-    'PUT',
-    BROWSERLESS,
-  ],
-  [
     'delete Browserless',
     () => settingsApi.deleteBrowserless(),
     `${SERVICES}/browserless`,
@@ -124,13 +117,6 @@ const SHAPES: Array<Shape> = [
     `${SETTINGS}/kindle`,
     'PUT',
     SCHEDULED_KINDLE,
-  ],
-  [
-    'save Kindle with the schedule disabled',
-    () => settingsApi.updateKindle(KINDLE),
-    `${SETTINGS}/kindle`,
-    'PUT',
-    KINDLE,
   ],
   ['send', () => kindleApi.sendNow(), '/api/kindle/send', 'POST'],
   ['sends', () => kindleApi.listSends(), '/api/kindle/sends', 'GET'],

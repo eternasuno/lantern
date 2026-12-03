@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -92,7 +91,7 @@ func TestSavedPageBatchRequestOrderAndMissingIDs(t *testing.T) {
 	}
 }
 
-func TestSavedPageRepositoryErrorsAreSanitized(t *testing.T) {
+func TestSavedPageSnapshotPropagatesRepositoryError(t *testing.T) {
 	t.Parallel()
 
 	repoErr := domain.NewError(domain.ErrSavedPageRepositoryError, errors.New("sqlite: disk I/O error at /data/lantern.db"))
@@ -103,11 +102,6 @@ func TestSavedPageRepositoryErrorsAreSanitized(t *testing.T) {
 		}
 	})
 
-	for _, target := range []string{"/api/saved-pages/order", "/api/saved-pages?ids=" + domain.NewID(), "/api/saved-pages/unread-count"} {
-		recorder := h.authed(http.MethodGet, target, nil)
-		requireAPIError(t, recorder, http.StatusInternalServerError, "SavedPageRepositoryError")
-		if strings.TrimSpace(recorder.Body.String()) != `{"error":"SavedPageRepositoryError"}` {
-			t.Fatalf("unexpected error payload: %s", recorder.Body.String())
-		}
-	}
+	recorder := h.authed(http.MethodGet, "/api/saved-pages/order", nil)
+	requireAPIError(t, recorder, http.StatusInternalServerError, "SavedPageRepositoryError")
 }

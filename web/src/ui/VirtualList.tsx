@@ -30,27 +30,13 @@ export interface VirtualListProps {
   renderItem: (key: string) => JSX.Element;
   /** Extra classes for the scroll container. */
   class?: string;
-  /** Row index to scroll into view when `activeKey` changes or becomes available. */
-  activeIndex?: number;
-  /** Identifier for the active row so changes to the list do not re-scroll to the same item. */
+  /** Scrolls to the selected row when its key changes or first becomes available. */
   activeKey?: string | null;
   /** Per-row `view-transition-name`, applied only while a list transition runs (`index.css`). */
   rowTransitionName?: (key: string) => string;
   /** Saved position to restore on mount and to save on unmount (hidden panels unmount the list). */
   restore?: ListRestore;
 }
-
-const isVisible = (el: HTMLElement): boolean => {
-  for (
-    let current: HTMLElement | null = el;
-    current !== null;
-    current = current.parentElement
-  ) {
-    if (window.getComputedStyle(current).display === 'none') return false;
-  }
-
-  return true;
-};
 
 type RangeChange = NonNullable<VirtualListProps['onRangeChange']>;
 type ListRange = {
@@ -64,8 +50,7 @@ const rangeOf = (
   offset: number
 ): ListRange => {
   const height = instance.scrollRect?.height ?? 0;
-  const el = instance.scrollElement;
-  if (el === null || height <= 0 || !isVisible(el)) {
+  if (instance.scrollElement === null || height <= 0) {
     return { rendered: { start: 0, end: -1 }, visible: null };
   }
 
@@ -168,51 +153,30 @@ const VirtualRows = (props: RowsProps): JSX.Element => (
   </div>
 );
 
-class ActiveScrollTracker {
-  private key: string | null | undefined;
-  private index: number | undefined;
-
-  getTarget(
-    key: VirtualListProps['activeKey'],
-    index: VirtualListProps['activeIndex'],
-    length: number
-  ): number | undefined {
-    const valid = index !== undefined && index >= 0 && index < length;
-    if (key !== undefined) {
-      if (this.key === key) return;
-
-      this.key = valid ? key : null;
-      return valid ? index : undefined;
-    }
-
-    if (this.index === index) return;
-
-    this.index = valid ? index : undefined;
-    return this.index;
-  }
-}
-
 const configureVirtualizer = (
   props: VirtualListProps,
   list: ReturnType<typeof useVirtualList>
 ): void => {
-  const tracker = new ActiveScrollTracker();
+  let lastSelectedKey: string | null = null;
   createEffect(
     () => ({
       keys: [...props.keys],
       estimate: props.estimateSize,
-      activeKey: props.activeKey,
-      activeIndex: props.activeIndex,
+      activeKey: props.activeKey ?? null,
       element: list.element(),
     }),
-    ({ activeKey, activeIndex, ...options }) => {
+    ({ activeKey, ...options }) => {
       if (options.element === null) return;
 
-      const target = tracker.getTarget(
-        activeKey,
-        activeIndex,
-        options.keys.length
-      );
+      let target: number | undefined;
+      if (activeKey === null) {
+        lastSelectedKey = null;
+      } else if (activeKey !== lastSelectedKey) {
+        const index = options.keys.indexOf(activeKey);
+        target = index < 0 ? undefined : index;
+        lastSelectedKey = options.keys[index] ?? null;
+      }
+
       list.configure({ ...options, element: options.element }, target);
     }
   );

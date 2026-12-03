@@ -110,7 +110,7 @@ it('coalesces concurrent refreshSidebar calls into one request round', async () 
   expect(state.savedUnreadCount()).toBe(2);
 });
 
-it('skips snapshot fields invalidated by local mutations during flight while keeping others', async () => {
+it('discards the entire round invalidated by local mutations and fetches a fresh snapshot', async () => {
   const { state, solid } = ctx;
   ctx.queueSidebar({
     feeds: [makeFeed({ id: 'A', readerMode: 'default' })],
@@ -128,6 +128,12 @@ it('skips snapshot fields invalidated by local mutations during flight while kee
     saved: 2,
   });
 
+  const fresh = deferSidebar(ctx.api, {
+    feeds: [makeFeed({ id: 'A', readerMode: 'extracted' })],
+    folders: [makeFolder('F1'), makeFolder('F2')],
+    counts: [{ feedId: 'A', count: 2 }],
+    saved: 1,
+  });
   const refreshing = state.refreshSidebar();
   state.updateFeedLocal('A', { readerMode: 'extracted' });
   state.adjustFeedUnread('A', -1);
@@ -135,12 +141,16 @@ it('skips snapshot fields invalidated by local mutations during flight while kee
   solid.flush();
 
   stale.resolve();
-  await refreshing;
-  solid.flush();
-
+  await vi.waitFor(() =>
+    expect(ctx.api.feedsApi.list).toHaveBeenCalledTimes(3)
+  );
   expect(state.feeds()[0].readerMode).toBe('extracted');
   expect(state.feedUnreadCount('A')).toBe(2);
   expect(state.savedUnreadCount()).toBe(1);
+  expect(state.folders().map((folder) => folder.id)).toEqual(['F1']);
+
+  fresh.resolve();
+  await refreshing;
   expect(state.folders().map((folder) => folder.id)).toEqual(['F1', 'F2']);
 });
 

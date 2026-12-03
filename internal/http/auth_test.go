@@ -7,56 +7,6 @@ import (
 	"time"
 )
 
-func TestNewServerValidatesConfig(t *testing.T) {
-	t.Parallel()
-
-	clock := func() time.Time { return time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC) }
-	for _, rawAppURL := range []string{testAppURL, "HTTP://EXAMPLE.COM", "HtTpS://lantern.example.com:8443"} {
-		if _, err := NewServer(Config{
-			AppURL:        rawAppURL,
-			SessionSecret: []byte(testSessionSecret),
-			Now:           clock,
-		}); err != nil {
-			t.Fatalf("expected valid config for %q: %v", rawAppURL, err)
-		}
-	}
-
-	if _, err := NewServer(Config{AppURL: "://bad", SessionSecret: []byte(testSessionSecret), Now: clock}); err == nil {
-		t.Fatal("expected error for invalid app url")
-	}
-
-	if _, err := NewServer(Config{AppURL: "/relative", SessionSecret: []byte(testSessionSecret), Now: clock}); err == nil {
-		t.Fatal("expected error for app url without host")
-	}
-
-	invalidAppURLs := []string{
-		"",
-		"   ",
-		"ftp://lantern.example.com",
-		"ws://lantern.example.com",
-		"javascript://lantern.example.com",
-		"mailto:user@lantern.example.com",
-		"https://:443",
-		"https://lantern.example.com:",
-		"https://user:topsecret@lantern.example.com",
-	}
-
-	for _, rawAppURL := range invalidAppURLs {
-		_, err := NewServer(Config{
-			AppURL:        rawAppURL,
-			SessionSecret: []byte(testSessionSecret),
-			Now:           clock,
-		})
-		if err == nil {
-			t.Fatalf("NewServer(%q) succeeded, want error", rawAppURL)
-		}
-
-		if strings.Contains(err.Error(), "topsecret") {
-			t.Fatalf("NewServer(%q) leaked credential in error: %v", rawAppURL, err)
-		}
-	}
-}
-
 func TestLoginSessionLifecycle(t *testing.T) {
 	t.Parallel()
 

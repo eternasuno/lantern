@@ -62,14 +62,10 @@ func (p *packer) fitAndCommitPlan(
 }
 
 func (p *packer) estimateBookSize(book *draftBook, plan *candidatePlan) int64 {
-	totalEntries := zipStaticEntryCount + len(book.entries) + len(plan.entries)
-
 	return estimateArchiveUpperBound(
 		book.anchoredSize,
 		book.spooledSinceAnchor+plan.spooledZipBytes,
 		book.navMetaSinceAnchor+plan.navMetaBytes,
-		totalEntries,
-		book.anchoredZip64,
 	)
 }
 
@@ -256,7 +252,6 @@ func (p *packer) ensureBookBaseSize(ctx context.Context, book *draftBook, maxByt
 	}
 
 	book.anchoredSize = baseSize
-	book.anchoredZip64 = zipStaticEntryCount >= zipMaxNonZip64Entries
 
 	return nil
 }

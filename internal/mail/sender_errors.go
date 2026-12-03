@@ -15,27 +15,27 @@ import (
 )
 
 func sanitizedError(step string, err error) error {
-	if summary, ok := authFailureSummary(step, err); ok {
-		return fmt.Errorf("send kindle epub: %s: %s", step, summary)
+	var tpErr *textproto.Error
+	var sendErr *gomail.SendError
+	errors.As(err, &tpErr)
+	errors.As(err, &sendErr)
+
+	var code int
+	if tpErr != nil {
+		code = tpErr.Code
+	} else {
+		code = sendErr.ErrorCode()
 	}
 
-	return fmt.Errorf("send kindle epub: %s: %s", step, classifyNonAuthError(err))
-}
-
-func authFailureSummary(step string, err error) (string, bool) {
-	if isGoMailAuthError(err) {
-		if code := validSMTPCode(smtpErrorCode(err)); code > 0 {
-			return fmt.Sprintf("smtp authentication failed (%d)", code), true
-		}
-
-		return "smtp authentication failed", true
+	code = validSMTPCode(code)
+	summary := "smtp authentication failed"
+	if isGoMailAuthError(err) || isAuthStatusCode(step, code) {
+		summary = smtpSummaryWithCode(summary, code)
+	} else {
+		summary = classifyNonAuthError(err, sendErr, tpErr, code)
 	}
 
-	if code := smtpAuthStatusCode(step, err); code > 0 {
-		return fmt.Sprintf("smtp authentication failed (%d)", code), true
-	}
-
-	return "", false
+	return fmt.Errorf("send kindle epub: %s: %s", step, summary)
 }
 
 func isGoMailAuthError(err error) bool {
@@ -51,41 +51,12 @@ func isGoMailAuthError(err error) bool {
 		strings.HasPrefix(msg, "unsupported SMTP AUTH type ")
 }
 
-func smtpErrorCode(err error) int {
-	var tpErr *textproto.Error
-	if errors.As(err, &tpErr) {
-		return tpErr.Code
-	}
-
-	var sendErr *gomail.SendError
-	if errors.As(err, &sendErr) {
-		return sendErr.ErrorCode()
-	}
-
-	return 0
-}
-
-func smtpAuthStatusCode(step string, err error) int {
-	code := validSMTPCode(smtpErrorCode(err))
-	if code == 0 {
-		return 0
-	}
-
-	// 454 during STARTTLS means "TLS not available", not an auth failure.
-	if code == 454 && step == dialStep {
-		return 0
-	}
-
-	if isAuthStatusCode(code) {
-		return code
-	}
-
-	return 0
-}
-
-func isAuthStatusCode(code int) bool {
+func isAuthStatusCode(step string, code int) bool {
 	switch code {
-	case 454, 530, 534, 535, 538:
+	case 454:
+		// At dial time, a bare 454 indicates STARTTLS is unavailable.
+		return step != dialStep
+	case 530, 534, 535, 538:
 		return true
 	default:
 		return false
@@ -100,10 +71,16 @@ func validSMTPCode(code int) int {
 	return 0
 }
 
-func classifyNonAuthError(err error) string {
+func smtpSummaryWithCode(summary string, code int) string {
+	if code > 0 {
+		return fmt.Sprintf("%s (%d)", summary, code)
+	}
+
+	return summary
+}
+
+func classifyNonAuthError(err error, sendErr *gomail.SendError, tpErr *textproto.Error, code int) string {
 	var netErr net.Error
-	var sendErr *gomail.SendError
-	var tpErr *textproto.Error
 
 	switch {
 	case errors.Is(err, errSMTPReplyTooLarge):
@@ -125,19 +102,10 @@ func classifyNonAuthError(err error) string {
 	case errors.Is(err, gomail.ErrNoActiveConnection), errors.Is(err, gomail.ErrDeadlineExtendFailed),
 		errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		return "connection closed"
-	case errors.As(err, &sendErr):
-		label := sendReasonCategory(sendErr.Reason)
-		if code := validSMTPCode(sendErr.ErrorCode()); code > 0 {
-			return fmt.Sprintf("%s (%d)", label, code)
-		}
-
-		return label
-	case errors.As(err, &tpErr):
-		if code := validSMTPCode(tpErr.Code); code > 0 {
-			return fmt.Sprintf("smtp server error (%d)", code)
-		}
-
-		return "smtp server error"
+	case sendErr != nil:
+		return smtpSummaryWithCode(sendReasonCategory(sendErr.Reason), code)
+	case tpErr != nil:
+		return smtpSummaryWithCode("smtp server error", code)
 	default:
 		return "smtp failure"
 	}

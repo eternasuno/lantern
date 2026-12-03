@@ -29,7 +29,7 @@ import { feedMoveTracker, LatestTokenMap } from './library-mutations';
 import type { LibraryArticle } from './library-store';
 import * as store from './library-store';
 import { resetWindow, retryWindow, startWindow } from './library-window';
-import { beginRecordSnapshot, onQueueDrained } from './read-sync';
+import { onQueueDrained } from './read-sync';
 import type { LibraryScope } from './scope';
 import { feedIconCandidates, hostnameOf, siteIconUrl } from './scope';
 import { onSessionCleared } from './session';
@@ -38,10 +38,7 @@ import * as sidebar from './sidebar';
 export * from './library-actions';
 export * from './library-actions-bulk';
 export * from './library-actions-feed';
-export type {
-  ArticleReadFallback,
-  LibraryArticle,
-} from './library-store';
+export type { LibraryArticle } from './library-store';
 export {
   activeScope,
   activeUnreadOnly,
@@ -243,12 +240,7 @@ export const retryLoad = async (): Promise<void> => {
 export const insertSavedPageLocal = (page: SavedPage): void => {
   if (store.activeScope().kind !== 'later') return;
 
-  const snapshot = beginRecordSnapshot();
-  const inserted = store.prependRow(
-    store.toLibraryArticle('later', page),
-    snapshot.seq
-  );
-  snapshot.release();
+  const inserted = store.prependRow(store.toLibraryArticle('later', page));
   if (inserted && !page.read) sidebar.adjustSavedUnread(1);
   flush();
   startWindow();

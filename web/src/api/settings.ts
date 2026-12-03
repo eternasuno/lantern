@@ -1,8 +1,7 @@
 import {
-  decodeWith,
+  decodeKindleSends,
+  decodeSettings,
   isKindleSendRecord,
-  isKindleSends,
-  isSettings,
 } from './decoders';
 import { item, request, requestNoContent } from './request';
 import type {
@@ -17,7 +16,7 @@ import type {
 
 export const settingsApi = {
   get: (options?: RequestCallOptions): Promise<Settings> =>
-    request('/api/settings', decodeWith(isSettings), options),
+    request('/api/settings', decodeSettings, options),
   updateRetention: (
     retention: number,
     options?: RequestCallOptions
@@ -83,5 +82,5 @@ export const kindleApi = {
       method: 'POST',
     }),
   listSends: (options?: RequestCallOptions): Promise<KindleSends> =>
-    request('/api/kindle/sends', decodeWith(isKindleSends), options),
+    request('/api/kindle/sends', decodeKindleSends, options),
 };

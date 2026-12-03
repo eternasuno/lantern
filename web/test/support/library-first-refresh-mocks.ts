@@ -84,11 +84,6 @@ export const queueEmptyFeed = async (feedId: string): Promise<void> => {
   await openEmptyScope({ kind: 'feed', feedId });
 };
 
-const queueReloadResponses = (feed: Feed, items: Array<FeedItem>): void => {
-  ctx.queueSidebar({ feeds: [feed] });
-  queuePage(items);
-};
-
 export const queueRefreshedReload = (feedId: string, itemId: string) => {
   const refreshed = refreshedFeed(feedId);
   vi.mocked(ctx.api.feedsApi.list).mockResolvedValueOnce([refreshed]);
@@ -101,14 +96,8 @@ export const queueRefreshedReload = (feedId: string, itemId: string) => {
 export const startWait = (feedId = uuid(1001)) => {
   const controller = new AbortController();
   const poll = state.reloadAfterFirstRefresh(feedId, controller.signal);
-  let done = false;
-  const finish = async () => {
-    await poll;
-    done = true;
-  };
-  void finish();
 
-  return { controller, poll, isDone: () => done };
+  return { controller, poll };
 };
 
 export const expectReloaded = (
@@ -141,9 +130,8 @@ export const startInFlightPoll = async (itemId: string) => {
   const sidebar = sidebarCalls();
   const listRequest = deferResult(ctx.api.feedsApi.list);
   const refreshed = refreshedFeed(uuid(1001));
-  queueReloadResponses(refreshed, [
-    makeItem({ id: itemId, feedId: uuid(1001) }),
-  ]);
+  ctx.queueSidebar({ feeds: [refreshed] });
+  queuePage([makeItem({ id: itemId, feedId: uuid(1001) })]);
   const { controller, poll } = startWait(uuid(1001));
   await vi.advanceTimersByTimeAsync(2000);
   expect(feedListCalls()).toBe(feeds + 1);

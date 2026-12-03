@@ -12,9 +12,9 @@ interface ScopeActionMenuProps {
   scope: LibraryScope;
   feed?: Feed | null;
   triggerClass: string;
-  onRequestAddLink?: () => void;
+  onRequestAddLink?: (opener?: HTMLButtonElement | MouseEvent) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
-  onRequestNewFolder: (feed: Feed) => void;
+  onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
   onDeleteFeed: (feed: Feed) => void;
 }
 
@@ -67,11 +67,7 @@ function MainItems(props: {
       <ScopeMenuItems scope={props.menu.scope} feed={props.menu.feed} />
       <Show when={props.menu.scope.kind === 'later'}>
         <MenuDivider />
-        <MenuItem
-          opensDialog
-          icon="plus"
-          onSelect={props.menu.onRequestAddLink}
-        >
+        <MenuItem icon="plus" onSelect={props.menu.onRequestAddLink}>
           {t('later.addLinkTitle')}
         </MenuItem>
       </Show>

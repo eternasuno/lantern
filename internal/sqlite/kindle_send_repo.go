@@ -92,14 +92,12 @@ func (r *KindleSendRepo) ClaimManualSend(ctx context.Context, sendID string, now
 
 // ClaimDueSend claims the scheduled send once the stored next_send_at has
 // passed, then advances it to the next future occurrence, so occurrences missed
-// while the process was down collapse into one catch-up send. A busy local slot
-// or a running send leaves the schedule due and writes nothing, so it fires on
-// a later tick.
-func (r *KindleSendRepo) ClaimDueSend(ctx context.Context, sendID string, now time.Time, slotBusy bool) (domain.ClaimedKindleSend, error) {
+// while the process was down collapse into one catch-up send.
+func (r *KindleSendRepo) ClaimDueSend(ctx context.Context, sendID string, now time.Time) (domain.ClaimedKindleSend, error) {
 	var claimed domain.ClaimedKindleSend
 	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
 		var txErr error
-		claimed, txErr = claimDueSendInTx(ctx, tx, sendID, now.UTC(), slotBusy)
+		claimed, txErr = claimDueSendInTx(ctx, tx, sendID, now.UTC())
 
 		return txErr
 	})
@@ -120,26 +118,12 @@ func claimManualSendInTx(ctx context.Context, tx *sql.Tx, sendID string, now tim
 		return domain.ClaimedKindleSend{}, domain.NewError(domain.ErrKindleNotConfigured, nil)
 	}
 
-	running, err := hasRunningKindleSendInTx(ctx, tx)
-	if err != nil {
-		return domain.ClaimedKindleSend{}, err
-	}
-
-	if running {
-		return domain.ClaimedKindleSend{}, domain.NewError(domain.ErrKindleSendInProgress, nil)
-	}
-
 	return startKindleSendInTx(ctx, tx, settings, sendID, domain.KindleTriggerManual, now)
 }
 
-func claimDueSendInTx(ctx context.Context, tx *sql.Tx, sendID string, now time.Time, slotBusy bool) (domain.ClaimedKindleSend, error) {
+func claimDueSendInTx(ctx context.Context, tx *sql.Tx, sendID string, now time.Time) (domain.ClaimedKindleSend, error) {
 	settings, err := loadSettingsInTx(ctx, tx)
 	if err != nil || !scheduledSendDue(settings, now) {
-		return domain.ClaimedKindleSend{}, err
-	}
-
-	running, err := hasRunningKindleSendInTx(ctx, tx)
-	if err != nil || running || slotBusy {
 		return domain.ClaimedKindleSend{}, err
 	}
 
@@ -184,15 +168,6 @@ func loadSettingsInTx(ctx context.Context, tx *sql.Tx) (domain.Settings, error) 
 	return settingsFromRow(row)
 }
 
-func hasRunningKindleSendInTx(ctx context.Context, tx *sql.Tx) (bool, error) {
-	var running int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM kindle_send WHERE status = 'running'`).Scan(&running); err != nil {
-		return false, err
-	}
-
-	return running > 0, nil
-}
-
 func startKindleSendInTx(ctx context.Context, tx *sql.Tx, settings domain.Settings, sendID string, trigger domain.KindleTrigger, now time.Time) (domain.ClaimedKindleSend, error) {
 	created := domain.KindleSendRecord{
 		ID:        sendID,
@@ -200,7 +175,14 @@ func startKindleSendInTx(ctx context.Context, tx *sql.Tx, settings domain.Settin
 		Status:    domain.KindleStatusRunning,
 		StartedAt: now,
 	}
-	if err := insertRunningKindleSendInTx(ctx, tx, created); err != nil {
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO kindle_send (id, trigger, status, article_count, book_count, error, started_at, finished_at) VALUES (?, ?, ?, 0, 0, NULL, ?, NULL)`,
+		created.ID,
+		string(created.Trigger),
+		string(created.Status),
+		timeToMillis(created.StartedAt),
+	); err != nil {
 		return domain.ClaimedKindleSend{}, err
 	}
 
@@ -213,24 +195,6 @@ func startKindleSendInTx(ctx context.Context, tx *sql.Tx, settings domain.Settin
 			Language:    settings.Kindle.Language,
 		},
 	}, nil
-}
-
-func insertRunningKindleSendInTx(ctx context.Context, tx *sql.Tx, created domain.KindleSendRecord) error {
-	_, err := tx.ExecContext(
-		ctx,
-		`INSERT INTO kindle_send (id, trigger, status, article_count, book_count, error, started_at, finished_at) VALUES (?, ?, ?, 0, 0, NULL, ?, NULL)`,
-		created.ID,
-		string(created.Trigger),
-		string(domain.KindleStatusRunning),
-		timeToMillis(created.StartedAt),
-	)
-	if err != nil {
-		return err
-	}
-
-	_, err = tx.ExecContext(ctx, pruneKindleSends, kindleSendLimit)
-
-	return err
 }
 
 func (r *KindleSendRepo) ListUnreadForKindle(ctx context.Context) ([]domain.KindleArticleRef, error) {

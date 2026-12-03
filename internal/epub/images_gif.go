@@ -18,7 +18,7 @@ func (b *Builder) validateGIFImage(ctx context.Context, data []byte, fmtInfo ima
 		return preparedImage{}
 	}
 
-	defer budget.release(needed)
+	defer budget.Release(needed)
 
 	decoded, err := gif.DecodeAll(bytes.NewReader(data))
 	if err != nil || len(decoded.Image) == 0 {

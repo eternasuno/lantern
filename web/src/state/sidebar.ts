@@ -10,7 +10,6 @@ import { onSessionCleared } from './session';
 import {
   createSidebarRefresh,
   type SidebarSnapshotResults,
-  type SnapshotField,
 } from './sidebar-refresh';
 import { getItem, setItem } from './storage';
 
@@ -36,13 +35,6 @@ const [collapsedFolders, setCollapsedFolders] = createSignal<
 const [sidebarCollapsed, setSidebarCollapsed] = createSignal<boolean>(
   loadSidebarCollapsed()
 );
-
-const fieldEpochs: Record<SnapshotField, number> = {
-  feeds: 0,
-  folders: 0,
-  feedCounts: 0,
-  savedCount: 0,
-};
 
 let feedsLoaded = false;
 
@@ -118,25 +110,11 @@ export const allFeedsUnreadCount = (): number =>
 export const scopeCountBoundary = (scope: LibraryScope): string | null =>
   scope.kind === 'later' ? savedCountBoundary() : feedCountsBoundary();
 
-const captureEpochs = (): Record<SnapshotField, number> => ({ ...fieldEpochs });
-
-const hasEpochChanged = (
-  start: Readonly<Record<SnapshotField, number>>
-): boolean =>
-  start.feeds !== fieldEpochs.feeds ||
-  start.folders !== fieldEpochs.folders ||
-  start.feedCounts !== fieldEpochs.feedCounts ||
-  start.savedCount !== fieldEpochs.savedCount;
-
 const applyCountsSnapshot = (
   countsResult: PromiseSettledResult<UnreadCounts>,
-  savedResult: PromiseSettledResult<SavedPageUnreadCount>,
-  startEpochs: Readonly<Record<SnapshotField, number>>
+  savedResult: PromiseSettledResult<SavedPageUnreadCount>
 ): boolean => {
-  const applyFeedCounts =
-    countsResult.status === 'fulfilled' &&
-    startEpochs.feedCounts === fieldEpochs.feedCounts;
-  if (applyFeedCounts) {
+  if (countsResult.status === 'fulfilled') {
     setFeedUnreadMap(
       Object.fromEntries(
         countsResult.value.items.map((entry) => [entry.feedId, entry.count])
@@ -144,15 +122,15 @@ const applyCountsSnapshot = (
     );
     setFeedCountsBoundary(countsResult.value.boundary);
   }
-  const applySavedCount =
-    savedResult.status === 'fulfilled' &&
-    startEpochs.savedCount === fieldEpochs.savedCount;
-  if (applySavedCount) {
+
+  if (savedResult.status === 'fulfilled') {
     setSavedUnreadSignal(Math.max(0, savedResult.value.count));
     setSavedCountBoundary(savedResult.value.boundary);
   }
 
-  return applyFeedCounts || applySavedCount;
+  return (
+    countsResult.status === 'fulfilled' || savedResult.status === 'fulfilled'
+  );
 };
 
 const applySidebarSnapshot = (
@@ -162,40 +140,27 @@ const applySidebarSnapshot = (
     countsResult,
     savedResult,
   ]: SidebarSnapshotResults,
-  startEpochs: Readonly<Record<SnapshotField, number>>,
   countsAllowed: boolean
 ): boolean => {
-  if (
-    feedsResult.status === 'fulfilled' &&
-    startEpochs.feeds === fieldEpochs.feeds
-  ) {
+  if (feedsResult.status === 'fulfilled') {
     feedsLoaded = true;
     setFeeds(feedsResult.value);
   }
-  if (
-    foldersResult.status === 'fulfilled' &&
-    startEpochs.folders === fieldEpochs.folders
-  ) {
+
+  if (foldersResult.status === 'fulfilled') {
     setFolders(foldersResult.value);
   }
-  const countsApplied =
-    countsAllowed &&
-    applyCountsSnapshot(countsResult, savedResult, startEpochs);
 
+  const countsApplied =
+    countsAllowed && applyCountsSnapshot(countsResult, savedResult);
   flush();
+
   return countsApplied;
 };
 
-const refreshOwner = createSidebarRefresh({
-  captureEpochs,
-  hasEpochChanged,
-  applySnapshot: applySidebarSnapshot,
-});
+const refreshOwner = createSidebarRefresh(applySidebarSnapshot);
 
-/** `LIB-RELOAD-1`: entering/switching a scope refreshes feeds, folders and unread counts.
- * Coalesces concurrent read requests under one owner, skips fields invalidated by local mutations
- * during flight, and preserves partial-success behavior.
- */
+/** `LIB-RELOAD-1`: entering/switching a scope refreshes feeds, folders and unread counts. */
 export const refreshSidebar = (): Promise<void> => refreshOwner.refresh();
 
 /** Requests a fresh sidebar snapshot after a server-side write, scheduling at most one trailing
@@ -237,14 +202,14 @@ export const expandFolder = (folderId: string): void => {
 };
 
 export const adjustSavedUnread = (delta: number): void => {
-  fieldEpochs.savedCount += 1;
+  refreshOwner.markStale();
   setSavedUnreadSignal((count) => Math.max(0, count + delta));
 };
 
 const updateUnreadMap = (
   update: (map: Readonly<Record<string, number>>) => Record<string, number>
 ) => {
-  fieldEpochs.feedCounts += 1;
+  refreshOwner.markStale();
   setFeedUnreadMap((map) => update(map));
 };
 
@@ -270,25 +235,20 @@ export const clearFeedUnread = (feedId: string): void => {
 };
 
 export const updateFeedLocal = (feedId: string, patch: Partial<Feed>): void => {
-  fieldEpochs.feeds += 1;
+  refreshOwner.markStale();
   setFeeds((current) =>
     current.map((feed) => (feed.id === feedId ? { ...feed, ...patch } : feed))
   );
 };
 
 export const removeFeedLocal = (feedId: string): void => {
-  fieldEpochs.feeds += 1;
-  refreshOwner.markRerunNeeded();
-
   setFeeds((current) => current.filter((feed) => feed.id !== feedId));
   clearFeedUnread(feedId);
 };
 
 /** `FD-FOLDER-4`: deleting a folder keeps its feeds and moves them to the top level. */
 export const removeFolderLocal = (folderId: string): void => {
-  fieldEpochs.folders += 1;
-  fieldEpochs.feeds += 1;
-  refreshOwner.markRerunNeeded();
+  refreshOwner.markStale();
 
   setFolders((current) => current.filter((folder) => folder.id !== folderId));
   setFeeds((current) =>
@@ -304,10 +264,6 @@ export const removeFolderLocal = (folderId: string): void => {
 };
 
 export const clearSidebarState = (): void => {
-  fieldEpochs.feeds += 1;
-  fieldEpochs.folders += 1;
-  fieldEpochs.feedCounts += 1;
-  fieldEpochs.savedCount += 1;
   feedsLoaded = false;
   refreshOwner.clear();
   setFeeds([]);

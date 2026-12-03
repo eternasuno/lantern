@@ -9,9 +9,8 @@
 import { flush } from 'solid-js';
 import type { FeedItem, SavedPage } from '../api';
 import { errorCodeOf, feedItemsApi, savedPagesApi } from '../api';
-import type { LibraryArticle } from './library-store';
+import type { LibraryArticle, RecordSnapshot } from './library-store';
 import * as store from './library-store';
-import { beginRecordSnapshot } from './read-sync';
 import type { LibraryScope } from './scope';
 
 const isCurrent = (generation: number): boolean =>
@@ -26,7 +25,6 @@ const CONTENT_BATCH_SIZE = 200;
 let desiredRange: RenderedRange | null = null;
 let windowRequest: WindowRequest | null = null;
 let refreshVersion = 0;
-let awaitingLayout = false;
 
 const expandedWindow = (range: RenderedRange | null): RenderedRange | null => {
   const count = store.rowIds().length;
@@ -42,7 +40,7 @@ const applyWindowBatch = (
   ids: ReadonlyArray<string>,
   items: ReadonlyArray<FeedItem | SavedPage>,
   kind: LibraryArticle['kind'],
-  seq: number,
+  snapshot: RecordSnapshot,
   stale: boolean,
   boundary: string | null
 ): void => {
@@ -57,13 +55,13 @@ const applyWindowBatch = (
     if (item !== undefined) received.push(store.toLibraryArticle(kind, item));
     else if (
       boundary === store.listBoundary() &&
-      !store.hasNewerRecord(id, seq)
+      !store.hasNewerRecord(id, snapshot.seq)
     )
       omitted.push(id);
   }
 
   store.removeListIds(omitted);
-  store.mergeWindowRecords(received, seq, stale);
+  store.mergeWindowRecords(received, snapshot, stale);
   flush();
 };
 
@@ -75,24 +73,20 @@ const loadWindowBatch = async (
 ): Promise<void> => {
   const version = refreshVersion;
   const boundary = store.listBoundary();
-  const snapshot = beginRecordSnapshot();
-  try {
-    const { items } = await (scope.kind === 'later'
-      ? savedPagesApi.byIds(ids, { signal })
-      : feedItemsApi.byIds(ids, { signal }));
-    if (!isCurrent(generation)) return;
+  const snapshot = store.recordSnapshot();
+  const { items } = await (scope.kind === 'later'
+    ? savedPagesApi.byIds(ids, { signal })
+    : feedItemsApi.byIds(ids, { signal }));
+  if (!isCurrent(generation)) return;
 
-    applyWindowBatch(
-      ids,
-      items,
-      store.articleKindOf(scope),
-      snapshot.seq,
-      version !== refreshVersion,
-      boundary
-    );
-  } finally {
-    snapshot.release();
-  }
+  applyWindowBatch(
+    ids,
+    items,
+    store.articleKindOf(scope),
+    snapshot,
+    version !== refreshVersion,
+    boundary
+  );
 };
 
 const nextBatch = (
@@ -141,7 +135,7 @@ const runWindow = async (controller: AbortController): Promise<void> => {
   let range = desiredRange;
   let version = refreshVersion;
   try {
-    while (isCurrent(generation) && !awaitingLayout) {
+    while (isCurrent(generation)) {
       if (!isDesired(range, version)) {
         range = desiredRange;
         version = refreshVersion;
@@ -179,7 +173,6 @@ const runWindow = async (controller: AbortController): Promise<void> => {
 export const startWindow = (): void => {
   if (
     windowRequest !== null ||
-    awaitingLayout ||
     store.listBoundary() === null ||
     expandedWindow(desiredRange) === null
   )
@@ -206,32 +199,12 @@ export const refreshWindow = (): void => {
   startWindow();
 };
 
-export const refreshWindowAfterLayout = (): void => {
-  awaitingLayout = true;
-  refreshWindow();
-  const generation = store.requestState.generation;
-  // Scroll events from anchor restoration and their range reports run during rendering.
-  requestAnimationFrame(() => {
-    setTimeout(() => {
-      if (!isCurrent(generation)) return;
-
-      awaitingLayout = false;
-      startWindow();
-    }, 0);
-  });
-};
-
-/**
- * Aborts the in-flight content request but keeps the desired range for the next request. Also
- * ends a layout wait from the previous generation, whose frame callback no longer clears it.
- */
+/** Aborts the in-flight content request and keeps the desired range for the next request. */
 export const abortWindow = (): void => {
-  awaitingLayout = false;
   windowRequest?.controller.abort();
 };
 
 export const resetWindow = (): void => {
-  awaitingLayout = false;
   desiredRange = null;
   windowRequest?.controller.abort();
 };

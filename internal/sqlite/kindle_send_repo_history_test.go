@@ -21,7 +21,7 @@ func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
 	configureDailyScheduleForTest(t, store, domain.KindleSchedule{Hour: 9, Minute: 0, Timezone: "UTC"}, day(1).Add(-2*time.Hour))
 
 	for _, scheduledAt := range []time.Time{day(1), day(2)} {
-		claimed, err := repo.ClaimDueSend(ctx, domain.NewID(), scheduledAt, false)
+		claimed, err := repo.ClaimDueSend(ctx, domain.NewID(), scheduledAt)
 		if err != nil || !claimed.Claimed {
 			t.Fatalf("ClaimDueSend(%v) = (%+v, %v), want a claim", scheduledAt, claimed, err)
 		}
@@ -71,7 +71,7 @@ func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
 	// The next send time lives in kindle_schedule, so pruned history cannot make a fired occurrence due again.
 	requireNextSendAt(t, store, ptrTime(day(3)))
 
-	again, err := repo.ClaimDueSend(ctx, domain.NewID(), day(2).Add(time.Hour), false)
+	again, err := repo.ClaimDueSend(ctx, domain.NewID(), day(2).Add(time.Hour))
 	if err != nil || again.Claimed {
 		t.Fatalf("ClaimDueSend() after pruning = (%+v, %v), want no claim", again, err)
 	}

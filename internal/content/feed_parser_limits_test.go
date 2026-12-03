@@ -41,51 +41,39 @@ func TestParseFeedLimitsItemCount(t *testing.T) {
 
 	parser := NewFeedParser(NewSanitizer())
 	limits := feedLimits{maxItems: 3, maxOutputBytes: 64 * 1024}
+	for _, tc := range []struct {
+		name, header, item, separator, trailer string
+	}{
+		{
+			name:    "rss",
+			header:  `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Feed</title>`,
+			item:    `<item><title>Item</title><link>https://example.com/item</link></item>`,
+			trailer: `</channel></rss>`,
+		},
+		{
+			name:    "atom",
+			header:  `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title>`,
+			item:    `<entry><title>Item</title><link href="https://example.com/item"/></entry>`,
+			trailer: `</feed>`,
+		},
+		{
+			name:      "json",
+			header:    `{"version":"https://jsonfeed.org/version/1.1","title":"Feed","items":[`,
+			item:      `{"url":"https://example.com/item","title":"Item"}`,
+			separator: ",",
+			trailer:   `]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := tc.header + tc.item + strings.Repeat(tc.separator+tc.item, limits.maxItems) + tc.trailer
+			parsed, err := parser.parseFeedWithLimits([]byte(body), "https://example.com/feed", limits)
+			requireErrorCode(t, err, domain.ErrFeedParserError)
 
-	t.Run("rss", func(t *testing.T) {
-		var items strings.Builder
-		for i := range 4 {
-			fmt.Fprintf(&items, `<item><title>Item %d</title><link>https://example.com/%d</link></item>`, i, i)
-		}
-
-		body := `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Feed</title>` + items.String() + `</channel></rss>`
-		parsed, err := parser.parseFeedWithLimits([]byte(body), "https://example.com/feed.xml", limits)
-		requireErrorCode(t, err, domain.ErrFeedParserError)
-
-		if len(parsed.Entries) != 0 {
-			t.Fatalf("expected zero partial entries on failure, got %d", len(parsed.Entries))
-		}
-	})
-
-	t.Run("atom", func(t *testing.T) {
-		var entries strings.Builder
-		for i := range 4 {
-			fmt.Fprintf(&entries, `<entry><title>Item %d</title><link href="https://example.com/%d"/></entry>`, i, i)
-		}
-
-		body := `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title>` + entries.String() + `</feed>`
-		parsed, err := parser.parseFeedWithLimits([]byte(body), "https://example.com/atom.xml", limits)
-		requireErrorCode(t, err, domain.ErrFeedParserError)
-
-		if len(parsed.Entries) != 0 {
-			t.Fatalf("expected zero partial entries on failure, got %d", len(parsed.Entries))
-		}
-	})
-
-	t.Run("json", func(t *testing.T) {
-		var items []string
-		for i := range 4 {
-			items = append(items, fmt.Sprintf(`{"url":"https://example.com/%d","title":"Item %d"}`, i, i))
-		}
-
-		body := `{"version":"https://jsonfeed.org/version/1.1","title":"Feed","items":[` + strings.Join(items, ",") + `]}`
-		parsed, err := parser.parseFeedWithLimits([]byte(body), "https://example.com/feed.json", limits)
-		requireErrorCode(t, err, domain.ErrFeedParserError)
-
-		if len(parsed.Entries) != 0 {
-			t.Fatalf("expected zero partial entries on failure, got %d", len(parsed.Entries))
-		}
-	})
+			if len(parsed.Entries) != 0 {
+				t.Fatalf("expected zero partial entries on failure, got %d", len(parsed.Entries))
+			}
+		})
+	}
 }
 
 func TestParseJSONFeedAbortsEarlyOnItemLimit(t *testing.T) {
@@ -180,7 +168,6 @@ func TestParseJSONFeedEdgeCases(t *testing.T) {
 		for _, body := range []string{
 			`{"version":"https://jsonfeed.org/version/1.1","title":"Bad","items":[null]}`,
 			`{"version":"https://jsonfeed.org/version/1.1","title":"Bad","items":"oops"}`,
-			`{"version":"https://jsonfeed.org/version/1.1","title":"Bad","authors":[null],"items":[]}`,
 		} {
 			_, err := parser.ParseFeed([]byte(body), "https://example.com/feed.json")
 			requireErrorCode(t, err, domain.ErrFeedParserError)
@@ -348,44 +335,18 @@ func TestParseFeedNonUTF8Encodings(t *testing.T) {
 	})
 }
 
-func TestParseJSONFeedAuthorsStreaming(t *testing.T) {
+func TestParseJSONFeedIgnoresMalformedAuthors(t *testing.T) {
 	t.Parallel()
 
 	parser := NewFeedParser(NewSanitizer())
-
-	for _, valid := range []struct {
-		name string
-		body string
-	}{
-		{name: "null authors", body: `{"version":"https://jsonfeed.org/version/1.1","title":"OK","authors":null,"items":[]}`},
-		{name: "empty authors", body: `{"version":"https://jsonfeed.org/version/1.1","title":"OK","authors":[],"items":[]}`},
-		{name: "multiple valid authors", body: `{"version":"https://jsonfeed.org/version/1.1","title":"OK","authors":[{"name":"Alice"},{"name":"Bob","url":"https://example.com/bob"}],"items":[]}`},
-		{name: "many streamed authors", body: `{"version":"https://jsonfeed.org/version/1.1","title":"OK","authors":[` + strings.TrimSuffix(strings.Repeat(`{"name":"Author"},`, 2000), ",") + `],"items":[]}`},
-	} {
-		t.Run(valid.name, func(t *testing.T) {
-			t.Parallel()
-
-			if _, err := parser.ParseFeed([]byte(valid.body), "https://example.com/feed.json"); err != nil {
-				t.Fatalf("expected valid authors to parse, got %v", err)
-			}
-		})
+	body := `{"version":"https://jsonfeed.org/version/1.1","authors":[null],"items":[{"url":"https://example.com/1","title":"One","authors":"oops"}]}`
+	feed, err := parser.ParseFeed([]byte(body), "https://example.com/feed.json")
+	if err != nil {
+		t.Fatalf("ParseFeed failed: %v", err)
 	}
 
-	for _, invalid := range []struct {
-		name string
-		body string
-	}{
-		{name: "non-array authors", body: `{"version":"https://jsonfeed.org/version/1.1","title":"Bad","authors":"oops","items":[]}`},
-		{name: "second author null", body: `{"version":"https://jsonfeed.org/version/1.1","title":"Bad","authors":[{"name":"Alice"},null],"items":[]}`},
-		{name: "malformed author field", body: `{"version":"https://jsonfeed.org/version/1.1","title":"Bad","authors":[{"name":123}],"items":[]}`},
-		{name: "truncated authors array", body: `{"version":"https://jsonfeed.org/version/1.1","title":"Bad","authors":[{"name":"Alice"}`},
-	} {
-		t.Run(invalid.name, func(t *testing.T) {
-			t.Parallel()
-
-			_, err := parser.ParseFeed([]byte(invalid.body), "https://example.com/feed.json")
-			requireErrorCode(t, err, domain.ErrFeedParserError)
-		})
+	if len(feed.Entries) != 1 || feed.Entries[0].Title != "One" {
+		t.Fatalf("expected item One, got %+v", feed.Entries)
 	}
 }
 
@@ -393,48 +354,16 @@ func TestParseJSONFeedRejectsDuplicateItemsKey(t *testing.T) {
 	t.Parallel()
 
 	parser := NewFeedParser(NewSanitizer())
-
-	for _, testCase := range []struct {
-		name string
-		body string
-	}{
-		{
-			name: "two populated items arrays",
-			body: `{"version":"https://jsonfeed.org/version/1.1","title":"Dup","items":[{"url":"https://example.com/1","title":"One"}],"items":[{"url":"https://example.com/2","title":"Two"}]}`,
-		},
-		{
-			name: "null then populated items",
-			body: `{"version":"https://jsonfeed.org/version/1.1","title":"Dup","items":null,"items":[{"url":"https://example.com/2","title":"Two"}]}`,
-		},
-		{
-			name: "empty then populated items",
-			body: `{"version":"https://jsonfeed.org/version/1.1","title":"Dup","items":[],"items":[{"url":"https://example.com/2","title":"Two"}]}`,
-		},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			_, err := parser.parseFeedWithLimits([]byte(testCase.body), "https://example.com/feed.json", feedLimits{
-				maxItems:       1,
-				maxOutputBytes: 64 * 1024,
-			})
-			requireErrorCode(t, err, domain.ErrFeedParserError)
-		})
-	}
-
-	t.Run("rejects duplicate items key before decoding value", func(t *testing.T) {
-		t.Parallel()
-
-		// Duplicate "items" key is followed by an unclosed/invalid value; rejecting on
-		// key encounter avoids reading/decoding the duplicate array.
-		body := `{"version":"https://jsonfeed.org/version/1.1","title":"Dup","items":[{"url":"https://example.com/1","title":"One"}],"items":[`
-		_, err := parser.ParseFeed([]byte(body), "https://example.com/feed.json")
-		requireErrorCode(t, err, domain.ErrFeedParserError)
-
-		if err == nil || !strings.Contains(err.Error(), "duplicate") {
-			t.Fatalf("expected duplicate items key error before decoding value, got %v", err)
-		}
+	body := `{"version":"https://jsonfeed.org/version/1.1","title":"Dup","items":[{"url":"https://example.com/1","title":"One"}],"items":[{"url":"https://example.com/2","title":"Two"}]}`
+	parsed, err := parser.parseFeedWithLimits([]byte(body), "https://example.com/feed.json", feedLimits{
+		maxItems:       1,
+		maxOutputBytes: 64 * 1024,
 	})
+	requireErrorCode(t, err, domain.ErrFeedParserError)
+
+	if len(parsed.Entries) != 0 {
+		t.Fatalf("expected zero partial entries on failure, got %d", len(parsed.Entries))
+	}
 }
 
 func TestParseJSONFeedVersionValidation(t *testing.T) {

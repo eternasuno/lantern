@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
-import { apiCallCount, loadLater, mockSidebar } from './support/mark-all-mocks';
+import { loadLater, mockSidebar } from './support/mark-all-mocks';
 import {
   createStateTestContext,
   feedOrder,
@@ -8,6 +8,7 @@ import {
   makeItem,
   makePage,
   mountTestWindow,
+  requireArticle,
   uuid,
   waitForWindow,
 } from './support/state-fixture';
@@ -33,9 +34,9 @@ it('waits for earlier toggles and holds later toggles until mark-all finishes', 
   const lastWrite = deferResult(setRead);
   mockSidebar(ctx.api, 1);
 
-  const pPrior = state.toggleArticleRead(B1, true);
+  const pPrior = state.toggleArticleRead(requireArticle(state, B1), true);
   const marking = state.markScopeAllRead({ kind: 'later' });
-  const pLater = state.toggleArticleRead(B2, false);
+  const pLater = state.toggleArticleRead(requireArticle(state, B2), false);
   solid.flush();
 
   expect(setRead).toHaveBeenCalledExactlyOnceWith(B1, true);
@@ -132,7 +133,8 @@ it('mark-all: toasts and skips write and reload when the fallback count fetch fa
   await state.markScopeAllRead({ kind: 'later' });
   solid.flush();
 
-  expect(apiCallCount(ctx.api)).toBe(1);
+  expect(savedPagesApi.markAllRead).not.toHaveBeenCalled();
+  expect(savedPagesApi.order).not.toHaveBeenCalled();
   expect(savedPagesApi.unreadCount).toHaveBeenCalledExactlyOnceWith();
   expect(state.isMarkingScope({ kind: 'later' })).toBe(false);
   expect(ui.currentToast()?.message).toBe(
@@ -157,7 +159,6 @@ it('reloads the open /all list from page one when a sidebar mark-all marks one f
   const items = [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })];
   vi.mocked(feedItemsApi.order).mockResolvedValueOnce(feedOrder(items, B2));
   vi.mocked(feedItemsApi.byIds).mockResolvedValueOnce({ items });
-  const before = apiCallCount(ctx.api);
   await state.markScopeAllRead({ kind: 'feed', feedId: uuid(1001) });
   solid.flush();
 
@@ -166,7 +167,7 @@ it('reloads the open /all list from page one when a sidebar mark-all marks one f
     uuid(1001),
     uuid(0)
   );
-  expect(apiCallCount(ctx.api)).toBe(before + 3);
+  expect(feedItemsApi.byIds).toHaveBeenCalledTimes(2);
   expect(feedItemsApi.order).toHaveBeenNthCalledWith(2, { unread: false });
   expect(
     vi.mocked(feedItemsApi.order).mock.invocationCallOrder[1]
@@ -226,7 +227,6 @@ it('mark-all: does nothing and shows no toast if session clears while pending', 
   });
   const { ApiError, savedPagesApi } = ctx.api;
   const pendingReq = deferResult(savedPagesApi.markAllRead);
-  const before = apiCallCount(ctx.api);
   const marking = state.markScopeAllRead({ kind: 'later' });
   solid.flush();
   expect(state.isMarkingScope({ kind: 'later' })).toBe(true);
@@ -239,6 +239,8 @@ it('mark-all: does nothing and shows no toast if session clears while pending', 
   await marking;
   solid.flush();
 
-  expect(apiCallCount(ctx.api)).toBe(before + 1);
+  expect(savedPagesApi.markAllRead).toHaveBeenCalledTimes(1);
+  expect(savedPagesApi.order).toHaveBeenCalledTimes(1);
+  expect(savedPagesApi.unreadCount).not.toHaveBeenCalled();
   expect(ui.currentToast()).toBeNull();
 });

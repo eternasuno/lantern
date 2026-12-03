@@ -35,12 +35,6 @@ type opmlXMLOutline struct {
 	Outlines []opmlXMLOutline `xml:"outline"`
 }
 
-type opmlWalkState struct {
-	document    OPMLDocument
-	seenFeeds   map[string]struct{}
-	seenFolders map[string]struct{}
-}
-
 func ParseOPML(data []byte) (OPMLDocument, error) {
 	payload := bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
 	if err := validateOPMLPayload(payload); err != nil {
@@ -56,13 +50,10 @@ func ParseOPML(data []byte) (OPMLDocument, error) {
 		return OPMLDocument{}, NewError(ErrInvalidOpml, errors.New("opml body is missing"))
 	}
 
-	state := opmlWalkState{
-		seenFeeds:   make(map[string]struct{}, len(parsed.Body.Outlines)),
-		seenFolders: make(map[string]struct{}, len(parsed.Body.Outlines)),
-	}
-	state.walk(parsed.Body.Outlines, nil)
+	var document OPMLDocument
+	document.walk(parsed.Body.Outlines, nil)
 
-	return state.document, nil
+	return document, nil
 }
 
 type opmlTokenValidator struct {
@@ -109,12 +100,8 @@ func (v *opmlTokenValidator) handleToken(tok xml.Token, raw []byte) error {
 	case xml.EndElement:
 		v.depth--
 	case xml.CharData:
-		if v.depth == 0 && !isXMLWhitespacePair(typed, raw) {
-			if v.seenRoot {
-				return NewError(ErrInvalidOpml, errors.New("unexpected content after the opml root element"))
-			}
-
-			return NewError(ErrInvalidOpml, errors.New("unexpected content before the opml root element"))
+		if v.depth == 0 && len(bytes.Trim(raw, " \t\r\n")) != 0 {
+			return NewError(ErrInvalidOpml, errors.New("unexpected text outside the opml root element"))
 		}
 	}
 
@@ -179,28 +166,29 @@ func opmlHasDuplicateAttr(attrs []xml.Attr) bool {
 	return false
 }
 
-func (s *opmlWalkState) walk(outlines []opmlXMLOutline, folder *string) {
+func (d *OPMLDocument) walk(outlines []opmlXMLOutline, folder *string) {
 	for _, outline := range outlines {
-		s.processOutline(outline, folder)
+		d.processOutline(outline, folder)
 	}
 }
 
-func (s *opmlWalkState) processOutline(outline opmlXMLOutline, folder *string) {
+func (d *OPMLDocument) processOutline(outline opmlXMLOutline, folder *string) {
 	rawXMLURL, hasXMLURL := opmlAttribute(outline.Attrs, "xmlUrl")
 	if hasXMLURL {
-		s.addFeed(outline, rawXMLURL, folder)
-		s.walk(outline.Outlines, folder)
+		d.addFeed(outline, rawXMLURL, folder)
+		d.walk(outline.Outlines, folder)
 
 		return
 	}
 
 	if isInvalidEmptyRSSOutline(outline) {
 		// A feed outline without any url is invalid; it must not become a folder.
-		s.document.SkippedInvalid++
+		d.SkippedInvalid++
+
 		return
 	}
 
-	s.walk(outline.Outlines, opmlFolderName(outline, folder, &s.document, s.seenFolders))
+	d.walk(outline.Outlines, opmlFolderName(outline, folder, d))
 }
 
 func isInvalidEmptyRSSOutline(outline opmlXMLOutline) bool {
@@ -209,38 +197,19 @@ func isInvalidEmptyRSSOutline(outline opmlXMLOutline) bool {
 	return strings.EqualFold(strings.TrimSpace(outlineType), "rss") && len(outline.Outlines) == 0
 }
 
-func (s *opmlWalkState) addFeed(outline opmlXMLOutline, rawXMLURL string, folder *string) {
+func (d *OPMLDocument) addFeed(outline opmlXMLOutline, rawXMLURL string, folder *string) {
 	feedURL, err := ParseNormalizedURL(rawXMLURL, ErrFeedUrlInvalid)
 	if err != nil {
-		s.document.SkippedInvalid++
+		d.SkippedInvalid++
+
 		return
 	}
 
-	if _, duplicate := s.seenFeeds[feedURL.Raw()]; duplicate {
-		s.document.SkippedInvalid++
-		return
-	}
-
-	s.seenFeeds[feedURL.Raw()] = struct{}{}
-	s.document.Feeds = append(s.document.Feeds, OPMLFeedInput{
+	d.Feeds = append(d.Feeds, OPMLFeedInput{
 		URL:        feedURL,
 		Title:      opmlFeedTitle(outline, feedURL),
 		FolderName: folder,
 	})
-}
-
-func isXMLWhitespacePair(charData []byte, raw []byte) bool {
-	return isXMLWhitespace(charData) && isXMLWhitespace(raw)
-}
-
-func isXMLWhitespace(data []byte) bool {
-	for _, b := range data {
-		if b != ' ' && b != '\t' && b != '\r' && b != '\n' {
-			return false
-		}
-	}
-
-	return true
 }
 
 func ExportOPML(folders []OPMLExportFolder, topFeeds []Feed) ([]byte, error) {
@@ -317,7 +286,7 @@ func opmlFeedOutline(feed Feed) opmlXMLOutline {
 	}}
 }
 
-func opmlFolderName(outline opmlXMLOutline, parent *string, document *OPMLDocument, seen map[string]struct{}) *string {
+func opmlFolderName(outline opmlXMLOutline, parent *string, document *OPMLDocument) *string {
 	name := opmlOptionalAttribute(outline.Attrs, "text")
 	if name == "" {
 		name = opmlOptionalAttribute(outline.Attrs, "title")
@@ -328,10 +297,7 @@ func opmlFolderName(outline opmlXMLOutline, parent *string, document *OPMLDocume
 		return parent
 	}
 
-	if _, ok := seen[name]; !ok {
-		seen[name] = struct{}{}
-		document.Folders = append(document.Folders, name)
-	}
+	document.Folders = append(document.Folders, name)
 
 	return &name
 }

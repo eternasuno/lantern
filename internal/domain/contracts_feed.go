@@ -127,7 +127,6 @@ type FeedRepository interface {
 	ClaimDueRefresh(ctx context.Context, attemptID string, now time.Time) (*Feed, error)
 	SucceedRefresh(ctx context.Context, attemptID string, feedID string, meta FeedSyncMeta, entries []ParsedFeedEntry, finishedAt, nextRefreshAt time.Time) error
 	FailRefresh(ctx context.Context, attemptID string, feedID string, errSummary string, finishedAt, nextRefreshAt time.Time) error
-	ReleaseRefresh(ctx context.Context, attemptID string, feedID string) error
 	ImportOPML(ctx context.Context, doc OPMLDocument, now time.Time) (OPMLImportResult, error)
 	ExportOPML(ctx context.Context) ([]OPMLExportFolder, []Feed, error)
 }

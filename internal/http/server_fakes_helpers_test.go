@@ -18,16 +18,8 @@ func (r *failingSavedPageRepo) Snapshot(context.Context, domain.SnapshotParams) 
 	return nil, r.err
 }
 
-func (r *failingSavedPageRepo) GetByIDs(context.Context, []string) ([]domain.SavedPage, error) {
-	return nil, r.err
-}
-
 func (r *failingSavedPageRepo) Create(context.Context, domain.SavedPage) (domain.SavedPage, error) {
 	return domain.SavedPage{}, r.err
-}
-
-func (r *failingSavedPageRepo) UnreadCount(context.Context, string) (int, error) {
-	return 0, r.err
 }
 
 // Adapter doubles used by the HTTP handlers for network, parsing, and worker observation.

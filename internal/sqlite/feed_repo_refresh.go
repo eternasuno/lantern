@@ -115,70 +115,24 @@ func (r *FeedRepo) FailRefresh(ctx context.Context, attemptID string, feedID str
 	return nil
 }
 
-// ReleaseRefresh drops the running attempt without an outcome, so the feed stays
-// due and its aggregates are unchanged.
-func (r *FeedRepo) ReleaseRefresh(ctx context.Context, attemptID string, feedID string) error {
-	if _, err := r.write.ExecContext(ctx, releaseFeedRefreshQuery, attemptID, feedID, string(domain.FeedRefreshRunning)); err != nil {
-		return domain.NewError(domain.ErrFeedRepositoryError, err)
-	}
-
-	return nil
-}
-
 // RecoverRunningRefreshes marks attempts left running by a previous process as
 // failed. The feed schedule is untouched, so those feeds stay due.
 func (r *FeedRepo) RecoverRunningRefreshes(ctx context.Context, now time.Time) error {
 	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
-		feedIDs, err := interruptRunningRefreshes(ctx, tx, now)
-		if err != nil {
+		running := string(domain.FeedRefreshRunning)
+		if _, err := tx.ExecContext(ctx, pruneRecoveringRefreshesQuery, running, feedRefreshLimit); err != nil {
 			return err
 		}
 
-		for _, feedID := range feedIDs {
-			if err := pruneFeedRefresh(ctx, tx, feedID); err != nil {
-				return err
-			}
-		}
+		_, err := tx.ExecContext(ctx, interruptFeedRefreshesQuery, string(domain.FeedRefreshFailed), interruptedRefreshError, timeToMillis(now), running)
 
-		return nil
+		return err
 	})
 	if err != nil {
 		return wrapRepositoryError(err, domain.ErrFeedRepositoryError)
 	}
 
 	return nil
-}
-
-func interruptRunningRefreshes(ctx context.Context, tx *sql.Tx, now time.Time) ([]string, error) {
-	rows, err := tx.QueryContext(
-		ctx,
-		interruptFeedRefreshesQuery,
-		string(domain.FeedRefreshFailed),
-		interruptedRefreshError,
-		timeToMillis(now),
-		string(domain.FeedRefreshRunning),
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	defer closeRows(rows)
-
-	feedIDs := []string{}
-	for rows.Next() {
-		var feedID string
-		if err := rows.Scan(&feedID); err != nil {
-			return nil, err
-		}
-
-		feedIDs = append(feedIDs, feedID)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return feedIDs, nil
 }
 
 // finishFeedRefresh reports whether the attempt was still running; false means

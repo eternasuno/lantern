@@ -7,7 +7,7 @@ import { flush } from 'solid-js';
 import { showToast } from '../ui';
 import { errorText } from './errorText';
 import type { LibraryArticle } from './library-store';
-import { articleById } from './library-store';
+import { refreshWindow } from './library-window';
 import { settleFailure, settleSuccess } from './read-sync-settle';
 import type {
   BarrierItem,
@@ -18,10 +18,7 @@ import type {
   UnknownReadTarget,
 } from './read-sync-state';
 import {
-  activeSnapshots,
-  ambiguousIds,
   applyBarrierSettlement,
-  barrierStamps,
   drainListeners,
   ensureEntry,
   entries,
@@ -30,15 +27,14 @@ import {
   queueState,
   resolveWaiters,
   setDisplay,
-  targetOf,
 } from './read-sync-state';
 import {
   isAmbiguousError,
-  recoverReadSnapshots,
   sendMarkIdsRead,
   sendSetRead,
 } from './read-sync-transport';
 import { onSessionCleared } from './session';
+import { refreshSidebar } from './sidebar';
 
 export type {
   BarrierOutcome,
@@ -48,11 +44,7 @@ export type {
   ReadTarget,
   UnknownReadTarget,
 } from './read-sync-state';
-export {
-  beginRecordSnapshot,
-  mergeSnapshotRead,
-  targetOf,
-} from './read-sync-state';
+export { targetOf } from './read-sync-state';
 
 const MARK_IDS_CHUNK_SIZE = 200;
 
@@ -199,19 +191,30 @@ const executeBarrierStep = async (
   if (sentEpoch !== queueState.epoch) return;
 
   queueState.activeBarrier = null;
+  queueState.readRevision += 1;
   if (outcome !== 'failed') applyBarrierSettlement(item.barrier, outcome);
   item.resolve(outcome);
 };
 
 const drainQueue = (): void => {
   queueState.dispatching = false;
-  recoverReadSnapshots();
+  for (const [id, entry] of entries) {
+    if (isEntryIdle(entry)) entries.delete(id);
+  }
+
+  const refresh = queueState.refreshAfterDrain;
+  queueState.refreshAfterDrain = false;
   for (const cb of [...drainListeners]) {
     try {
       cb();
     } catch {
       // Listener errors must not block subsequent drain callbacks.
     }
+  }
+
+  if (refresh) {
+    refreshWindow();
+    void refreshSidebar();
   }
 };
 
@@ -264,25 +267,17 @@ export const requestRead = (
   return settled;
 };
 
-const withCachedPrior = (target: ReadTarget | UnknownReadTarget) => {
-  if (target.read !== undefined) return target;
-
-  const article = articleById(target.id);
-  return article === null ? target : targetOf(article);
-};
-
 /** Marks `targets` read, adjusting counts only for rows with a known prior state. */
 export const requestReadMany = (
   targets: ReadonlyArray<ReadTarget | UnknownReadTarget>
 ): void => {
   let changed = false;
   for (const target of targets) {
-    const current = withCachedPrior(target);
-    const existing = entries.get(current.id);
-    if (current.read !== undefined && (existing?.display ?? current.read))
+    const existing = entries.get(target.id);
+    if (target.read !== undefined && (existing?.display ?? target.read))
       continue;
 
-    const entry = ensureEntry(current);
+    const entry = ensureEntry(target);
     if (setDisplay(target.id, entry, true)) changed = true;
     entry.queuedCount += 1;
     queueState.mutationEpoch += 1;
@@ -316,9 +311,7 @@ export const onQueueDrained = (cb: () => void): (() => void) => {
 const clearReadSyncState = (): void => {
   queueState.epoch += 1;
   queueState.dispatching = false;
-  activeSnapshots.clear();
-  barrierStamps.length = 0;
-  ambiguousIds.clear();
+  queueState.refreshAfterDrain = false;
   const runningBarrier = queueState.activeBarrier;
   queueState.activeBarrier = null;
   runningBarrier?.resolve('cleared');

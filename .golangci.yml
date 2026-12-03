@@ -109,6 +109,7 @@ linters:
             - github.com/eternasuno/lantern/internal/domain
             - github.com/google/uuid
             - golang.org/x/net/html
+            - golang.org/x/sync/semaphore
         mail:
           files:
             - "**/internal/mail/*.go"

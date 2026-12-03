@@ -11,7 +11,7 @@ import (
 
 var errShutdownDeadline = errors.New("shutdown deadline exceeded")
 
-func shutdownAll(server *http.Server, tracker *handlerTracker, handler ShutdownHandler, stopWorkers func(), timeout time.Duration) error {
+func shutdownAll(server *http.Server, tracker *handlerTracker, stopWorkers func(), timeout time.Duration) error {
 	rootCtx, cancelRoot := context.WithTimeout(context.Background(), timeout)
 	defer cancelRoot()
 
@@ -33,21 +33,12 @@ func shutdownAll(server *http.Server, tracker *handlerTracker, handler ShutdownH
 		slog.Error("http handler shutdown failed", "error", handlerErr)
 	}
 
-	extractCtx, cancelExtract := context.WithDeadline(rootCtx, start.Add(timeout*5/6))
-	defer cancelExtract()
-
-	extractionErr := handler.WaitExtractions(extractCtx)
-	if extractionErr != nil {
-		extractionErr = fmt.Errorf("wait for extractions: %w", extractionErr)
-		slog.Error("extraction shutdown failed", "error", extractionErr)
-	}
-
 	workerErr := stopWorkersWithContext(rootCtx, stopWorkers)
 	if workerErr != nil {
 		slog.Error("worker shutdown failed", "error", workerErr)
 	}
 
-	return errors.Join(shutdownErr, handlerErr, extractionErr, workerErr)
+	return errors.Join(shutdownErr, handlerErr, workerErr)
 }
 
 func stopWorkersWithContext(ctx context.Context, stopWorkers func()) error {

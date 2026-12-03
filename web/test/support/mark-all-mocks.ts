@@ -7,13 +7,6 @@ type StateTestContext = ReturnType<typeof createStateTestContext>;
 
 type Api = StateTestContext['api'];
 
-export const apiCallCount = (api: Api): number =>
-  Object.entries(api)
-    .filter(([name]) => name.endsWith('Api'))
-    .flatMap(([, methods]) => Object.values(methods))
-    .filter(vi.isMockFunction)
-    .reduce((count, method) => count + method.mock.calls.length, 0);
-
 export const mockSidebar = (api: Api, saved = 0): void => {
   const boundary = '019363b8-0000-7000-8000-000000000002';
   vi.mocked(api.feedsApi.list).mockResolvedValue([]);

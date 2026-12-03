@@ -15,6 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/eternasuno/lantern/internal/domain"
 	"github.com/eternasuno/lantern/internal/sqlite"
 )
 
@@ -101,7 +102,7 @@ func newHarnessWith(t *testing.T, configure func(*Config)) *harness {
 
 	cfg := Config{
 		AppPassword:   testPassword,
-		AppURL:        testAppURL,
+		AppOrigin:     domain.Origin{Scheme: "https", Host: "lantern.example.com", Port: "443"},
 		SessionSecret: []byte(testSessionSecret),
 		Now:           h.clock.Now,
 		HealthCheck:   func(ctx context.Context) error { return db.ReadDB().PingContext(ctx) },
@@ -126,12 +127,7 @@ func newHarnessWith(t *testing.T, configure func(*Config)) *harness {
 		configure(&cfg)
 	}
 
-	handler, err := NewServer(cfg)
-	if err != nil {
-		t.Fatalf("new server: %v", err)
-	}
-
-	h.handler = handler
+	h.handler = NewServer(cfg)
 
 	return h
 }

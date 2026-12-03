@@ -15,31 +15,15 @@ func measureArchiveSize(
 	maxBytes int64,
 ) (int64, error) {
 	lw := &limitCountWriter{limit: maxBytes}
-	writer := zip.NewWriter(lw)
+	err := writeArchive(ctx, lw, meta, func(writer *zip.Writer) error {
+		if err := writeZeroEntries(ctx, writer, existing); err != nil {
+			return err
+		}
 
-	if err := writeStaticAndNavEntries(ctx, writer, meta); err != nil {
-		return lw.count, err
-	}
+		return writeZeroEntries(ctx, writer, added)
+	})
 
-	if err := writeZeroEntries(ctx, writer, existing); err != nil {
-		return lw.count, err
-	}
-
-	if err := writeZeroEntries(ctx, writer, added); err != nil {
-		return lw.count, err
-	}
-
-	if err := writeStreamedZipEntry(writer, "OEBPS/content.opf", zip.Deflate, func(w io.Writer) error {
-		return writeOPF(w, meta)
-	}); err != nil {
-		return lw.count, err
-	}
-
-	if err := writer.Close(); err != nil {
-		return lw.count, wrapArchiveWriteError(err)
-	}
-
-	return lw.count, nil
+	return lw.count, err
 }
 
 func spooledEntryZipBytes(entry spooledEntry) int64 {
@@ -72,18 +56,11 @@ func estimateArchiveUpperBound(
 	anchoredSize int64,
 	spooledSinceAnchor int64,
 	navMetaSinceAnchor int64,
-	totalEntries int,
-	anchoredZip64 bool,
 ) int64 {
 	blocks := navMetaSinceAnchor/deflateStoredBlockStride + 1
 	navUpperBound := navMetaSinceAnchor + blocks*deflateBlockHeaderBytes + deflateFixedStreamSlack
 
-	var zip64Delta int64
-	if totalEntries >= zipMaxNonZip64Entries && !anchoredZip64 {
-		zip64Delta = zip64EOCDOverheadLen
-	}
-
-	return anchoredSize + spooledSinceAnchor + navUpperBound + zip64Delta
+	return anchoredSize + spooledSinceAnchor + navUpperBound + zip64EOCDOverheadLen
 }
 
 func measurementMargin(maxBytes int64) int64 {

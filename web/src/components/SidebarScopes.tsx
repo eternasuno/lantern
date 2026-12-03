@@ -28,7 +28,7 @@ function LaterScopeRow(props: { state: SidebarProps }): JSX.Element {
     >
       <ScopeMenuItems scope={{ kind: 'later' }} />
       <MenuDivider />
-      <MenuItem opensDialog icon="plus" onSelect={props.state.onRequestAddLink}>
+      <MenuItem icon="plus" onSelect={props.state.onRequestAddLink}>
         {t('later.addLinkTitle')}
       </MenuItem>
     </ScopeRow>

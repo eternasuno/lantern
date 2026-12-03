@@ -2,32 +2,12 @@ package worker
 
 import (
 	"context"
-	"github.com/eternasuno/lantern/internal/domain"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eternasuno/lantern/internal/domain"
 )
-
-// errorScript yields the scripted error for each successive call and then
-// repeats after; a nil entry means that call succeeds.
-type errorScript struct {
-	steps []error
-	after error
-	calls int
-}
-
-func (s *errorScript) next() error {
-	s.calls++
-
-	if len(s.steps) == 0 {
-		return s.after
-	}
-
-	err := s.steps[0]
-	s.steps = s.steps[1:]
-
-	return err
-}
 
 type claimedRefresh struct {
 	attemptID string
@@ -52,40 +32,27 @@ type failedRefresh struct {
 	nextRefreshAt time.Time
 }
 
-type releasedRefresh struct {
-	attemptID string
-	feedID    string
-}
-
-// fakeFeedRepository models the refresh queue: due feeds are claimed one at a
-// time, a claimed feed is running until it is succeeded, failed, or released,
-// and a released feed is due again. A failed write leaves the attempt running.
 type fakeFeedRepository struct {
 	domain.FeedRepository
 
-	mu      sync.Mutex
-	due     []domain.Feed
-	running map[string]domain.Feed
+	mu  sync.Mutex
+	due []domain.Feed
 
-	claimScript   errorScript
-	succeedScript errorScript
-	failScript    errorScript
-	releaseScript errorScript
+	claimErr   error
+	succeedErr error
+	failErr    error
 
-	claimFinished   chan struct{}
-	recorded        chan struct{}
-	releaseFinished chan struct{}
-	claims          []claimedRefresh
-	succeeded       []succeededRefresh
-	failed          []failedRefresh
-	released        []releasedRefresh
+	claimFinished chan struct{}
+	recorded      chan struct{}
+	claims        []claimedRefresh
+	succeeded     []succeededRefresh
+	failed        []failedRefresh
 }
 
 // newTestFeedRepository returns a repository where the given feeds are due.
 func newTestFeedRepository(due ...domain.Feed) *fakeFeedRepository {
 	return &fakeFeedRepository{
 		due:      append([]domain.Feed(nil), due...),
-		running:  make(map[string]domain.Feed),
 		recorded: make(chan struct{}, max(1, len(due))),
 	}
 }
@@ -98,8 +65,8 @@ func (r *fakeFeedRepository) ClaimDueRefresh(ctx context.Context, attemptID stri
 		defer signalRefreshEvent(ctx, r.claimFinished)
 	}
 
-	if err := r.claimScript.next(); err != nil {
-		return nil, err
+	if r.claimErr != nil {
+		return nil, r.claimErr
 	}
 
 	if len(r.due) == 0 {
@@ -108,7 +75,6 @@ func (r *fakeFeedRepository) ClaimDueRefresh(ctx context.Context, attemptID stri
 
 	feed := r.due[0]
 	r.due = r.due[1:]
-	r.running[attemptID] = feed
 	r.claims = append(r.claims, claimedRefresh{attemptID: attemptID, feedID: feed.ID, now: now})
 
 	return &feed, nil
@@ -118,11 +84,9 @@ func (r *fakeFeedRepository) SucceedRefresh(ctx context.Context, attemptID strin
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if err := r.succeedScript.next(); err != nil {
-		return err
+	if r.succeedErr != nil {
+		return r.succeedErr
 	}
-
-	delete(r.running, attemptID)
 
 	r.succeeded = append(r.succeeded, succeededRefresh{
 		attemptID:     attemptID,
@@ -141,11 +105,9 @@ func (r *fakeFeedRepository) FailRefresh(ctx context.Context, attemptID string, 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if err := r.failScript.next(); err != nil {
-		return err
+	if r.failErr != nil {
+		return r.failErr
 	}
-
-	delete(r.running, attemptID)
 
 	r.failed = append(r.failed, failedRefresh{
 		attemptID:     attemptID,
@@ -155,28 +117,6 @@ func (r *fakeFeedRepository) FailRefresh(ctx context.Context, attemptID string, 
 		nextRefreshAt: nextRefreshAt,
 	})
 	signalRefreshEvent(ctx, r.recorded)
-
-	return nil
-}
-
-func (r *fakeFeedRepository) ReleaseRefresh(ctx context.Context, attemptID string, feedID string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if err := r.releaseScript.next(); err != nil {
-		return err
-	}
-
-	feed, ok := r.running[attemptID]
-	if ok {
-		delete(r.running, attemptID)
-		r.due = append([]domain.Feed{feed}, r.due...)
-	}
-
-	r.released = append(r.released, releasedRefresh{attemptID: attemptID, feedID: feedID})
-	if r.releaseFinished != nil {
-		signalRefreshEvent(ctx, r.releaseFinished)
-	}
 
 	return nil
 }
@@ -215,13 +155,6 @@ func (r *fakeFeedRepository) failedList() []failedRefresh {
 	defer r.mu.Unlock()
 
 	return append([]failedRefresh(nil), r.failed...)
-}
-
-func (r *fakeFeedRepository) releasedList() []releasedRefresh {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	return append([]releasedRefresh(nil), r.released...)
 }
 
 type fakeFeedFetcher struct {

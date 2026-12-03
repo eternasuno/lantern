@@ -1,66 +1,21 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../src/api';
 import type { SettingsDrafts } from '../src/state';
+import { createSettingsDraftFixture } from './support/settings-draft-fixture';
+import { makeKindleSettings } from './support/state-fixture';
 
-import { createStateTestContext } from './support/state-fixture';
-
-type StoreSetter = import('solid-js').StoreSetter<SettingsDrafts>;
-
-const ctx = createStateTestContext();
-let drafts: SettingsDrafts;
-let setDrafts: StoreSetter;
-
-const createDraftStore = (initial: Settings | null = null) =>
-  ctx.solid.createRoot((dispose) => {
-    const [store, setStore] = ctx.solid.createStore<SettingsDrafts>(
-      ctx.state.draftsFromSettings(initial)
-    );
-    return { store, setStore, dispose };
+const makeSettings = (overrides: Partial<Settings> = {}): Settings =>
+  makeKindleSettings({
+    browserless: {
+      url: 'https://browserless.example.com',
+      tokenConfigured: true,
+      residentialProxy: true,
+    },
+    ...overrides,
   });
 
-beforeEach(async () => {
-  await ctx.reset();
-  const created = createDraftStore();
-  drafts = created.store;
-  setDrafts = created.setStore;
-  onTestFinished(created.dispose);
-});
-
-const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
-  retention: 100,
-  browserless: {
-    url: 'https://browserless.example.com',
-    tokenConfigured: true,
-    residentialProxy: true,
-  },
-  smtp: {
-    senderEmail: 'sender@example.com',
-    host: 'smtp.example.com',
-    port: 587,
-    security: 'starttls',
-    user: 'smtp-user',
-    passwordConfigured: true,
-  },
-  kindle: {
-    kindleEmail: 'kindle@example.com',
-    language: 'zh',
-    schedule: { hour: 8, minute: 0, timezone: 'Asia/Shanghai' },
-    nextSendAt: '2026-11-20T00:00:00Z',
-  },
-  ...overrides,
-});
-
-const load = async (loaded: Settings = makeSettings()): Promise<void> => {
-  vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(loaded);
-  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
-    running: false,
-    items: [],
-  });
-  await ctx.state.loadSettings((next) => {
-    setDrafts(() => ctx.state.draftsFromSettings(next));
-  });
-  ctx.solid.flush();
-};
+const fixture = createSettingsDraftFixture(makeSettings);
+const { ctx, load, edit } = fixture;
 
 describe('settings load and derived flags', () => {
   it('loads settings, drafts, derived flags and Kindle sends', async () => {
@@ -71,32 +26,34 @@ describe('settings load and derived flags', () => {
       items: [],
     });
     await ctx.state.loadSettings((next) => {
-      setDrafts(() => ctx.state.draftsFromSettings(next));
+      fixture.setDrafts(() => ctx.state.draftsFromSettings(next));
     });
     ctx.solid.flush();
 
     expect(ctx.state.settings()?.retention).toBe(100);
-    expect(drafts.retention).toBe('100');
-    expect(drafts.browserlessUrl).toBe('https://browserless.example.com');
-    expect(drafts.browserlessToken).toBe('');
-    expect(drafts.browserlessResidentialProxy).toBe(true);
-    expect(drafts.smtpSenderEmail).toBe('sender@example.com');
-    expect(drafts.smtpHost).toBe('smtp.example.com');
-    expect(drafts.smtpPort).toBe(587);
-    expect(drafts.smtpSecurity).toBe('starttls');
-    expect(drafts.smtpUser).toBe('smtp-user');
-    expect(drafts.smtpPassword).toBe('');
-    expect(drafts.kindleEmail).toBe('kindle@example.com');
-    expect(drafts.timezone).toBe('Asia/Shanghai');
-    expect(drafts.scheduleEnabled).toBe(true);
-    expect(drafts.scheduleHour).toBe(8);
-    expect(drafts.scheduleMinute).toBe(0);
+    expect(fixture.drafts.retention).toBe('100');
+    expect(fixture.drafts.browserlessUrl).toBe(
+      'https://browserless.example.com'
+    );
+    expect(fixture.drafts.browserlessToken).toBe('');
+    expect(fixture.drafts.browserlessResidentialProxy).toBe(true);
+    expect(fixture.drafts.smtpSenderEmail).toBe('sender@example.com');
+    expect(fixture.drafts.smtpHost).toBe('smtp.example.com');
+    expect(fixture.drafts.smtpPort).toBe(587);
+    expect(fixture.drafts.smtpSecurity).toBe('starttls');
+    expect(fixture.drafts.smtpUser).toBe('smtp-user');
+    expect(fixture.drafts.smtpPassword).toBe('');
+    expect(fixture.drafts.kindleEmail).toBe('kindle@example.com');
+    expect(fixture.drafts.timezone).toBe('Asia/Shanghai');
+    expect(fixture.drafts.scheduleEnabled).toBe(true);
+    expect(fixture.drafts.scheduleHour).toBe(8);
+    expect(fixture.drafts.scheduleMinute).toBe(0);
     expect(ctx.state.settings()?.browserless?.tokenConfigured).toBe(true);
     expect(ctx.state.isSmtpConfigured()).toBe(true);
     expect(ctx.state.canSendToKindle()).toBe(true);
     expect(ctx.state.kindleRunning()).toBe(true);
     expect(ctx.state.isSaving()).toBe(false);
-    expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(false);
+    expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(false);
   });
 
   it('derives availability flags when services or kindle are missing', async () => {
@@ -114,33 +71,30 @@ it('starts Browserless drafts blank when Browserless is not configured', async (
   await load(makeSettings({ browserless: undefined }));
 
   expect(ctx.state.settings()?.browserless).toBeUndefined();
-  expect(drafts.browserlessUrl).toBe('');
-  expect(drafts.browserlessToken).toBe('');
-  expect(drafts.browserlessResidentialProxy).toBe(false);
-  expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(false);
+  expect(fixture.drafts.browserlessUrl).toBe('');
+  expect(fixture.drafts.browserlessToken).toBe('');
+  expect(fixture.drafts.browserlessResidentialProxy).toBe(false);
+  expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(false);
 });
 
 it('tracks articles and kindle dirty state', async () => {
   await load();
 
-  setDrafts((d) => ({ ...d, retention: '50' }));
-  ctx.solid.flush();
-  expect(ctx.state.isSectionDirty('articles', drafts)).toBe(true);
-  expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(true);
-  setDrafts((d) => ({ ...d, retention: '100' }));
-  ctx.solid.flush();
-  expect(ctx.state.isSectionDirty('articles', drafts)).toBe(false);
+  edit({ retention: '50' });
+  expect(ctx.state.isSectionDirty('articles', fixture.drafts)).toBe(true);
+  expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(true);
+  edit({ retention: '100' });
+  expect(ctx.state.isSectionDirty('articles', fixture.drafts)).toBe(false);
 
-  setDrafts((d) => ({ ...d, kindleEmail: 'other@kindle.com' }));
-  ctx.solid.flush();
-  expect(ctx.state.isSectionDirty('kindle', drafts)).toBe(true);
+  edit({ kindleEmail: 'other@kindle.com' });
+  expect(ctx.state.isSectionDirty('kindle', fixture.drafts)).toBe(true);
 });
 
 /** Applies a draft patch and reports whether the services section is dirty. */
 const servicesDirtyAfter = (patch: Partial<SettingsDrafts>): boolean => {
-  setDrafts((d) => ({ ...d, ...patch }));
-  ctx.solid.flush();
-  return ctx.state.isSectionDirty('services', drafts);
+  edit(patch);
+
+  return ctx.state.isSectionDirty('services', fixture.drafts);
 };
 
 it('tracks services dirty state', async () => {
@@ -174,7 +128,7 @@ it('tracks services dirty state', async () => {
 
 it('compares unconfigured Browserless drafts against blank defaults', async () => {
   await load(makeSettings({ browserless: undefined }));
-  expect(ctx.state.isSectionDirty('services', drafts)).toBe(false);
+  expect(ctx.state.isSectionDirty('services', fixture.drafts)).toBe(false);
 
   expect(
     servicesDirtyAfter({ browserlessUrl: 'https://browserless.example.com' })
@@ -189,8 +143,7 @@ it('compares unconfigured Browserless drafts against blank defaults', async () =
 it('resets discarded section drafts from the saved settings', async () => {
   await load();
 
-  setDrafts((d) => ({
-    ...d,
+  edit({
     retention: '25',
     browserlessUrl: 'https://other.example.com',
     browserlessToken: 'secret',
@@ -202,46 +155,44 @@ it('resets discarded section drafts from the saved settings', async () => {
     scheduleEnabled: false,
     scheduleHour: 12,
     scheduleMinute: 30,
-  }));
-  ctx.solid.flush();
-  expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(true);
+  });
+  expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(true);
 
-  ctx.state.resetSectionDraft('articles', setDrafts);
-  ctx.state.resetSectionDraft('services', setDrafts);
-  ctx.state.resetSectionDraft('kindle', setDrafts);
+  ctx.state.resetSectionDraft('articles', fixture.setDrafts);
+  ctx.state.resetSectionDraft('services', fixture.setDrafts);
+  ctx.state.resetSectionDraft('kindle', fixture.setDrafts);
   ctx.solid.flush();
 
-  expect(drafts.retention).toBe('100');
-  expect(drafts.browserlessUrl).toBe('https://browserless.example.com');
-  expect(drafts.browserlessToken).toBe('');
-  expect(drafts.browserlessResidentialProxy).toBe(true);
-  expect(drafts.smtpHost).toBe('smtp.example.com');
-  expect(drafts.smtpPassword).toBe('');
-  expect(drafts.kindleEmail).toBe('kindle@example.com');
-  expect(drafts.timezone).toBe('Asia/Shanghai');
-  expect(drafts.scheduleEnabled).toBe(true);
-  expect(drafts.scheduleHour).toBe(8);
-  expect(drafts.scheduleMinute).toBe(0);
-  expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(false);
+  expect(fixture.drafts.retention).toBe('100');
+  expect(fixture.drafts.browserlessUrl).toBe('https://browserless.example.com');
+  expect(fixture.drafts.browserlessToken).toBe('');
+  expect(fixture.drafts.browserlessResidentialProxy).toBe(true);
+  expect(fixture.drafts.smtpHost).toBe('smtp.example.com');
+  expect(fixture.drafts.smtpPassword).toBe('');
+  expect(fixture.drafts.kindleEmail).toBe('kindle@example.com');
+  expect(fixture.drafts.timezone).toBe('Asia/Shanghai');
+  expect(fixture.drafts.scheduleEnabled).toBe(true);
+  expect(fixture.drafts.scheduleHour).toBe(8);
+  expect(fixture.drafts.scheduleMinute).toBe(0);
+  expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(false);
 });
 
 it('settings save: allows only one save at a time', async () => {
   await load();
-  setDrafts((d) => ({ ...d, retention: '50' }));
-  ctx.solid.flush();
+  edit({ retention: '50' });
 
   const slow = Promise.withResolvers<void>();
   vi.mocked(ctx.api.settingsApi.updateRetention).mockReturnValueOnce(
     slow.promise
   );
-  const saving = ctx.state.saveRetention(drafts);
+  const saving = ctx.state.saveRetention(fixture.drafts);
   ctx.solid.flush();
   expect(ctx.state.isSaving()).toBe(true);
   expect(ctx.state.savingAction()).toBe('retention');
 
-  await expect(ctx.state.saveBrowserless(drafts, setDrafts)).resolves.toBe(
-    false
-  );
+  await expect(
+    ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts)
+  ).resolves.toBe(false);
   expect(ctx.api.settingsApi.updateRetention).toHaveBeenCalledTimes(1);
   expect(ctx.api.settingsApi.saveBrowserless).not.toHaveBeenCalled();
   expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(1);
@@ -255,22 +206,23 @@ it('settings save: allows only one save at a time', async () => {
 
 it('clears secret drafts via clearSecretDrafts and initializes fresh stores without secrets', async () => {
   await load();
-  setDrafts((d) => ({
-    ...d,
-    browserlessToken: 'browserless-secret',
-    smtpPassword: 'smtp-secret',
-  }));
-  ctx.solid.flush();
-  expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(true);
+  edit({ browserlessToken: 'browserless-secret', smtpPassword: 'smtp-secret' });
+  expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(true);
 
-  ctx.state.clearSecretDrafts(setDrafts);
+  ctx.state.clearSecretDrafts(fixture.setDrafts);
   ctx.solid.flush();
-  expect(drafts.browserlessToken).toBe('');
-  expect(drafts.browserlessUrl).toBe('https://browserless.example.com');
-  expect(drafts.smtpPassword).toBe('');
-  expect(ctx.state.hasAnyUnsavedChanges(drafts)).toBe(false);
+  expect(fixture.drafts.browserlessToken).toBe('');
+  expect(fixture.drafts.browserlessUrl).toBe('https://browserless.example.com');
+  expect(fixture.drafts.smtpPassword).toBe('');
+  expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(false);
 
-  const nextVisit = createDraftStore(ctx.state.settings());
+  const nextVisit = ctx.solid.createRoot((dispose) => {
+    const [store] = ctx.solid.createStore<SettingsDrafts>(
+      ctx.state.draftsFromSettings(ctx.state.settings())
+    );
+
+    return { store, dispose };
+  });
   expect(nextVisit.store.retention).toBe('100');
   expect(nextVisit.store.smtpHost).toBe('smtp.example.com');
   expect(nextVisit.store.browserlessUrl).toBe(

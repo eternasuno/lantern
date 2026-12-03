@@ -4,21 +4,20 @@ import (
 	"context"
 	"image"
 	"image/color"
-	"sync"
 	"sync/atomic"
+
+	"golang.org/x/sync/semaphore"
 )
 
 type decodeBudget struct {
-	mu      sync.Mutex
-	limit   int64
-	inUse   int64
-	changed chan struct{}
+	limit int64
+	*semaphore.Weighted
 }
 
 func newDecodeBudget(limit int64) *decodeBudget {
 	return &decodeBudget{
-		limit:   limit,
-		changed: make(chan struct{}),
+		limit:    limit,
+		Weighted: semaphore.NewWeighted(limit),
 	}
 }
 
@@ -27,30 +26,7 @@ func (d *decodeBudget) acquire(ctx context.Context, needed int64) bool {
 		return false
 	}
 
-	for {
-		d.mu.Lock()
-		if d.inUse+needed <= d.limit {
-			d.inUse += needed
-			d.mu.Unlock()
-			return true
-		}
-		waitCh := d.changed
-		d.mu.Unlock()
-
-		select {
-		case <-ctx.Done():
-			return false
-		case <-waitCh:
-		}
-	}
-}
-
-func (d *decodeBudget) release(amount int64) {
-	d.mu.Lock()
-	d.inUse -= amount
-	close(d.changed)
-	d.changed = make(chan struct{})
-	d.mu.Unlock()
+	return d.Acquire(ctx, needed) == nil
 }
 
 func tryReserveBookImageBytes(collectedBytes *atomic.Int64, byteBudget int64, size int64) bool {

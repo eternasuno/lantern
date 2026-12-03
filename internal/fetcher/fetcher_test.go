@@ -5,12 +5,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/eternasuno/lantern/internal/domain"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
+
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestFetchFeedSuccess(t *testing.T) {
@@ -282,7 +283,7 @@ func TestFetchImageBasicAuth(t *testing.T) {
 }
 
 func TestFetchBoundaries(t *testing.T) {
-	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/redirect":
 			http.Redirect(w, r, "/redirect", http.StatusFound)
@@ -294,51 +295,54 @@ func TestFetchBoundaries(t *testing.T) {
 			w.WriteHeader(http.StatusBadGateway)
 			_, _ = w.Write([]byte("oversized error body"))
 		}
-	}))
+	})
 
 	for _, kind := range []string{"feed", "webpage", "image"} {
 		for _, scenario := range []string{"redirect", "slow", "large", "status"} {
 			t.Run(kind+"/"+scenario, func(t *testing.T) {
-				client := newTestClient(t, Config{MaxBodyBytes: 4, FeedTimeout: 30 * time.Millisecond, WebpageTimeout: 30 * time.Millisecond, ImageTimeout: 30 * time.Millisecond}, server)
-				target := strings.Replace(server.URL, "http://", "http://user:secret@", 1) + "/" + scenario
-				var err error
-				switch kind {
-				case "feed":
-					_, _, err = client.FetchFeed(context.Background(), mustNormalizedURL(t, target))
-					requireDomainCode(t, err, domain.ErrFetchFeedError)
-				case "webpage":
-					_, _, err = client.FetchDirect(context.Background(), mustNormalizedURL(t, target))
-					requireDomainCode(t, err, domain.ErrWebpageFetcherError)
-				case "image":
-					_, _, _, err = client.FetchImage(context.Background(), target)
-				}
+				synctest.Test(t, func(t *testing.T) {
+					server := serveHTTP(t, publicTestAddress, handler)
+					client := newTestClient(t, Config{MaxBodyBytes: 4}, server)
+					target := strings.Replace(server.URL, "http://", "http://user:secret@", 1) + "/" + scenario
+					var err error
+					switch kind {
+					case "feed":
+						_, _, err = client.FetchFeed(context.Background(), mustNormalizedURL(t, target))
+						requireDomainCode(t, err, domain.ErrFetchFeedError)
+					case "webpage":
+						_, _, err = client.FetchDirect(context.Background(), mustNormalizedURL(t, target))
+						requireDomainCode(t, err, domain.ErrWebpageFetcherError)
+					case "image":
+						_, _, _, err = client.FetchImage(context.Background(), target)
+					}
 
-				if err == nil {
-					t.Fatal("expected fetch failure")
-				}
+					if err == nil {
+						t.Fatal("expected fetch failure")
+					}
 
-				if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "user:") {
-					t.Fatalf("error leaks credentials: %v", err)
-				}
+					if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "user:") {
+						t.Fatalf("error leaks credentials: %v", err)
+					}
 
-				switch scenario {
-				case "redirect":
-					if !errors.Is(err, errTooManyRedirects) {
-						t.Fatalf("expected redirect limit: %v", err)
+					switch scenario {
+					case "redirect":
+						if !errors.Is(err, errTooManyRedirects) {
+							t.Fatalf("expected redirect limit: %v", err)
+						}
+					case "slow":
+						if !errors.Is(err, context.DeadlineExceeded) {
+							t.Fatalf("expected timeout: %v", err)
+						}
+					case "large":
+						if !errors.Is(err, errResponseTooLarge) {
+							t.Fatalf("expected size limit: %v", err)
+						}
+					case "status":
+						if !strings.Contains(err.Error(), "unexpected status code 502") {
+							t.Fatalf("expected status error before reading oversize body: %v", err)
+						}
 					}
-				case "slow":
-					if !errors.Is(err, context.DeadlineExceeded) {
-						t.Fatalf("expected timeout: %v", err)
-					}
-				case "large":
-					if !errors.Is(err, errResponseTooLarge) {
-						t.Fatalf("expected size limit: %v", err)
-					}
-				case "status":
-					if !strings.Contains(err.Error(), "unexpected status code 502") {
-						t.Fatalf("expected status error before reading oversize body: %v", err)
-					}
-				}
+				})
 			})
 		}
 	}

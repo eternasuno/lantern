@@ -9,6 +9,7 @@ import {
   makePage,
   mountLibraryViewport,
   mountTestWindow,
+  requireArticle,
   savedOrder,
   uuid,
   waitForWindow,
@@ -209,7 +210,10 @@ it('does not let a failed bulk request overwrite a newer toggle on a row', async
 
   state.markReadAbove();
   solid.flush();
-  const toggling = state.toggleArticleRead(uuid(1018), false);
+  const toggling = state.toggleArticleRead(
+    requireArticle(state, uuid(1018)),
+    false
+  );
   solid.flush();
   expect(state.articleById(uuid(1018))?.read).toBe(false);
 

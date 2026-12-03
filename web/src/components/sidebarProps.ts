@@ -6,10 +6,10 @@ export interface SidebarProps {
   unreadOnly: boolean;
   onNavigate: (url: string) => void;
   onRequestAddFeed: () => void;
-  onRequestNewFolder: (feed: Feed) => void;
-  onRequestRenameFolder: (folder: Folder) => void;
+  onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
+  onRequestRenameFolder: (folder: Folder, opener?: HTMLElement) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
   onRequestImportOpml: () => void;
   /** `SP-ADD-1`: opens the add-link dialog from the read-later row menu. */
-  onRequestAddLink: () => void;
+  onRequestAddLink: (opener?: HTMLButtonElement | MouseEvent) => void;
 }

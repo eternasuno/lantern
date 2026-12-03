@@ -52,10 +52,13 @@ export {
   windowError,
 } from './library-snapshot';
 
+import type { ReadBarrier } from './read-sync-state';
 import {
   dropIdleUnknownEntry,
   hasActiveEntry,
   mergeSnapshotRead,
+  readRevision,
+  targetOf,
 } from './read-sync-state';
 import type { LibraryScope } from './scope';
 import { onSessionCleared } from './session';
@@ -80,13 +83,6 @@ interface LibraryArticlePatch {
   extractedContent?: string;
 }
 
-/** Read-state context for an article that is not part of the loaded records. */
-export interface ArticleReadFallback {
-  kind: LibraryArticle['kind'];
-  feedId?: string | null;
-  read: boolean;
-}
-
 type LibraryRecords = {
   byId: Record<string, LibraryArticle>;
   retainedId: string | null;
@@ -94,12 +90,21 @@ type LibraryRecords = {
 
 type RecordFreshness = { seq: number; stale: boolean };
 
+export type RecordSnapshot = { seq: number; readRevision: number };
+
 const CACHE_BUDGET = 1000;
 const [records, setRecords] = createStore<LibraryRecords>({
   byId: {},
   retainedId: null,
 });
 const freshness = new Map<string, RecordFreshness>();
+
+let recordSequence = 0;
+
+export const recordSnapshot = (): RecordSnapshot => ({
+  seq: ++recordSequence,
+  readRevision: readRevision(),
+});
 let cacheWindow: { start: number; end: number } | null = null;
 
 export const articleById = (articleId: string): LibraryArticle | null =>
@@ -164,14 +169,19 @@ export const trimRecordCache = (): void => {
 const mergeRecord = (
   draft: LibraryRecords,
   incoming: LibraryArticle,
-  snapshotSeq: number,
+  snapshot: RecordSnapshot,
   stale = false
 ): void => {
-  if (hasNewerRecord(incoming.id, snapshotSeq)) return;
+  if (hasNewerRecord(incoming.id, snapshot.seq)) return;
 
-  freshness.set(incoming.id, { seq: snapshotSeq, stale });
+  freshness.set(incoming.id, { seq: snapshot.seq, stale });
   const existing = draft.byId[incoming.id];
-  const read = mergeSnapshotRead(incoming, snapshotSeq);
+  const current = snapshot.readRevision === readRevision();
+  const read = mergeSnapshotRead(
+    incoming.id,
+    current ? incoming.read : (existing?.read ?? incoming.read),
+    current
+  );
   const merged: LibraryArticle =
     read === incoming.read ? { ...incoming } : { ...incoming, read };
   if (
@@ -211,21 +221,21 @@ export const retainReaderArticle = (articleId: string | null): void => {
 
 export const upsertArticle = (
   article: LibraryArticle,
-  snapshotSeq: number
+  snapshot: RecordSnapshot
 ): void => {
   setRecords((draft) => {
-    mergeRecord(draft, article, snapshotSeq);
+    mergeRecord(draft, article, snapshot);
     evictRecords(draft);
   });
 };
 
 export const mergeWindowRecords = (
   items: ReadonlyArray<LibraryArticle>,
-  seq: number,
+  snapshot: RecordSnapshot,
   stale: boolean
 ): void => {
   setRecords((draft) => {
-    for (const item of items) mergeRecord(draft, item, seq, stale);
+    for (const item of items) mergeRecord(draft, item, snapshot, stale);
     evictRecords(draft);
   });
 };
@@ -241,13 +251,13 @@ export const clearRows = (): void => {
   });
 };
 
-export const prependRow = (article: LibraryArticle, seq: number): boolean => {
+export const prependRow = (article: LibraryArticle): boolean => {
   if (snapshotIds().includes(article.id) && articleById(article.id) !== null)
     return false;
 
   prependListId(article.id);
   setRecords((draft) => {
-    mergeRecord(draft, article, seq);
+    mergeRecord(draft, article, recordSnapshot());
     evictRecords(draft);
   });
   return true;
@@ -263,6 +273,18 @@ export const removeListIds = (ids: ReadonlyArray<string>): void => {
   setRecords((draft) => {
     for (const id of ids) {
       if (id !== draft.retainedId) deleteRecord(draft, id);
+    }
+  });
+};
+
+export const markCachedArticlesRead = (
+  covers: ReadBarrier['affects']
+): void => {
+  setRecords((draft) => {
+    for (const article of Object.values(draft.byId)) {
+      if (!hasActiveEntry(article.id) && covers(targetOf(article))) {
+        article.read = true;
+      }
     }
   });
 };

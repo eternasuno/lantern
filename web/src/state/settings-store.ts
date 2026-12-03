@@ -142,8 +142,6 @@ export {
   settings,
 };
 
-let saveToken = 0;
-let activeSaveToken: number | null = null;
 let kindleSendsGeneration = 0;
 
 export const nextKindleSendsGeneration = (): number => {
@@ -155,7 +153,6 @@ export const isCurrentKindleSendsGeneration = (generation: number): boolean =>
   kindleSendsGeneration === generation;
 
 const clearSettingsState = (): void => {
-  activeSaveToken = null;
   kindleSendsGeneration += 1;
   setSettings(null);
   setLoadingSettings(false);
@@ -213,16 +210,14 @@ export const runSave = async (
 ): Promise<boolean> => {
   if (savingAction() !== null) return false;
 
-  saveToken += 1;
-  const ownerToken = saveToken;
-  activeSaveToken = ownerToken;
+  const startSession = sessionGeneration();
   setSavingAction(action);
   flush();
+
   try {
     return await work();
   } finally {
-    if (activeSaveToken === ownerToken) {
-      activeSaveToken = null;
+    if (sessionGeneration() === startSession) {
       setSavingAction(null);
       flush();
     }

@@ -80,12 +80,12 @@ func TestOPMLParseRecordsEmptyFolders(t *testing.T) {
 		t.Fatalf("got %d feeds, want none", len(document.Feeds))
 	}
 
-	if strings.Join(document.Folders, ",") != "Empty,Titled" {
-		t.Fatalf("Folders = %v, want [Empty Titled]", document.Folders)
+	if strings.Join(document.Folders, ",") != "Empty,Titled,Empty" {
+		t.Fatalf("Folders = %v, want [Empty Titled Empty]", document.Folders)
 	}
 }
 
-func TestOPMLParseSkipsInvalidAndDuplicateFeeds(t *testing.T) {
+func TestOPMLParseSkipsInvalidURLsAndKeepsRepeatedFeeds(t *testing.T) {
 	data := []byte(`<opml version="2.0"><body>
   <outline text="FTP" xmlUrl="ftp://example.com/feed.xml"/>
   <outline text="Relative" xmlUrl="example.com/feed.xml"/>
@@ -100,11 +100,17 @@ func TestOPMLParseSkipsInvalidAndDuplicateFeeds(t *testing.T) {
 		t.Fatalf("ParseOPML returned %v", err)
 	}
 
-	if document.SkippedInvalid != 3 {
-		t.Fatalf("SkippedInvalid = %d, want 3", document.SkippedInvalid)
+	if document.SkippedInvalid != 2 {
+		t.Fatalf("SkippedInvalid = %d, want 2", document.SkippedInvalid)
 	}
 
-	wantURLs := []string{"https://example.com/lower.xml", "https://example.com/upper.xml", "https://example.com/kept.xml"}
+	wantURLs := []string{
+		"https://example.com/lower.xml",
+		"https://example.com/upper.xml",
+		"https://example.com/kept.xml",
+		"https://example.com/kept.xml",
+	}
+
 	if len(document.Feeds) != len(wantURLs) {
 		t.Fatalf("got %d feeds, want %d", len(document.Feeds), len(wantURLs))
 	}
@@ -117,6 +123,10 @@ func TestOPMLParseSkipsInvalidAndDuplicateFeeds(t *testing.T) {
 
 	if document.Feeds[2].Title != "Kept" {
 		t.Fatalf("Feeds[2].Title = %q, want %q", document.Feeds[2].Title, "Kept")
+	}
+
+	if document.Feeds[3].Title != "Kept Again" {
+		t.Fatalf("Feeds[3].Title = %q, want %q", document.Feeds[3].Title, "Kept Again")
 	}
 }
 

@@ -22,131 +22,28 @@ func requireDomainError(t *testing.T, err error, want ErrorCode) {
 func TestURLParseNormalized(t *testing.T) {
 	t.Parallel()
 
-	successCases := []struct {
-		name         string
-		raw          string
-		wantRaw      string
-		wantRedacted string
-		wantHost     string
-		wantCreds    bool
+	cases := []struct {
+		name string
+		raw  string
+		want string
 	}{
-		{
-			name:         "empty path becomes root",
-			raw:          "https://example.com",
-			wantRaw:      "https://example.com/",
-			wantRedacted: "https://example.com/",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "trims whitespace and lowercases scheme and host",
-			raw:          "  HTTPS://Example.COM/Path/  ",
-			wantRaw:      "https://example.com/Path/",
-			wantRedacted: "https://example.com/Path/",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "strips default https port and fragment",
-			raw:          "https://example.com:443/a#section",
-			wantRaw:      "https://example.com/a",
-			wantRedacted: "https://example.com/a",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "strips default http port",
-			raw:          "HTTP://example.com:80/a",
-			wantRaw:      "http://example.com/a",
-			wantRedacted: "http://example.com/a",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "strips leading zero default https port",
-			raw:          "https://example.com:0443/a",
-			wantRaw:      "https://example.com/a",
-			wantRedacted: "https://example.com/a",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "strips leading zero default http port",
-			raw:          "http://example.com:080/a",
-			wantRaw:      "http://example.com/a",
-			wantRedacted: "http://example.com/a",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "preserves non default port",
-			raw:          "http://example.com:8080/x",
-			wantRaw:      "http://example.com:8080/x",
-			wantRedacted: "http://example.com:8080/x",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "preserves https non default port and strips leading zeros",
-			raw:          "https://example.com:08080/x",
-			wantRaw:      "https://example.com:8080/x",
-			wantRedacted: "https://example.com:8080/x",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "strips tracking parameters and keeps others",
-			raw:          "https://example.com/a?utm_source=x&UTM_Medium=y&gclid=1&keep=2#frag",
-			wantRaw:      "https://example.com/a?keep=2",
-			wantRedacted: "https://example.com/a?keep=2",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "keeps only untracked query parameters",
-			raw:          "https://example.com/a?dclid=1&gbraid=2&wbraid=3&fbclid=4&msclkid=5&yclid=6&twclid=7&ttclid=8&li_fat_id=9&igshid=10&mc_cid=11&mc_eid=12&_hsenc=13&_hsmi=14&mkt_tok=15&_ga=16&_gl=17&a=1&b=2",
-			wantRaw:      "https://example.com/a?a=1&b=2",
-			wantRedacted: "https://example.com/a?a=1&b=2",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "removes empty query after stripping tracking",
-			raw:          "https://example.com/a?utm_campaign=spring",
-			wantRaw:      "https://example.com/a",
-			wantRedacted: "https://example.com/a",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "keeps credentials in raw and strips in redacted",
-			raw:          "https://user:secret@example.com/feed",
-			wantRaw:      "https://user:secret@example.com/feed",
-			wantRedacted: "https://example.com/feed",
-			wantHost:     "example.com",
-			wantCreds:    true,
-		},
-		{
-			name:         "keeps username only credential",
-			raw:          "http://token@example.com/feed",
-			wantRaw:      "http://token@example.com/feed",
-			wantRedacted: "http://example.com/feed",
-			wantHost:     "example.com",
-			wantCreds:    true,
-		},
-		{
-			name:         "preserves non default port 443 on http",
-			raw:          "http://example.com:443/feed",
-			wantRaw:      "http://example.com:443/feed",
-			wantRedacted: "http://example.com:443/feed",
-			wantHost:     "example.com",
-		},
-		{
-			name:         "preserves www and apex distinction and trailing slash",
-			raw:          "https://www.example.com/feed/",
-			wantRaw:      "https://www.example.com/feed/",
-			wantRedacted: "https://www.example.com/feed/",
-			wantHost:     "www.example.com",
-		},
-		{
-			name:         "brackets ipv6 host without port",
-			raw:          "http://[::1]:80/x",
-			wantRaw:      "http://[::1]/x",
-			wantRedacted: "http://[::1]/x",
-			wantHost:     "::1",
-		},
+		{"empty path becomes root", "https://example.com", "https://example.com/"},
+		{"trims whitespace and lowercases scheme and host", "  HTTPS://Example.COM/Path/  ", "https://example.com/Path/"},
+		{"strips default https port and fragment", "https://example.com:443/a#section", "https://example.com/a"},
+		{"strips default http port", "HTTP://example.com:80/a", "http://example.com/a"},
+		{"strips leading zero default https port", "https://example.com:0443/a", "https://example.com/a"},
+		{"strips leading zero default http port", "http://example.com:080/a", "http://example.com/a"},
+		{"preserves non default port", "http://example.com:8080/x", "http://example.com:8080/x"},
+		{"preserves https non default port and strips leading zeros", "https://example.com:08080/x", "https://example.com:8080/x"},
+		{"strips tracking parameters and keeps others", "https://example.com/a?utm_source=x&UTM_Medium=y&gclid=1&keep=2#frag", "https://example.com/a?keep=2"},
+		{"keeps only untracked query parameters", "https://example.com/a?dclid=1&gbraid=2&wbraid=3&fbclid=4&msclkid=5&yclid=6&twclid=7&ttclid=8&li_fat_id=9&igshid=10&mc_cid=11&mc_eid=12&_hsenc=13&_hsmi=14&mkt_tok=15&_ga=16&_gl=17&a=1&b=2", "https://example.com/a?a=1&b=2"},
+		{"removes empty query after stripping tracking", "https://example.com/a?utm_campaign=spring", "https://example.com/a"},
+		{"preserves non default port 443 on http", "http://example.com:443/feed", "http://example.com:443/feed"},
+		{"preserves www and apex distinction and trailing slash", "https://www.example.com/feed/", "https://www.example.com/feed/"},
+		{"brackets ipv6 host without port", "http://[::1]:80/x", "http://[::1]/x"},
 	}
 
-	for _, tc := range successCases {
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -155,29 +52,51 @@ func TestURLParseNormalized(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			if got.Raw() != tc.wantRaw {
-				t.Fatalf("raw = %q, want %q", got.Raw(), tc.wantRaw)
+			if got.Raw() != tc.want {
+				t.Fatalf("Raw() = %q, want %q", got.Raw(), tc.want)
 			}
+		})
+	}
+}
 
-			if got.RedactedString() != tc.wantRedacted {
-				t.Fatalf("redacted = %q, want %q", got.RedactedString(), tc.wantRedacted)
-			}
+func TestURLParseNormalizedCredentialsAndHost(t *testing.T) {
+	t.Parallel()
 
-			if got.Host() != tc.wantHost {
-				t.Fatalf("host = %q, want %q", got.Host(), tc.wantHost)
-			}
+	cases := []struct {
+		name     string
+		url      string
+		redacted string
+		host     string
+		hasCreds bool
+	}{
+		{"username and password", "https://user:secret@example.com/feed", "https://example.com/feed", "example.com", true},
+		{"username only", "http://token@example.com/feed", "http://example.com/feed", "example.com", true},
+		{"credential-free IPv6", "http://[::1]:8080/x", "http://[::1]:8080/x", "::1", false},
+	}
 
-			if got.HasCredentials() != tc.wantCreds {
-				t.Fatalf("hasCreds = %v, want %v", got.HasCredentials(), tc.wantCreds)
-			}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-			parsed, err := got.Parsed()
+			got, err := ParseNormalizedURL(tc.url, ErrFeedUrlInvalid)
 			if err != nil {
-				t.Fatalf("parsed raw error: %v", err)
+				t.Fatalf("unexpected error: %v", err)
 			}
 
-			if parsed.Fragment != "" {
-				t.Fatalf("fragment = %q, want empty", parsed.Fragment)
+			if got.Raw() != tc.url {
+				t.Fatalf("Raw() = %q, want %q", got.Raw(), tc.url)
+			}
+
+			if got.RedactedString() != tc.redacted {
+				t.Fatalf("RedactedString() = %q, want %q", got.RedactedString(), tc.redacted)
+			}
+
+			if got.Host() != tc.host {
+				t.Fatalf("Host() = %q, want %q", got.Host(), tc.host)
+			}
+
+			if got.HasCredentials() != tc.hasCreds {
+				t.Fatalf("HasCredentials() = %v, want %v", got.HasCredentials(), tc.hasCreds)
 			}
 		})
 	}

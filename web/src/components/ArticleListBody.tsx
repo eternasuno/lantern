@@ -206,8 +206,6 @@ const useListRestore = (props: ArticleListBodyProps): ListRestore => {
 
 /** `LIB-VIEW-1`: virtualized snapshot rows read cached records by ID. */
 export function ArticleListBody(props: ArticleListBodyProps): JSX.Element {
-  const activeIndex = (): number =>
-    props.openArticleId === null ? -1 : props.ids.indexOf(props.openArticleId);
   const reportRange = useArticleWindow(() => props.ids);
   const restore = useListRestore(props);
   const groupFeeds = useGroupFeeds(props);
@@ -233,7 +231,6 @@ export function ArticleListBody(props: ArticleListBodyProps): JSX.Element {
         keys={props.ids}
         estimateSize={estimateSize()}
         activeKey={props.openArticleId}
-        activeIndex={activeIndex()}
         onRangeChange={reportRange}
         restore={restore}
         rowTransitionName={(id) => `row-${id}`}

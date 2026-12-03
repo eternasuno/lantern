@@ -24,12 +24,35 @@ vi.unmock(import('../src/api/settings'));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
-const neverSettlingResponse = (status = 200): Response => {
-  const response = new Response(null, { status });
-  vi.spyOn(response, 'text').mockImplementation(() => new Promise(() => {}));
+const untilAborted = (signal?: AbortSignal | null): Promise<never> =>
+  new Promise((_, reject) => {
+    if (!signal) {
+      reject(new Error('Missing request signal'));
+      return;
+    }
 
-  return response;
-};
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+
+    signal.addEventListener('abort', () => reject(signal.reason), {
+      once: true,
+    });
+  });
+
+const stalledFetch: typeof fetch = (_, init) => untilAborted(init?.signal);
+
+const stalledBody =
+  (status: number): typeof fetch =>
+  async (_, init) => {
+    const response = new Response(null, { status });
+    vi.spyOn(response, 'text').mockImplementation(() =>
+      untilAborted(init?.signal)
+    );
+
+    return response;
+  };
 
 const unreadableResponse = (status: number): Response => {
   const response = new Response('ignored', { status });
@@ -93,7 +116,7 @@ describe('request timeouts', () => {
     vi.useFakeTimers();
     const unauthorized = vi.fn();
     const unsubscribe = onUnauthorized(unauthorized);
-    fetchMock.mockImplementation(() => new Promise(() => {}));
+    fetchMock.mockImplementation(stalledFetch);
 
     const settled = captureError(feedsApi.list({ timeoutMs: 250 }));
     await vi.advanceTimersByTimeAsync(250);
@@ -110,7 +133,7 @@ describe('request timeouts', () => {
 
   it('rejects with RequestTimeoutError when reading response body stalls', async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValueOnce(neverSettlingResponse(200));
+    fetchMock.mockImplementationOnce(stalledBody(200));
 
     const settled = captureError(settingsApi.get({ timeoutMs: 100 }));
     await vi.advanceTimersByTimeAsync(100);
@@ -126,7 +149,7 @@ describe('request timeouts', () => {
     const pending = Symbol('pending');
 
     for (const [run, expectedMs] of DEADLINE_CASES) {
-      fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+      fetchMock.mockImplementationOnce(stalledFetch);
       const settled = captureError(run());
       await vi.advanceTimersByTimeAsync(expectedMs - 1);
       await expect(
@@ -156,7 +179,7 @@ describe('external AbortSignal', () => {
   it('aborts in-flight fetch and stays distinct from timeout', async () => {
     vi.useFakeTimers();
     const controller = new AbortController();
-    fetchMock.mockImplementation(() => new Promise(() => {}));
+    fetchMock.mockImplementation(stalledFetch);
 
     const settled = captureError(
       savedPagesApi.order({}, { signal: controller.signal, timeoutMs: 1_000 })
@@ -174,13 +197,14 @@ describe('external AbortSignal', () => {
 
 describe('external AbortSignal vs response and timeout', () => {
   it('aborts in-flight 401 body read without triggering onUnauthorized', async () => {
+    vi.useFakeTimers();
     const unauthorized = vi.fn();
     const unsubscribe = onUnauthorized(unauthorized);
     const controller = new AbortController();
-    fetchMock.mockResolvedValueOnce(neverSettlingResponse(401));
+    fetchMock.mockImplementationOnce(stalledBody(401));
 
     const settled = captureError(feedsApi.list({ signal: controller.signal }));
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     controller.abort();
 
     expect(await settled).toMatchObject({ name: 'AbortError' });
@@ -191,7 +215,7 @@ describe('external AbortSignal vs response and timeout', () => {
   it('keeps timeout as RequestTimeoutError if caller aborts afterwards', async () => {
     vi.useFakeTimers();
     const controller = new AbortController();
-    fetchMock.mockImplementation(() => new Promise(() => {}));
+    fetchMock.mockImplementation(stalledFetch);
 
     const settled = captureError(
       foldersApi.list({ signal: controller.signal, timeoutMs: 50 })
@@ -232,7 +256,7 @@ describe('401 handling with empty, unreadable, or non-JSON bodies', () => {
     vi.useFakeTimers();
     const unauthorized = vi.fn();
     const unsubscribe = onUnauthorized(unauthorized);
-    fetchMock.mockResolvedValueOnce(neverSettlingResponse(401));
+    fetchMock.mockImplementationOnce(stalledBody(401));
 
     const settled = captureError(feedsApi.list({ timeoutMs: 50 }));
     await vi.advanceTimersByTimeAsync(50);

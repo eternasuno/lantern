@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func getenvFrom(values map[string]string) func(string) string {
@@ -14,13 +16,14 @@ func getenvFrom(values map[string]string) func(string) string {
 
 func TestLoadConfigDefaults(t *testing.T) {
 	tests := []struct {
-		name                             string
-		env                              map[string]string
-		password, url, port, dir, secret string
-		private                          bool
+		name                        string
+		env                         map[string]string
+		password, port, dir, secret string
+		origin                      domain.Origin
+		private                     bool
 	}{
-		{name: "defaults", env: map[string]string{"APP_PASSWORD": "secret"}, password: "secret", url: "http://localhost:8080", port: "8080", dir: ".data"},
-		{name: "overrides", env: map[string]string{"APP_PASSWORD": "hunter2", "APP_URL": "https://lantern.example.com", "PORT": "9000", "DATA_DIR": "/var/lib/lantern", "SESSION_SECRET": "fixed-secret-0123456789abcdef01234", "ALLOW_PRIVATE_NETWORK": "TRUE"}, password: "hunter2", url: "https://lantern.example.com", port: "9000", dir: "/var/lib/lantern", secret: "fixed-secret-0123456789abcdef01234", private: true},
+		{name: "defaults", env: map[string]string{"APP_PASSWORD": "secret"}, password: "secret", origin: domain.Origin{Scheme: "http", Host: "localhost", Port: "8080"}, port: "8080", dir: ".data"},
+		{name: "overrides", env: map[string]string{"APP_PASSWORD": "hunter2", "APP_URL": "https://lantern.example.com", "PORT": "9000", "DATA_DIR": "/var/lib/lantern", "SESSION_SECRET": "fixed-secret-0123456789abcdef01234", "ALLOW_PRIVATE_NETWORK": "TRUE"}, password: "hunter2", origin: domain.Origin{Scheme: "https", Host: "lantern.example.com", Port: "443"}, port: "9000", dir: "/var/lib/lantern", secret: "fixed-secret-0123456789abcdef01234", private: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -28,7 +31,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 			if err != nil {
 				t.Fatalf("load config: %v", err)
 			}
-			if cfg.AppPassword != tt.password || cfg.AppURL != tt.url || cfg.Port != tt.port || cfg.DataDir != tt.dir || cfg.AllowPrivateNetwork != tt.private {
+			if cfg.AppPassword != tt.password || cfg.AppOrigin != tt.origin || cfg.Port != tt.port || cfg.DataDir != tt.dir || cfg.AllowPrivateNetwork != tt.private {
 				t.Fatalf("unexpected config: password, URL, port, directory or private network setting")
 			}
 			if tt.secret != "" {
@@ -48,6 +51,58 @@ func TestLoadConfigDefaults(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestParseAppOriginNormalizesURL(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		url  string
+		want domain.Origin
+	}{
+		{url: "https://lantern.example.com", want: domain.Origin{Scheme: "https", Host: "lantern.example.com", Port: "443"}},
+		{url: "HTTP://EXAMPLE.COM", want: domain.Origin{Scheme: "http", Host: "example.com", Port: "80"}},
+		{url: "HtTpS://lantern.example.com:8443", want: domain.Origin{Scheme: "https", Host: "lantern.example.com", Port: "8443"}},
+	}
+
+	for _, tc := range cases {
+		origin, err := parseAppOrigin(tc.url)
+		if err != nil || origin != tc.want {
+			t.Errorf("parseAppOrigin(%q) = (%+v, %v), want %+v", tc.url, origin, err, tc.want)
+		}
+	}
+}
+
+func TestParseAppOriginRejectsInvalidURLs(t *testing.T) {
+	t.Parallel()
+
+	invalidAppURLs := []string{
+		"://bad",
+		"/relative",
+		"",
+		"   ",
+		"ftp://lantern.example.com",
+		"ws://lantern.example.com",
+		"javascript://lantern.example.com",
+		"mailto:user@lantern.example.com",
+		"https://:443",
+		"https://lantern.example.com:",
+		"https://user:topsecret@lantern.example.com",
+		"https://user:topsecret@lantern.example.com:invalid",
+	}
+
+	for _, rawAppURL := range invalidAppURLs {
+		_, err := parseAppOrigin(rawAppURL)
+		if err == nil {
+			t.Errorf("parseAppOrigin(%q) succeeded, want error", rawAppURL)
+
+			continue
+		}
+
+		if strings.Contains(err.Error(), "topsecret") {
+			t.Error("parseAppOrigin leaked a URL credential in the error")
+		}
 	}
 }
 

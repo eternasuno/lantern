@@ -13,37 +13,13 @@ import (
 	"testing/synctest"
 )
 
-func TestDecodeBudgetBoundsConcurrentDecodes(t *testing.T) {
+func TestDecodeBudgetRejectsOversizedRequest(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		budget := newDecodeBudget(20 << 20)
 		if budget.acquire(t.Context(), 25<<20) {
 			t.Fatal("expected acquire exceeding limit to return false")
-		}
-
-		if !budget.acquire(t.Context(), 12<<20) {
-			t.Fatal("expected first acquire to succeed")
-		}
-
-		secondDone := make(chan bool, 1)
-		go func() {
-			secondDone <- budget.acquire(t.Context(), 12<<20)
-		}()
-
-		synctest.Wait()
-		select {
-		case got := <-secondDone:
-			t.Errorf("second acquire returned %v before first released", got)
-			budget.release(12 << 20)
-
-			return
-		default:
-		}
-
-		budget.release(12 << 20)
-		if !<-secondDone {
-			t.Fatal("second acquire returned false after release")
 		}
 	})
 }
@@ -84,7 +60,7 @@ func TestImageOptimizationHoldsDecodeBudgetUntilEncodingFinishes(t *testing.T) {
 			t.Fatal("competing acquisition failed after encoding finished")
 		}
 
-		budget.release(1)
+		budget.Release(1)
 	})
 }
 

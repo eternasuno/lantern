@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -55,7 +56,7 @@ func browserlessServer(t *testing.T, status int, response string) (*pipeServer, 
 
 func TestFetchBrowserlessRequestShape(t *testing.T) {
 	server, got, hits := browserlessServer(t, http.StatusOK, `{"content":"<html><body>rendered</body></html>"}`)
-	client := newTestClient(t, Config{BrowserlessTimeout: 20 * time.Second}, server)
+	client := newTestClient(t, Config{}, server)
 	service := domain.BrowserlessSettings{URL: server.URL, Token: ptr(testBrowserlessToken), ResidentialProxy: true}
 
 	body, finalURL, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)
@@ -79,7 +80,7 @@ func TestFetchBrowserlessRequestShape(t *testing.T) {
 		t.Fatalf("unexpected headers %q %q", got.contentType, got.accept)
 	}
 
-	if got.query.Get("timeout") != "18000" || got.query.Get("token") != testBrowserlessToken || got.query.Get("proxy") != "residential" {
+	if got.query.Get("timeout") != "43000" || got.query.Get("token") != testBrowserlessToken || got.query.Get("proxy") != "residential" {
 		t.Fatalf("unexpected query %v", got.query)
 	}
 
@@ -114,21 +115,22 @@ func TestFetchBrowserlessOptionalQueryOmitted(t *testing.T) {
 }
 
 func TestFetchBrowserlessBudgetFromContextDeadline(t *testing.T) {
-	server, got, _ := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := newTestClient(t, Config{}, server)
+	synctest.Test(t, func(t *testing.T) {
+		server, got, _ := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
+		client := newTestClient(t, Config{}, server)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
 
-	_, _, err := client.FetchBrowserless(ctx, mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: server.URL})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+		_, _, err := client.FetchBrowserless(ctx, mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: server.URL})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 
-	timeout, parseErr := time.ParseDuration(got.query.Get("timeout") + "ms")
-	if parseErr != nil || timeout > 15*time.Second || timeout < 14*time.Second {
-		t.Fatalf("expected timeout near 15s, got %q (%v)", got.query.Get("timeout"), parseErr)
-	}
+		if timeout := got.query.Get("timeout"); timeout != "15000" {
+			t.Fatalf("expected timeout of 15000 ms, got %q", timeout)
+		}
+	})
 }
 
 func TestFetchBrowserlessBasePathPrefix(t *testing.T) {
@@ -268,16 +270,6 @@ func TestFetchBrowserlessBudgetTooSmall(t *testing.T) {
 
 	if !errors.Is(err, errBrowserlessBudget) || hits.Load() != 0 {
 		t.Fatalf("expected immediate budget failure without a request, got %v (hits=%d)", err, hits.Load())
-	}
-}
-
-func TestFetchBrowserlessBudgetBoundary(t *testing.T) {
-	server, _, hits := browserlessServer(t, http.StatusOK, `{"content":"<p>x</p>"}`)
-	client := newTestClient(t, Config{BrowserlessTimeout: 7 * time.Second}, server)
-
-	_, _, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), domain.BrowserlessSettings{URL: server.URL})
-	if !errors.Is(err, errBrowserlessBudget) || hits.Load() != 0 {
-		t.Fatalf("expected configured budget below 8s to fail, got %v (hits=%d)", err, hits.Load())
 	}
 }
 

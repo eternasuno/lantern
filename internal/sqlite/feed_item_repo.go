@@ -232,41 +232,21 @@ func (r *FeedItemRepo) MarkFolderRead(ctx context.Context, folderID string, boun
 }
 
 func (r *FeedItemRepo) SaveExtractedContentIfEmpty(ctx context.Context, id string, content string) (*domain.FeedItem, error) {
-	var result domain.FeedItem
+	result, err := scanFeedItem(r.write.QueryRowContext(
+		ctx,
+		`UPDATE feed_item SET extracted_content = COALESCE(extracted_content, ?) WHERE id = ? RETURNING `+feedItemColumns,
+		content,
+		id,
+	))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, domain.NewError(domain.ErrFeedItemNotFound, nil)
+	}
 
-	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
-		var txErr error
-		result, txErr = saveExtractedContentIfEmptyInTx(ctx, tx, id, content)
-
-		return txErr
-	})
 	if err != nil {
 		return nil, wrapRepositoryError(err, domain.ErrFeedItemRepositoryError)
 	}
 
 	return &result, nil
-}
-
-func saveExtractedContentIfEmptyInTx(ctx context.Context, tx *sql.Tx, id string, content string) (domain.FeedItem, error) {
-	existing, err := scanFeedItem(tx.QueryRowContext(ctx, `SELECT `+feedItemColumns+` FROM feed_item WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return domain.FeedItem{}, domain.NewError(domain.ErrFeedItemNotFound, nil)
-	}
-
-	if err != nil {
-		return domain.FeedItem{}, err
-	}
-
-	if existing.ExtractedContent != nil {
-		return existing, nil
-	}
-
-	return scanFeedItem(tx.QueryRowContext(
-		ctx,
-		`UPDATE feed_item SET extracted_content = ? WHERE id = ? RETURNING `+feedItemColumns,
-		content,
-		id,
-	))
 }
 
 type feedItemRow struct {

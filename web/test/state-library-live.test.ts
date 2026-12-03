@@ -14,7 +14,7 @@ import {
   startLiveRequest,
   third,
 } from './support/library-live-fixture';
-import { savedOrder } from './support/state-fixture';
+import { requireArticle, savedOrder } from './support/state-fixture';
 import { deferViewTransitions } from './support/view-transition';
 
 it('replaces IDs in server order on a periodic tick and refetches the cached window once', async () => {
@@ -125,7 +125,10 @@ it('keeps a local read intent that arrives during the refreshed content request'
   expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(2);
 
   const write = deferResult(ctx.api.savedPagesApi.setRead);
-  const toggle = ctx.state.toggleArticleRead(first.id, true);
+  const toggle = ctx.state.toggleArticleRead(
+    requireArticle(ctx.state, first.id),
+    true
+  );
   content.resolve({ items: [{ ...first, title: 'Refreshed' }, second] });
   await settle();
   expect(ctx.state.articleById(first.id)).toMatchObject({

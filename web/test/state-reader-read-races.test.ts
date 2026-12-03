@@ -3,6 +3,7 @@ import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   makePage,
+  requireArticle,
   savedOrder,
   uuid,
 } from './support/state-fixture';
@@ -96,15 +97,23 @@ it('preserves a local read toggle made while detail fetch is still in flight', a
   await vi.waitFor(() => expect(state.articleById(uuid(1018))).not.toBeNull());
 
   const patch = deferResult(ctx.api.savedPagesApi.setRead);
-  const toggling = state.toggleArticleRead(uuid(1018), true);
+  const toggling = state.toggleArticleRead(
+    requireArticle(state, uuid(1018)),
+    true
+  );
   patch.resolve();
   await toggling;
   solid.flush();
 
+  vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce({
+    ...items[0],
+    read: true,
+  });
   detail.resolve(makePage({ id: uuid(1018), read: false }));
   await opening;
   solid.flush();
 
+  expect(ctx.api.savedPagesApi.getById).toHaveBeenCalledTimes(2);
   expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
     uuid(1018),
     true

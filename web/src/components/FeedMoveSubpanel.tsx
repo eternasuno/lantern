@@ -11,7 +11,7 @@ export function FeedMoveSubpanel(props: {
   feed: Feed;
   onBack: () => void;
   onMove: (feed: Feed, folderId: string | null) => Promise<void>;
-  onRequestNewFolder: (feed: Feed) => void;
+  onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
 }): JSX.Element {
   return (
     <>
@@ -34,9 +34,8 @@ export function FeedMoveSubpanel(props: {
       </For>
       <MenuDivider />
       <MenuItem
-        opensDialog
         icon="plus"
-        onSelect={() => props.onRequestNewFolder(props.feed)}
+        onSelect={props.onRequestNewFolder.bind(undefined, props.feed)}
       >
         {t('library.newFolder')}
       </MenuItem>

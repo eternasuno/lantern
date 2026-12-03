@@ -18,12 +18,12 @@ import (
 )
 
 const (
-	defaultFeedTimeout        = 15 * time.Second
-	defaultWebpageTimeout     = 20 * time.Second
-	defaultImageTimeout       = 15 * time.Second
-	defaultBrowserlessTimeout = 45 * time.Second
-	defaultMaxBodyBytes       = 10 * 1024 * 1024
-	defaultUserAgent          = "LanternReader/1.0"
+	feedTimeout         = 15 * time.Second
+	webpageTimeout      = 20 * time.Second
+	imageTimeout        = 15 * time.Second
+	browserlessTimeout  = 45 * time.Second
+	defaultMaxBodyBytes = 10 * 1024 * 1024
+	defaultUserAgent    = "LanternReader/1.0"
 
 	browserlessDeadlineMargin = 3 * time.Second
 	browserlessTimeoutMargin  = 2 * time.Second
@@ -61,21 +61,13 @@ type browserlessUnblockResponse struct {
 
 type Config struct {
 	AllowPrivateNetwork bool
-	FeedTimeout         time.Duration
-	WebpageTimeout      time.Duration
-	ImageTimeout        time.Duration
-	BrowserlessTimeout  time.Duration
 	MaxBodyBytes        int64
 }
 
 type Client struct {
-	httpClient         *http.Client
-	browserlessClient  *http.Client
-	feedTimeout        time.Duration
-	webpageTimeout     time.Duration
-	imageTimeout       time.Duration
-	browserlessTimeout time.Duration
-	maxBodyBytes       int64
+	httpClient        *http.Client
+	browserlessClient *http.Client
+	maxBodyBytes      int64
 }
 
 type fetchResult struct {
@@ -95,13 +87,9 @@ func New(cfg Config) *Client {
 
 func newWithDialer(cfg Config, newDialer dialerFactory) *Client {
 	return &Client{
-		httpClient:         newHTTPClient(cfg.AllowPrivateNetwork, newDialer),
-		browserlessClient:  newBrowserlessClient(newDialer),
-		feedTimeout:        cmp.Or(cfg.FeedTimeout, defaultFeedTimeout),
-		webpageTimeout:     cmp.Or(cfg.WebpageTimeout, defaultWebpageTimeout),
-		imageTimeout:       cmp.Or(cfg.ImageTimeout, defaultImageTimeout),
-		browserlessTimeout: cmp.Or(cfg.BrowserlessTimeout, defaultBrowserlessTimeout),
-		maxBodyBytes:       cmp.Or(cfg.MaxBodyBytes, defaultMaxBodyBytes),
+		httpClient:        newHTTPClient(cfg.AllowPrivateNetwork, newDialer),
+		browserlessClient: newBrowserlessClient(newDialer),
+		maxBodyBytes:      cmp.Or(cfg.MaxBodyBytes, defaultMaxBodyBytes),
 	}
 }
 
@@ -111,7 +99,7 @@ func (c *Client) FetchFeed(ctx context.Context, target domain.NormalizedURL) (bo
 		return nil, "", domain.NewError(domain.ErrFetchFeedError, err)
 	}
 
-	result, err := c.executeHTTP(ctx, req, feedAccept, c.feedTimeout)
+	result, err := c.executeHTTP(ctx, req, feedAccept, feedTimeout)
 	if err != nil {
 		return nil, "", domain.NewError(domain.ErrFetchFeedError, err)
 	}
@@ -125,7 +113,7 @@ func (c *Client) FetchDirect(ctx context.Context, target domain.NormalizedURL) (
 		return "", "", domain.NewError(domain.ErrWebpageFetcherError, reqErr)
 	}
 
-	result, doErr := c.executeHTTP(ctx, req, webpageAccept, c.webpageTimeout)
+	result, doErr := c.executeHTTP(ctx, req, webpageAccept, webpageTimeout)
 	if doErr != nil {
 		return "", "", domain.NewError(domain.ErrWebpageFetcherError, doErr)
 	}
@@ -142,7 +130,7 @@ func (c *Client) FetchBrowserless(
 		return "", "", domain.NewError(domain.ErrWebpageFetcherError, errExternalCredentials)
 	}
 
-	budget, ok := c.browserlessBudget(ctx)
+	budget, ok := browserlessBudget(ctx)
 	if !ok {
 		return "", "", domain.NewError(domain.ErrWebpageFetcherError, errBrowserlessBudget)
 	}
@@ -166,7 +154,7 @@ func (c *Client) FetchImage(ctx context.Context, rawURL string) (data []byte, me
 		return nil, "", "", err
 	}
 
-	result, err := c.executeHTTP(ctx, req, imageAccept, c.imageTimeout)
+	result, err := c.executeHTTP(ctx, req, imageAccept, imageTimeout)
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -183,8 +171,8 @@ func (c *Client) FetchImage(ctx context.Context, rawURL string) (data []byte, me
 	return result.body, detected, ext, nil
 }
 
-func (c *Client) browserlessBudget(ctx context.Context) (time.Duration, bool) {
-	budget := c.browserlessTimeout
+func browserlessBudget(ctx context.Context) (time.Duration, bool) {
+	budget := browserlessTimeout
 	if deadline, ok := ctx.Deadline(); ok {
 		budget = min(budget, time.Until(deadline)-browserlessDeadlineMargin)
 	}

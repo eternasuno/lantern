@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -225,25 +224,6 @@ func addItems(t *testing.T, store *Store, feed domain.Feed, count int) []domain.
 	return items
 }
 
-func folderIDByName(t *testing.T, store *Store, name string) string {
-	t.Helper()
-
-	folders, err := store.Folders().List(context.Background())
-	if err != nil {
-		t.Fatalf("list folders: %v", err)
-	}
-
-	for _, folder := range folders {
-		if folder.Name == name {
-			return folder.ID
-		}
-	}
-
-	t.Fatalf("folder %q not found", name)
-
-	return ""
-}
-
 func itemIDs(items []domain.FeedItem) []string {
 	ids := make([]string, len(items))
 	for i, item := range items {
@@ -373,7 +353,7 @@ func requireIndexedPlan(t *testing.T, name string, details []string, index strin
 		}
 	}
 
-	if index != "" && !planUsesIndex(details, index) {
+	if index != "" && !slices.ContainsFunc(details, func(detail string) bool { return planUsesIndex(detail, index) }) {
 		t.Fatalf("%s: plan does not use index %q:\n%s", name, index, plan)
 	}
 }
@@ -388,7 +368,7 @@ func requireRefreshLookupsIndexed(t *testing.T, name string, details []string) {
 			continue
 		}
 
-		if !strings.HasPrefix(detail, "SEARCH ") || !planUsesIndex([]string{detail}, "feed_refresh_feed_id_id") {
+		if !strings.HasPrefix(detail, "SEARCH ") || !planUsesIndex(detail, "feed_refresh_feed_id_id") {
 			t.Fatalf("%s: feed_refresh lookup is not a keyed search on feed_refresh_feed_id_id: %q", name, detail)
 		}
 	}
@@ -417,11 +397,9 @@ func requireNoRefreshHistoryAccess(t *testing.T, name string, details []string) 
 	}
 }
 
-// planUsesIndex matches the whole index name so that an index never satisfies
-// a check for another index it is a prefix of (feed_item_feed_id and
-// feed_item_feed_id_url).
-func planUsesIndex(details []string, index string) bool {
-	pattern := regexp.MustCompile(`USING (?:COVERING )?INDEX ` + regexp.QuoteMeta(index) + `(?: |$)`)
+func planUsesIndex(detail, index string) bool {
+	tokens := strings.Fields(detail)
+	position := slices.Index(tokens, "INDEX")
 
-	return slices.ContainsFunc(details, pattern.MatchString)
+	return position >= 0 && position+1 < len(tokens) && tokens[position+1] == index
 }

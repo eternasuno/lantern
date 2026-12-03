@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { must } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
-import { feedOrder, uuid } from './support/state-fixture';
+import { feedOrder, makeItem, uuid } from './support/state-fixture';
 
 const harness = createAppHarness({ settleTimes: 1 });
 const { settle, mountApp: mount } = harness;
@@ -119,7 +119,10 @@ it('SessionGuard returns to /login when a request reports an expired session', a
 
   const { history } = await mountApp('/all?all');
 
-  await harness.modules.state.toggleArticleRead('item-1', true);
+  await harness.modules.state.toggleArticleRead(
+    { ...makeItem({ id: 'item-1', feedId: 'feed-1' }), kind: 'feed' },
+    true
+  );
   await settle(4);
 
   expect(feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith('item-1', true);

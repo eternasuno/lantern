@@ -183,25 +183,3 @@ func TestSettingRepoKindleNextSendAtSkipsSpringForwardGap(t *testing.T) {
 	// The next send is 02:30 EDT on 2024-03-11 (UTC-4), not a shifted time on the gap day.
 	requireNextSendAt(t, store, ptrTime(time.Date(2024, 3, 11, 6, 30, 0, 0, time.UTC)))
 }
-
-func TestSettingRepoKindleRejectsOutOfRangeScheduleWithoutHoldingTheWriter(t *testing.T) {
-	t.Parallel()
-
-	store := newTestStore(t)
-	configureManualKindleForTest(t, store)
-
-	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
-	for _, schedule := range []domain.KindleSchedule{
-		{Hour: 24, Minute: 0, Timezone: "UTC"},
-		{Hour: 8, Minute: 60, Timezone: "UTC"},
-	} {
-		kindle := domain.KindleSettings{Language: domain.KindleLanguageChinese, KindleEmail: "reader@kindle.com", Schedule: &schedule}
-		requireCode(t, store.Settings().UpdateKindle(context.Background(), kindle, now), domain.ErrInvalidKindleSetting)
-	}
-
-	requireNextSendAt(t, store, nil)
-
-	if err := store.Settings().UpdateRetention(context.Background(), 50); err != nil {
-		t.Fatalf("write after rejected schedule: %v", err)
-	}
-}

@@ -26,11 +26,14 @@ it('reloads the active feed list when its order changes', async () => {
   solid.flush();
 
   vi.mocked(ctx.api.feedsApi.setOrder).mockResolvedValueOnce(undefined);
-  vi.mocked(ctx.api.feedsApi.itemsOrder).mockResolvedValueOnce({
-    groups: [],
-    boundary: B,
-  });
-  await state.changeFeedOrder(target, 'oldest');
+  const nextBoundary = uuid(2);
+  const nextOrder = deferResult(ctx.api.feedsApi.itemsOrder);
+  expect(state.listBoundary()).toBe(B);
+
+  const changing = state.changeFeedOrder(target, 'oldest');
+  await vi.waitFor(() => expect(state.listBoundary()).toBeNull());
+  nextOrder.resolve({ groups: [], boundary: nextBoundary });
+  await changing;
   solid.flush();
 
   expect(ctx.api.feedsApi.setOrder).toHaveBeenCalledExactlyOnceWith(
@@ -38,7 +41,7 @@ it('reloads the active feed list when its order changes', async () => {
     'oldest'
   );
   expect(state.feeds()[0].order).toBe('oldest');
-  expect(state.listBoundary()).toBe(B);
+  expect(state.listBoundary()).toBe(nextBoundary);
   expect(ctx.api.feedsApi.itemsOrder).toHaveBeenNthCalledWith(2, target.id, {
     unread: false,
   });

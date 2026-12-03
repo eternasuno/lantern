@@ -16,7 +16,6 @@ let dispose: (() => void) | undefined;
 const mountList = (options: {
   items: () => ReadonlyArray<string>;
   activeKey?: () => string | null;
-  activeIndex?: () => number;
 }) => {
   const notifyResize = installResizeObserver();
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(
@@ -30,7 +29,6 @@ const mountList = (options: {
         keys={options.items()}
         estimateSize={() => ROW_HEIGHT}
         activeKey={options.activeKey?.()}
-        activeIndex={options.activeIndex?.()}
         renderItem={(key) => <div>{key}</div>}
       />
     ),
@@ -227,7 +225,6 @@ it('scrolls only to the selection when membership and selection change together'
   const { scroller, scrollTo } = mountList({
     items,
     activeKey,
-    activeIndex: () => items().indexOf(activeKey() ?? ''),
   });
   scroller.scrollTop = 225;
   scroller.dispatchEvent(new Event('scroll'));

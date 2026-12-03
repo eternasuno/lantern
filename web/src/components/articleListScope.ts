@@ -19,7 +19,10 @@ export const isGroupedScope = (scope: LibraryScope): boolean =>
 export interface EmptyCopy {
   title: string;
   hint: string;
-  action?: { label: string; run: () => void };
+  action?: {
+    label: string;
+    run: (opener?: HTMLButtonElement | MouseEvent) => void;
+  };
 }
 
 /** The feed the current scope points at, when it points at a single feed. */
@@ -67,7 +70,7 @@ export const scopeUnreadCount = (scope: LibraryScope): number => {
 
 export const emptyCopy = (
   scope: LibraryScope,
-  onRequestAddLink: () => void,
+  onRequestAddLink: (opener?: HTMLButtonElement | MouseEvent) => void,
   onRequestAddFeed: () => void
 ): EmptyCopy => {
   switch (scope.kind) {

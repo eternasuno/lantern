@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
-import { apiCallCount, loadLater, mockSidebar } from './support/mark-all-mocks';
+import { loadLater, mockSidebar } from './support/mark-all-mocks';
 import {
   createStateTestContext,
-  loadWindowedScope,
   makeFeed,
   makeFolder,
   makeItem,
   makePage,
   mountTestWindow,
+  requireArticle,
   savedOrder,
   uuid,
 } from './support/state-fixture';
@@ -16,11 +16,6 @@ import {
 const B2 = '019363b8-0000-7000-8000-000000000002';
 const B1 = '019363b8-0000-7000-8000-000000000001';
 const B3 = '019363b8-0000-7000-8000-000000000003';
-
-const laterB1 = {
-  ...makePage({ id: B1, read: false }),
-  kind: 'later' as const,
-};
 
 const ctx = createStateTestContext();
 
@@ -43,7 +38,8 @@ it('mark-all: sends no read-all when the session ends during the first-click cou
   await new Promise((resolve) => setTimeout(resolve, 0));
   solid.flush();
 
-  expect(apiCallCount(ctx.api)).toBe(1);
+  expect(savedPagesApi.unreadCount).toHaveBeenCalledTimes(1);
+  expect(savedPagesApi.order).not.toHaveBeenCalled();
   expect(savedPagesApi.markAllRead).not.toHaveBeenCalled();
   expect(ui.currentToast()).toBeNull();
 });
@@ -57,8 +53,8 @@ it('mark-all boundary: sends a later toggle above the boundary but not one at or
   mockSidebar(ctx.api);
 
   const marking = state.markScopeAllRead({ kind: 'later' });
-  const covered = state.toggleArticleRead(B1, true);
-  const above = state.toggleArticleRead(B3, true);
+  const covered = state.toggleArticleRead(requireArticle(state, B1), true);
+  const above = state.toggleArticleRead(requireArticle(state, B3), true);
   solid.flush();
   await vi.waitFor(() =>
     expect(markAllRead).toHaveBeenCalledExactlyOnceWith(B2)
@@ -86,7 +82,7 @@ it('sends an explicit later intent after an ambiguous barrier instead of trustin
   mockSidebar(ctx.api);
 
   const marking = state.markScopeAllRead({ kind: 'later' });
-  const toggle = state.toggleArticleRead(B1, true);
+  const toggle = state.toggleArticleRead(requireArticle(state, B1), true);
   solid.flush();
   await vi.waitFor(() =>
     expect(markAllRead).toHaveBeenCalledExactlyOnceWith(B2)
@@ -106,86 +102,51 @@ it('sends an explicit later intent after an ambiguous barrier instead of trustin
   expect(ui.currentToast()).toBeNull();
 });
 
-describe('mark-all snapshot stamps', () => {
-  it('keeps a pre-barrier snapshot from restoring unread only while it is in flight', async () => {
-    const { state } = ctx;
-    const readSync = await import('../src/state/read-sync');
-    await loadLater(ctx, [makePage({ id: B1, read: false })], B2);
-    mockSidebar(ctx.api);
-
-    const older = readSync.beginRecordSnapshot();
-    await state.markScopeAllRead({ kind: 'later' });
-    expect(readSync.mergeSnapshotRead(laterB1, older.seq)).toBe(true);
-    older.release();
-
-    const newer = readSync.beginRecordSnapshot();
-    expect(readSync.mergeSnapshotRead(laterB1, newer.seq)).toBe(false);
-    newer.release();
-  });
-
-  it('does not infer read from an ambiguous mark-all for a pre-barrier snapshot', async () => {
-    const { state } = ctx;
-    const readSync = await import('../src/state/read-sync');
-    await loadLater(ctx, [makePage({ id: B1, read: false })], B2);
-    vi.mocked(ctx.api.savedPagesApi.markAllRead).mockRejectedValueOnce(
-      new ctx.api.ApiError('NetworkError', 0)
-    );
-    mockSidebar(ctx.api);
-
-    const older = readSync.beginRecordSnapshot();
-    await state.markScopeAllRead({ kind: 'later' });
-    expect(readSync.mergeSnapshotRead(laterB1, older.seq)).toBe(false);
-    older.release();
-  });
-});
-
-it('mark-all folder membership: keeps a pre-barrier snapshot unread for a feed moved into the folder after mark-all was sent', async () => {
-  const { state, solid } = ctx;
-  const readSync = await import('../src/state/read-sync');
-  const release = state.trackLibraryMount();
-  const unmountWindow = mountTestWindow(state);
-  ctx.queueSidebar({
-    feeds: [
-      makeFeed({ id: uuid(1001), folderId: 'A' }),
-      makeFeed({ id: uuid(1002) }),
-    ],
-    folders: [makeFolder('A')],
-  });
-  await state.refreshSidebar();
-  vi.mocked(ctx.api.foldersApi.itemsOrder).mockResolvedValue({
-    groups: [],
-    boundary: B2,
-  });
-  await loadWindowedScope(state, { kind: 'folder', folderId: 'A' }, false);
-  solid.flush();
-  const staleSnapshot = readSync.beginRecordSnapshot();
-  await state.markScopeAllRead({ kind: 'folder', folderId: 'A' });
-  await state.moveFeedToFolder(makeFeed({ id: uuid(1002) }), 'A');
-  const f2Item = {
-    ...makeItem({ id: B1, feedId: uuid(1002) }),
-    kind: 'feed' as const,
-  };
-  expect(readSync.mergeSnapshotRead(f2Item, staleSnapshot.seq)).toBe(false);
-  staleSnapshot.release();
-  unmountWindow();
-  release();
-});
-
-it('mark-all: shows covered rows read after an ok barrier while an older snapshot still holds their entry', async () => {
-  const { state, solid } = ctx;
-  const readSync = await import('../src/state/read-sync');
-  await loadLater(ctx, [makePage({ id: B1, read: true })], B2);
+it('keeps cached read bits when a window GET crosses an ambiguous mark-all', async () => {
+  const { state } = ctx;
+  const page = makePage({ id: B1, read: false });
+  await loadLater(ctx, [page], B2);
+  const { byIds, markAllRead } = ctx.api.savedPagesApi;
+  const stale = deferResult(byIds);
+  state.refreshWindow();
+  vi.mocked(markAllRead).mockRejectedValueOnce(
+    new ctx.api.ApiError('NetworkError', 0)
+  );
   mockSidebar(ctx.api);
 
-  const olderSnapshot = readSync.beginRecordSnapshot();
-  await state.toggleArticleRead(B1, false);
-  solid.flush();
-  expect(state.articleById(state.rowIds()[0])?.read).toBe(false);
-
   await state.markScopeAllRead({ kind: 'later' });
-  solid.flush();
-  expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
-  olderSnapshot.release();
+  stale.resolve({ items: [{ ...page, title: 'Late window', read: true }] });
+
+  await vi.waitFor(() => {
+    expect(requireArticle(state, B1)).toMatchObject({
+      title: 'Late window',
+      read: false,
+    });
+  });
+});
+
+it('keeps a cached row unread when its feed moves into the folder after mark-all dispatch', async () => {
+  const { state, api } = ctx;
+  const feed = makeFeed({ id: uuid(1002) });
+  const item = makeItem({ id: uuid(0), feedId: feed.id });
+  mockSidebar(api);
+  ctx.queueSidebar({ feeds: [feed], folders: [makeFolder('A')] });
+  await state.refreshSidebar();
+  await ctx.queueLoadedLibrary({ scope: { kind: 'all' }, items: [item] });
+  const markAll = deferResult(api.foldersApi.markAllRead);
+  const marking = state.markScopeAllRead({ kind: 'folder', folderId: 'A' });
+  await vi.waitFor(() =>
+    expect(api.foldersApi.markAllRead).toHaveBeenCalledExactlyOnceWith(
+      'A',
+      item.id
+    )
+  );
+
+  await expect(state.moveFeedToFolder(feed, 'A')).resolves.toBe(true);
+  markAll.resolve();
+  await marking;
+
+  expect(requireArticle(state, item.id).read).toBe(false);
 });
 
 it('mark-all: keeps read:true when a detail GET dispatched before mark-all settles resolves afterwards', async () => {
@@ -219,13 +180,16 @@ it('mark-all: keeps read:true when a detail GET dispatched before mark-all settl
   release();
 });
 
-it('mark-all: keeps read:true for a deep-linked article outside the store when its pre-barrier detail GET resolves late', async () => {
+it('refetches uncached detail after mark-all before deciding auto-read', async () => {
   const { state, solid } = ctx;
   const release = state.trackLibraryMount();
   const unmountWindow = mountTestWindow(state);
   await loadLater(ctx, [], B2);
   const { savedPagesApi } = ctx.api;
   vi.mocked(savedPagesApi.order).mockResolvedValueOnce(savedOrder([], B2));
+  vi.mocked(savedPagesApi.getById).mockResolvedValue(
+    makePage({ id: B1, read: true })
+  );
   const staleDetail = deferResult(savedPagesApi.getById);
   const opening = state.openArticleByRoute({ kind: 'later' }, B1);
 
@@ -234,6 +198,7 @@ it('mark-all: keeps read:true for a deep-linked article outside the store when i
   await opening;
   solid.flush();
 
+  expect(savedPagesApi.getById).toHaveBeenCalledTimes(2);
   expect(state.openArticle()?.read).toBe(true);
   expect(savedPagesApi.setRead).not.toHaveBeenCalled();
   expect(ctx.api.feedItemsApi.setRead).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { deferSidebar } from './support/d-state-mocks';
+import { deferResult, deferSidebar } from './support/d-state-mocks';
 import {
   createStateTestContext,
   makeFeed,
@@ -104,6 +104,45 @@ it('renders article text immediately and commits feed readerMode once sidebar re
       ? opened.extractedContent
       : undefined
   ).toBe('<p>extracted</p>');
+});
+
+it('uses the feed reader mode after auto-read invalidates the cold deep-link sidebar refresh', async () => {
+  const { api, state } = ctx;
+  const feedId = uuid(1001);
+  const itemId = uuid(1007);
+  const feeds = [makeFeed({ id: feedId, readerMode: 'extracted' })];
+  const initial = deferSidebar(api, { feeds });
+  const trailing = deferSidebar(api, { feeds });
+  const patch = deferResult(api.feedItemsApi.setRead);
+  vi.mocked(api.feedItemsApi.getById).mockResolvedValueOnce(
+    makeItem({ id: itemId, feedId, read: false, extractedContent: '<p>x</p>' })
+  );
+
+  const refreshing = state.refreshSidebar();
+  const opening = state.openArticleByRoute({ kind: 'feed', feedId }, itemId);
+  await vi.waitFor(() => {
+    expect(api.feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith(
+      itemId,
+      true
+    );
+  });
+
+  const initialResponses = [
+    vi.mocked(api.feedsApi.list).mock.results[0].value,
+    vi.mocked(api.foldersApi.list).mock.results[0].value,
+    vi.mocked(api.feedsApi.unreadCounts).mock.results[0].value,
+    vi.mocked(api.savedPagesApi.unreadCount).mock.results[0].value,
+  ];
+  initial.resolve();
+  await Promise.all(initialResponses);
+  expect(state.feeds()).toEqual([]);
+
+  patch.resolve();
+  await vi.waitFor(() => expect(api.feedsApi.list).toHaveBeenCalledTimes(2));
+  trailing.resolve();
+  await Promise.all([refreshing, opening]);
+
+  expect(state.displayMode()).toBe('extracted');
 });
 
 it('preserves manual mode changes made while cold deep-link feed preference is resolving', async () => {
