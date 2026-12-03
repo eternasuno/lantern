@@ -1,6 +1,8 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, savedPagesApi } from '../src/api';
-import { createOrFindSavedPage } from '../src/state/saved-page-create';
+import { setLocale, translateErrorCode } from '../src/i18n';
+import { saveLinkToLater } from '../src/state/saved-page-create';
+import { currentToast, dismissToast } from '../src/ui';
 
 const page = {
   id: 'page-42',
@@ -10,41 +12,43 @@ const page = {
   read: false,
 };
 
-it('createOrFindSavedPage: resolves 409 SavedPageAlreadyExists by id instead of redacted URL lookup', async () => {
-  const privateUrl = 'https://user:pass@example.com/private';
-  vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-    new ApiError(
-      'SavedPageAlreadyExists',
-      409,
-      'https://[redacted]@example.com/private',
-      page.id
-    )
-  );
-  vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(page);
-
-  await expect(createOrFindSavedPage(privateUrl)).resolves.toEqual({
-    page,
-    created: false,
-  });
-
-  expect(savedPagesApi.create).toHaveBeenCalledExactlyOnceWith(privateUrl);
-  expect(savedPagesApi.getById).toHaveBeenCalledExactlyOnceWith(page.id);
-  expect(
-    vi.mocked(savedPagesApi.create).mock.invocationCallOrder[0]
-  ).toBeLessThan(vi.mocked(savedPagesApi.getById).mock.invocationCallOrder[0]);
+beforeEach(() => {
+  setLocale('zh-CN');
 });
 
-it('propagates the saved-page limit error with its translated copy', async () => {
-  const { setLocale, translateErrorCode } = await import('../src/i18n');
+afterEach(() => {
+  dismissToast();
+});
+
+it('saveLinkToLater returns the created page with a success toast', async () => {
+  vi.mocked(savedPagesApi.create).mockResolvedValueOnce(page);
+
+  await expect(saveLinkToLater(page.url)).resolves.toEqual(page);
+
+  expect(savedPagesApi.create).toHaveBeenCalledExactlyOnceWith(page.url);
+  expect(currentToast()).toMatchObject({ message: '文章已添加' });
+});
+
+it('saveLinkToLater resolves a duplicate to null with an info toast', async () => {
+  vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
+    new ApiError('SavedPageAlreadyExists', 409, page.url, page.id)
+  );
+
+  await expect(saveLinkToLater(page.url)).resolves.toBeNull();
+
+  expect(savedPagesApi.getById).not.toHaveBeenCalled();
+  expect(currentToast()).toMatchObject({ message: '该文章已在稍后阅读中' });
+});
+
+it('propagates other errors with their translated copy', async () => {
   vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
     new ApiError('SavedPageLimitExceeded', 400)
   );
-  await expect(createOrFindSavedPage(page.url)).rejects.toMatchObject({
+  await expect(saveLinkToLater(page.url)).rejects.toMatchObject({
     code: 'SavedPageLimitExceeded',
     status: 400,
   });
-  expect(savedPagesApi.create).toHaveBeenCalledExactlyOnceWith(page.url);
-  expect(savedPagesApi.getById).not.toHaveBeenCalled();
+  expect(currentToast()).toBeNull();
   setLocale('en');
   expect(translateErrorCode('SavedPageLimitExceeded')).toBe(
     'Read Later can hold at most 10,000 pages'
@@ -53,36 +57,4 @@ it('propagates the saved-page limit error with its translated copy', async () =>
   expect(translateErrorCode('SavedPageLimitExceeded')).toBe(
     '稍后阅读最多保存 10000 篇'
   );
-});
-
-it('throws when 409 SavedPageAlreadyExists lacks an id', async () => {
-  vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-    new ApiError('SavedPageAlreadyExists', 409, page.url)
-  );
-
-  await expect(createOrFindSavedPage(page.url)).rejects.toMatchObject({
-    code: 'SavedPageAlreadyExists',
-    status: 409,
-  });
-  expect(savedPagesApi.create).toHaveBeenCalledExactlyOnceWith(page.url);
-  expect(savedPagesApi.getById).not.toHaveBeenCalled();
-});
-
-it('throws when getById returns null or non-duplicate errors occur', async () => {
-  vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-    new ApiError('SavedPageAlreadyExists', 409, undefined, page.id)
-  );
-  vi.mocked(savedPagesApi.getById).mockResolvedValueOnce(null);
-
-  await expect(createOrFindSavedPage(page.url)).rejects.toBeInstanceOf(
-    ApiError
-  );
-
-  vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-    new ApiError('InvalidPageUrl', 400)
-  );
-  await expect(createOrFindSavedPage('bad')).rejects.toMatchObject({
-    code: 'InvalidPageUrl',
-    status: 400,
-  });
 });

@@ -191,7 +191,6 @@ function AddDialogs(props: Pick<LibraryViewProps, 'ctl'>): JSX.Element {
         opener={props.ctl.addLinkDialog()?.opener}
         onClose={props.ctl.closeAddLink}
         onSaved={props.ctl.handleSavedPage}
-        onDuplicateFound={props.ctl.openExistingPage}
       />
       <SubscribeFeedDialog
         open={props.ctl.addFeedOpen()}

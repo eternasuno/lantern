@@ -13,14 +13,11 @@ import { errorText, HOME_PATH, sessionStatus } from '../state';
 import {
   clearQuickSaveDraft,
   consumeQuickSaveLocation,
-  createOrFindSavedPage,
   peekQuickSaveDraft,
+  saveLinkToLater,
   setQuickSaveDraft,
 } from '../state/saved-page-create';
-import { Button, Input, showToast } from '../ui';
-
-const savedPageUrl = (pageId: string): string =>
-  `/later/${encodeURIComponent(pageId)}`;
+import { Button, Input } from '../ui';
 
 const useQuickSaveDraft = () => {
   const location = useLocation();
@@ -62,9 +59,8 @@ const useQuickSaveDraft = () => {
   return { url, setUrl };
 };
 
-/** `later.md:18`: `GET /save#url=…` never mutates; the form performs the single POST. */
+/** `later.md:19`: `GET /save#url=…` never mutates; the form performs the single POST. */
 const useQuickSave = () => {
-  const navigate = useNavigate();
   const draft = useQuickSaveDraft();
   const [submitting, setSubmitting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -73,10 +69,9 @@ const useQuickSave = () => {
     setSubmitting(true);
     setError(null);
     try {
-      const { page, created } = await createOrFindSavedPage(target);
+      await saveLinkToLater(target);
+      draft.setUrl('');
       clearQuickSaveDraft();
-      if (created) showToast(t('later.addedToast'), 'success');
-      navigate(savedPageUrl(page.id));
     } catch (caught) {
       setError(errorText(caught));
     } finally {

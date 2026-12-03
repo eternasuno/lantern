@@ -1,9 +1,6 @@
 import { ApiError, type SavedPage, savedPagesApi } from '../api';
-
-interface CreateSavedPageResult {
-  page: SavedPage;
-  created: boolean;
-}
+import { t } from '../i18n';
+import { showToast } from '../ui';
 
 let quickSaveDraft: string | null = null;
 
@@ -46,27 +43,21 @@ export const consumeQuickSaveLocation = (
 };
 
 /**
- * `SP-ADD-1`: creates a saved page, or resolves a `409 SavedPageAlreadyExists` conflict
- * by fetching the existing page by `id`. Conflicts without `id` propagate as errors.
+ * `SP-ADD-1`: creates a saved page and reports the outcome in a toast without navigating.
+ * Returns `null` when the URL is already saved (`409 SavedPageAlreadyExists`).
  */
-export const createOrFindSavedPage = async (
+export const saveLinkToLater = async (
   url: string
-): Promise<CreateSavedPageResult> => {
+): Promise<SavedPage | null> => {
   try {
     const page = await savedPagesApi.create(url);
-    return { page, created: true };
+    showToast(t('later.addedToast'), 'success');
+    return page;
   } catch (error) {
-    if (
-      !(error instanceof ApiError) ||
-      error.code !== 'SavedPageAlreadyExists' ||
-      error.id === undefined
-    ) {
+    if (!(error instanceof ApiError) || error.code !== 'SavedPageAlreadyExists')
       throw error;
-    }
 
-    const existing = await savedPagesApi.getById(error.id);
-    if (existing === null) throw error;
-
-    return { page: existing, created: false };
+    showToast(t('errors.SavedPageAlreadyExists'), 'info');
+    return null;
   }
 };
