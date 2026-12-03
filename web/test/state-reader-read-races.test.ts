@@ -15,6 +15,50 @@ beforeEach(async () => {
   await ctx.reset();
 });
 
+it('marks a cached unread article read before its detail resolves', async () => {
+  const { state, solid } = ctx;
+  const page = makePage({ id: uuid(1018), read: false });
+  await ctx.queueLoadedLibrary({ scope: { kind: 'later' }, items: [page] });
+  const detail = deferResult(ctx.api.savedPagesApi.getById);
+  const patch = deferResult(ctx.api.savedPagesApi.setRead);
+
+  const opening = state.openArticleByRoute({ kind: 'later' }, page.id);
+  solid.flush();
+
+  expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
+    page.id,
+    true
+  );
+  expect(requireArticle(state, page.id).read).toBe(true);
+
+  patch.resolve();
+  detail.resolve(page);
+  await opening;
+});
+
+it('keeps a cached article unread when the user marks it unread during the detail fetch', async () => {
+  const { state, solid } = ctx;
+  const page = makePage({ id: uuid(1018), read: true });
+  await ctx.queueLoadedLibrary({ scope: { kind: 'later' }, items: [page] });
+  const detail = deferResult(ctx.api.savedPagesApi.getById);
+  vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValue(undefined);
+
+  const opening = state.openArticleByRoute({ kind: 'later' }, page.id);
+  await state.toggleArticleRead(requireArticle(state, page.id), false);
+  solid.flush();
+  expect(requireArticle(state, page.id).read).toBe(false);
+
+  detail.resolve(page);
+  await opening;
+  solid.flush();
+
+  expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(
+    page.id,
+    false
+  );
+  expect(requireArticle(state, page.id).read).toBe(false);
+});
+
 it('keeps read-on-open when detail resolves and PATCHes before slow page 1 returns', async () => {
   const { state, solid } = ctx;
   const items = [makePage({ id: uuid(1018) }), makePage({ id: uuid(1019) })];

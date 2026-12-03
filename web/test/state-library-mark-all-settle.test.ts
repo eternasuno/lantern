@@ -174,7 +174,7 @@ it('mark-all: keeps read:true when a detail GET dispatched before mark-all settl
 
   expect(state.articleById(state.rowIds()[0])?.read).toBe(true);
   expect(state.openArticle()?.read).toBe(true);
-  expect(savedPagesApi.setRead).not.toHaveBeenCalled();
+  expect(savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(B1, true);
   expect(ctx.api.feedItemsApi.setRead).not.toHaveBeenCalled();
   unmountWindow();
   release();
