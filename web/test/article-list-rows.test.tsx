@@ -187,9 +187,8 @@ it('reserves the combined skeleton and separator height with a coarse-pointer ro
       throw new Error('missing grouped skeleton');
     }
 
-    const groupHeight =
-      Number.parseFloat(label.style.height) +
-      Number.parseFloat(skeleton.style.height);
+    expect(label.classList.contains('h-8')).toBe(true);
+    const groupHeight = 2 * 18 + Number.parseFloat(skeleton.style.height);
     expect(next.style.transform).toBe(`translateY(${groupHeight}px)`);
     expect(next.parentElement?.style.height).toBe(
       `${groupHeight + Number.parseFloat(skeleton.style.height)}px`

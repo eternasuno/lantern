@@ -28,7 +28,7 @@ export function SidebarFeedTree(props: { state: SidebarProps }): JSX.Element {
 
 function FeedTreeHeader(props: { state: SidebarProps }): JSX.Element {
   return (
-    <div class="mt-3 flex items-center justify-between gap-2 px-2">
+    <div class="mt-3 flex items-center justify-between gap-2 pr-1 pl-2">
       <h2 class="text-xs font-semibold tracking-wider text-base-content/50 uppercase">
         {t('library.feedsSection')}
       </h2>

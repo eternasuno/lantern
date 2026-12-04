@@ -52,7 +52,10 @@ function SiteIconImage(props: {
           decoding="async"
           referrerpolicy="no-referrer"
           class="shrink-0 rounded-sm object-contain"
-          style={{ width: `${props.size}px`, height: `${props.size}px` }}
+          style={{
+            width: `${props.size / 16}rem`,
+            height: `${props.size / 16}rem`,
+          }}
           onError={() => setIndex((i) => i + 1)}
         />
       )}
