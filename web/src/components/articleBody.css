@@ -7,7 +7,7 @@
 .article-body {
   padding: 1.5rem 0 2rem;
   font-family: var(--article-font-family, inherit);
-  font-size: var(--article-font-size, 16px);
+  font-size: var(--article-font-size, 1rem);
   line-height: var(--article-line-height, 1.8);
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -25,19 +25,19 @@
 }
 
 .article-body h1 {
-  font-size: 1.625rem;
+  font-size: 1.625em;
 }
 
 .article-body h2 {
-  font-size: 1.375rem;
+  font-size: 1.375em;
 }
 
 .article-body h3 {
-  font-size: 1.2rem;
+  font-size: 1.2em;
 }
 
 .article-body :is(h4, h5, h6) {
-  font-size: 1.05rem;
+  font-size: 1.05em;
 }
 
 .article-body a {
@@ -100,7 +100,7 @@
   border-radius: 0.5rem;
   background: var(--color-base-200);
   color: var(--color-base-content);
-  font-size: 0.875rem;
+  font-size: 0.875em;
   line-height: 1.6;
 }
 
@@ -146,7 +146,7 @@
 
 .article-body figcaption {
   color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
-  font-size: 0.8125rem;
+  font-size: 0.8125em;
   text-align: center;
 }
 
@@ -157,7 +157,7 @@
   overflow-x: auto;
   margin: 1rem 0;
   border-collapse: collapse;
-  font-size: 0.9375rem;
+  font-size: 0.9375em;
 }
 
 .article-body :is(th, td) {

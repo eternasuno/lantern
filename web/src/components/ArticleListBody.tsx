@@ -39,16 +39,17 @@ interface ArticleListBodyProps {
 }
 
 export const SKELETON_HEIGHT = 136;
-const GROUP_LABEL_HEIGHT = 32;
+/** Matches the label's `h-8` (2rem) so touch's larger root font scales the estimate too. */
+const GROUP_LABEL_REM = 2;
+
+const rootFontPx = (): number =>
+  Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 type SidebarFeed = ReturnType<typeof feeds>[number];
 
 function FeedGroupLabel(props: { feed: SidebarFeed }): JSX.Element {
   return (
-    <div
-      class="flex items-center gap-1.5 px-3 pt-2 text-xs font-semibold text-base-content/50"
-      style={{ height: `${GROUP_LABEL_HEIGHT}px` }}
-    >
+    <div class="flex h-8 items-center gap-1.5 px-3 pt-2 text-xs font-semibold text-base-content/50">
       <SiteIcon
         srcs={feedIconCandidates(props.feed)}
         fallback="rss"
@@ -212,8 +213,9 @@ export function ArticleListBody(props: ArticleListBodyProps): JSX.Element {
   const estimateSize = createMemo(
     () => {
       const groups = groupFeeds();
+      const labelHeight = GROUP_LABEL_REM * rootFontPx();
       return (id: string) =>
-        SKELETON_HEIGHT + (groups.has(id) ? GROUP_LABEL_HEIGHT : 0);
+        SKELETON_HEIGHT + (groups.has(id) ? labelHeight : 0);
     },
     { name: 'articleListEstimateSize' }
   );
