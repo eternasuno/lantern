@@ -177,18 +177,19 @@ func TestFeedItemExtractAdmission(t *testing.T) {
 	h := newHarness(t)
 
 	feed := h.seedFeed("Go Blog", "https://feeds.example.com/rss", nil)
-	items := make([]domain.FeedItem, 0, maxConcurrentForegroundFetches+2)
-	for i := range maxConcurrentForegroundFetches + 2 {
+	items := make([]domain.FeedItem, 0, maxConcurrentForegroundFetches)
+	for i := range maxConcurrentForegroundFetches {
 		items = append(items, h.seedItem(feed.ID, "https://example.com/admit/"+strconv.Itoa(i), nil))
 	}
 
-	entered := make(chan struct{}, maxConcurrentForegroundFetches+2)
-	release := make(chan struct{})
-	h.extractor.beforeExtract = func(ctx context.Context, target domain.NormalizedURL) error {
-		if strings.HasSuffix(target.Raw(), "/admit/"+strconv.Itoa(maxConcurrentForegroundFetches)) {
-			return nil
-		}
+	cachedItem := h.seedItem(feed.ID, "https://example.com/cached", func(item *domain.FeedItem) {
+		item.ExtractedContent = strPtr("<p>cached</p>")
+	})
+	overflowItem := h.seedItem(feed.ID, "https://example.com/overflow", nil)
 
+	entered := make(chan struct{}, maxConcurrentForegroundFetches)
+	release := make(chan struct{})
+	h.extractor.beforeExtract = func(ctx context.Context, _ domain.NormalizedURL) error {
 		entered <- struct{}{}
 		select {
 		case <-release:
@@ -198,9 +199,6 @@ func TestFeedItemExtractAdmission(t *testing.T) {
 		}
 	}
 	h.extractor.article = domain.ExtractedArticle{Title: "Ok", Content: "<p>ok</p>"}
-
-	cachedItem := items[maxConcurrentForegroundFetches]
-	requireStatus(t, h.authed(http.MethodPost, "/api/feed-items/"+cachedItem.ID+"/extract", nil), http.StatusOK)
 
 	var wg sync.WaitGroup
 	for i := range maxConcurrentForegroundFetches {
@@ -218,7 +216,6 @@ func TestFeedItemExtractAdmission(t *testing.T) {
 	// A cached item is served without a fetch slot; a new uncached item is rejected.
 	requireStatus(t, h.authed(http.MethodPost, "/api/feed-items/"+cachedItem.ID+"/extract", nil), http.StatusOK)
 
-	overflowItem := items[maxConcurrentForegroundFetches+1]
 	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+overflowItem.ID+"/extract", nil), http.StatusTooManyRequests, "TooManyRequests")
 
 	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+items[0].ID+"/extract", nil), http.StatusTooManyRequests, "TooManyRequests")
@@ -229,8 +226,8 @@ func TestFeedItemExtractAdmission(t *testing.T) {
 	h.extractor.mu.Lock()
 	calls := h.extractor.calls
 	h.extractor.mu.Unlock()
-	if want := maxConcurrentForegroundFetches + 1; calls != want {
-		t.Fatalf("extract calls = %d, want %d", calls, want)
+	if calls != maxConcurrentForegroundFetches {
+		t.Fatalf("extract calls = %d, want %d", calls, maxConcurrentForegroundFetches)
 	}
 }
 

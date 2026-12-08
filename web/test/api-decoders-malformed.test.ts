@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 const BAD_ITEMS = { items: [{ id: '1' }] };
-const BAD_PREVIEW = { preview: { url: 'u', title: 't', titles: [123] } };
+const BAD_PREVIEW = { preview: { url: PAGE, title: 't', titles: [123] } };
 const MALFORMED_CASES: Array<[string, () => Promise<unknown>, unknown]> = [
   ['session', () => authApi.getSession(), { authenticated: 'yes' }],
   ['saved missing ids', spList, { boundary: B }],
@@ -64,7 +64,7 @@ const MALFORMED_CASES: Array<[string, () => Promise<unknown>, unknown]> = [
   ['feeds', () => feedsApi.list(), { items: [{ id: 'f1', url: 'u' }] }],
   ['preview', fPrev, BAD_PREVIEW],
   ['feed create', fAdd, { item: { id: 'f1' } }],
-  ['counts', fCounts, { items: [{ count: '2' }], boundary: B }],
+  ['counts', fCounts, { items: [{ feedId: 'f', count: '2' }], boundary: B }],
   ['counts boundary', fCounts, { items: COUNTS_OK }],
   ['feed groups', fList, { groups: null, boundary: B }],
   ['feed items boundary', fList, { groups: [] }],

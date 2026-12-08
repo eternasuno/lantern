@@ -31,31 +31,24 @@ func dedupeTopEntries(entries []ParsedFeedEntry, limit int) []ParsedFeedEntry {
 }
 
 func planRetainedItems(topEntries []ParsedFeedEntry, storedRefs []StoredRef) (map[string]struct{}, []ParsedFeedEntry) {
-	storedByURL := indexStoredByURL(storedRefs)
+	storedIDByURL := make(map[string]string, len(storedRefs))
+	for _, ref := range storedRefs {
+		storedIDByURL[ref.URL.Raw()] = ref.ID
+	}
+
 	retained := make(map[string]struct{}, min(len(topEntries), len(storedRefs)))
 	pending := make([]ParsedFeedEntry, 0, len(topEntries))
 	for _, entry := range topEntries {
-		stored, ok := storedByURL[entry.URL.Raw()]
+		storedID, ok := storedIDByURL[entry.URL.Raw()]
 		if !ok {
 			pending = append(pending, entry)
 			continue
 		}
 
-		retained[stored.ID] = struct{}{}
+		retained[storedID] = struct{}{}
 	}
 
 	return retained, pending
-}
-
-func indexStoredByURL(storedRefs []StoredRef) map[string]StoredRef {
-	storedByURL := make(map[string]StoredRef, len(storedRefs))
-	for _, ref := range storedRefs {
-		if _, ok := storedByURL[ref.URL.Raw()]; !ok {
-			storedByURL[ref.URL.Raw()] = ref
-		}
-	}
-
-	return storedByURL
 }
 
 func buildNewFeedItems(feedID string, pending []ParsedFeedEntry, newID func() string) []FeedItem {

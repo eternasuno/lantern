@@ -13,8 +13,6 @@ type opfPackageDoc struct {
 	Manifest struct {
 		Items []struct {
 			ID         string `xml:"id,attr"`
-			Href       string `xml:"href,attr"`
-			MediaType  string `xml:"media-type,attr"`
 			Properties string `xml:"properties,attr"`
 		} `xml:"item"`
 	} `xml:"manifest"`

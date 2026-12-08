@@ -11,13 +11,14 @@ import (
 func TestCheckScheduleStartsDueSend(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 3, 14, 17, 0, 0, 0, time.UTC)
+	claimedAt := time.Date(2026, 3, 15, 15, 30, 0, 0, time.UTC)
+	afterMidnight := time.Date(2026, 3, 15, 16, 30, 0, 0, time.UTC)
 
 	claim := scheduledClaim()
 	claim.Delivery.KindleEmail = "new@kindle.com"
 	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
 	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{claim}, savedPages: []domain.SavedPage{page}}
-	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+	builder := &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 		return []domain.EPUBBook{{SavedPageIDs: []string{"page-1"}, ArticleCount: 1}}, nil
 	}}
 	mailer := &fakeMailSender{}
@@ -26,11 +27,11 @@ func TestCheckScheduleStartsDueSend(t *testing.T) {
 		KindleSends: sends,
 		EPUBBuilder: builder,
 		MailSender:  mailer,
-		Now:         func() time.Time { return now },
+		Now:         sequenceClock(claimedAt, afterMidnight),
 	})
 
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("CheckSchedule() error = %v", err)
+	if _, err := sender.checkSchedule(context.Background()); err != nil {
+		t.Fatalf("checkSchedule() error = %v", err)
 	}
 
 	sender.Wait()
@@ -44,8 +45,8 @@ func TestCheckScheduleStartsDueSend(t *testing.T) {
 		t.Fatalf("created send = %+v", created[0])
 	}
 
-	if !created[0].StartedAt.Equal(now) {
-		t.Fatalf("created startedAt = %v, want %v", created[0].StartedAt, now)
+	if !created[0].StartedAt.Equal(claimedAt) {
+		t.Fatalf("created startedAt = %v, want %v", created[0].StartedAt, claimedAt)
 	}
 
 	completed := sends.completedList()
@@ -53,8 +54,11 @@ func TestCheckScheduleStartsDueSend(t *testing.T) {
 		t.Fatalf("completed sends = %+v", completed)
 	}
 
-	// The worker clock is already on 2026-03-15 in Shanghai; the book carries the
-	// date of the occurrence it was claimed for.
+	if builder.callCount() != 1 {
+		t.Fatalf("epub builds = %d, want 1", builder.callCount())
+	}
+
+	// In Shanghai, the occurrence, claim, and later clock reading fall on March 14, 15, and 16.
 	if got := builder.captured().dateStr; got != "2026-03-14" {
 		t.Fatalf("epub date = %q, want 2026-03-14 (the claimed occurrence's date in the schedule timezone)", got)
 	}
@@ -65,48 +69,14 @@ func TestCheckScheduleStartsDueSend(t *testing.T) {
 	}
 }
 
-func TestScheduledBookDateIgnoresClockCrossingLocalMidnightAfterClaim(t *testing.T) {
-	t.Parallel()
-
-	// The claim happens at 23:30 on 2026-03-14 in Shanghai; every later clock
-	// reading is already past local midnight.
-	claimedAt := time.Date(2026, 3, 14, 15, 30, 0, 0, time.UTC)
-	afterMidnight := time.Date(2026, 3, 14, 16, 30, 0, 0, time.UTC)
-
-	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
-	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{scheduledClaim()}, savedPages: []domain.SavedPage{page}}
-	builder := &fakeEPUBBuilder{}
-
-	sender := newTestKindleSender(t, KindleConfig{
-		KindleSends: sends,
-		EPUBBuilder: builder,
-		MailSender:  &fakeMailSender{},
-		Now:         sequenceClock(claimedAt, afterMidnight),
-	})
-
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("CheckSchedule() error = %v", err)
-	}
-
-	sender.Wait()
-
-	if builder.callCount() != 1 {
-		t.Fatalf("epub builds = %d, want 1", builder.callCount())
-	}
-
-	if got := builder.captured().dateStr; got != "2026-03-14" {
-		t.Fatalf("epub date = %q, want 2026-03-14 (the claimed occurrence's date, not the later worker clock's 2026-03-15)", got)
-	}
-}
-
 func TestCheckScheduleSkipsWhenNotDueOrUnconfigured(t *testing.T) {
 	t.Parallel()
 
 	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{{}}}
 	sender := newTestKindleSender(t, KindleConfig{KindleSends: sends})
 
-	if err := sender.CheckSchedule(context.Background()); err != nil {
-		t.Fatalf("CheckSchedule() error = %v", err)
+	if _, err := sender.checkSchedule(context.Background()); err != nil {
+		t.Fatalf("checkSchedule() error = %v", err)
 	}
 
 	sender.Wait()
@@ -133,8 +103,8 @@ func TestCheckScheduleReturnsClaimError(t *testing.T) {
 		Now:         func() time.Time { return now },
 	})
 
-	if err := sender.CheckSchedule(context.Background()); !errors.Is(err, want) {
-		t.Fatalf("CheckSchedule() error = %v, want %v", err, want)
+	if _, err := sender.checkSchedule(context.Background()); !errors.Is(err, want) {
+		t.Fatalf("checkSchedule() error = %v, want %v", err, want)
 	}
 
 	if sender.IsRunning() {
@@ -149,8 +119,8 @@ func TestCheckScheduleSkipsBusySlotAndClaimsWhenFree(t *testing.T) {
 	sender := newTestKindleSender(t, KindleConfig{KindleSends: sends})
 	sender.running = true
 
-	if err := sender.CheckSchedule(t.Context()); err != nil {
-		t.Fatalf("CheckSchedule() with a busy slot: %v", err)
+	if _, err := sender.checkSchedule(t.Context()); err != nil {
+		t.Fatalf("checkSchedule() with a busy slot: %v", err)
 	}
 
 	if calls := sends.dueCalls; calls != 0 {
@@ -159,8 +129,8 @@ func TestCheckScheduleSkipsBusySlotAndClaimsWhenFree(t *testing.T) {
 
 	sender.running = false
 
-	if err := sender.CheckSchedule(t.Context()); err != nil {
-		t.Fatalf("CheckSchedule() with a free slot: %v", err)
+	if _, err := sender.checkSchedule(t.Context()); err != nil {
+		t.Fatalf("checkSchedule() with a free slot: %v", err)
 	}
 
 	sender.Wait()

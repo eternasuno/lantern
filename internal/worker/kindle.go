@@ -96,15 +96,6 @@ func (s *KindleSender) EnqueueManual(ctx context.Context) (domain.KindleSendReco
 	return claimed.Record, nil
 }
 
-// CheckSchedule atomically claims a scheduled send when the stored next send
-// time has passed and no other send is active; a busy slot leaves the schedule
-// due for a later tick.
-func (s *KindleSender) CheckSchedule(ctx context.Context) error {
-	_, err := s.checkSchedule(ctx)
-
-	return err
-}
-
 func (s *KindleSender) checkSchedule(ctx context.Context) (checked bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

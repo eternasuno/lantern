@@ -11,17 +11,13 @@ import (
 )
 
 func applyMigrations(ctx context.Context, db *sql.DB) error {
-	return applyGoMigrations(ctx, db, migrations.All()...)
-}
-
-func applyGoMigrations(ctx context.Context, db *sql.DB, goMigrations ...*goose.Migration) error {
 	provider, err := goose.NewProvider(
 		goose.DialectSQLite3,
 		db,
 		nil,
 		goose.WithDisableGlobalRegistry(true),
 		goose.WithLogger(goose.NopLogger()),
-		goose.WithGoMigrations(goMigrations...),
+		goose.WithGoMigrations(migrations.All()...),
 	)
 	if err != nil {
 		return fmt.Errorf("apply migrations: %w", err)

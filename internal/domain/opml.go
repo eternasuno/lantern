@@ -145,17 +145,10 @@ func opmlHasDuplicateAttr(attrs []xml.Attr) bool {
 		return false
 	}
 
-	type attrKey struct {
-		space string
-		local string
-	}
-
-	seen := make(map[attrKey]struct{}, len(attrs))
+	seen := make(map[xml.Name]struct{}, len(attrs))
 	for _, attr := range attrs {
-		key := attrKey{
-			space: attr.Name.Space,
-			local: strings.ToLower(attr.Name.Local),
-		}
+		key := attr.Name
+		key.Local = strings.ToLower(key.Local)
 		if _, exists := seen[key]; exists {
 			return true
 		}

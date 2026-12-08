@@ -31,13 +31,7 @@ export function FeedRow(props: {
   state: SidebarProps;
 }): JSX.Element {
   const unsubscribe = (feed: Feed): void => {
-    void deleteFeed(
-      {
-        unreadOnly: () => props.state.unreadOnly,
-        onNavigate: props.state.onNavigate,
-      },
-      feed
-    );
+    void deleteFeed(props.state, feed);
   };
 
   return (

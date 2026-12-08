@@ -13,6 +13,23 @@ func TestSettingsRedaction(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
+	recorder := h.authed(http.MethodGet, "/api/settings", nil)
+	requireStatus(t, recorder, http.StatusOK)
+
+	var generic map[string]any
+	decodeBody(t, recorder, &generic)
+	if _, present := generic["smtp"]; present {
+		t.Fatalf("smtp must be omitted when unconfigured: %s", recorder.Body.String())
+	}
+
+	if _, present := generic["kindle"]; present {
+		t.Fatalf("kindle must be omitted when unconfigured: %s", recorder.Body.String())
+	}
+
+	if _, present := generic["browserless"]; present {
+		t.Fatalf("browserless must be omitted when unconfigured: %s", recorder.Body.String())
+	}
+
 	ctx := context.Background()
 	browserlessToken := "browserless-super-secret"
 	smtpPassword := "smtp-super-secret"
@@ -44,7 +61,7 @@ func TestSettingsRedaction(t *testing.T) {
 		}
 	}
 
-	recorder := h.authed(http.MethodGet, "/api/settings", nil)
+	recorder = h.authed(http.MethodGet, "/api/settings", nil)
 	requireStatus(t, recorder, http.StatusOK)
 	requireJSONContentType(t, recorder)
 
@@ -152,40 +169,6 @@ func TestSettingsRedaction(t *testing.T) {
 
 	if _, hasNextSendAt := kindleObj["nextSendAt"]; hasNextSendAt {
 		t.Fatalf("kindle.nextSendAt must be omitted when scheduled sending is off: %s", recorder.Body.String())
-	}
-
-	for _, err := range []error{
-		h.db.Settings().DeleteSMTP(ctx),
-		h.db.Settings().DeleteBrowserless(ctx),
-	} {
-		if err != nil {
-			t.Fatalf("clear settings: %v", err)
-		}
-	}
-	for _, statement := range []string{
-		`DELETE FROM kindle_schedule WHERE setting_id = 1`,
-		`UPDATE setting SET kindle = NULL WHERE id = 1`,
-	} {
-		if _, err := h.db.WriteDB().ExecContext(ctx, statement); err != nil {
-			t.Fatalf("clear kindle settings: %v", err)
-		}
-	}
-
-	recorder = h.authed(http.MethodGet, "/api/settings", nil)
-	requireStatus(t, recorder, http.StatusOK)
-
-	var generic map[string]any
-	decodeBody(t, recorder, &generic)
-	if _, present := generic["smtp"]; present {
-		t.Fatalf("smtp must be omitted when unconfigured: %s", recorder.Body.String())
-	}
-
-	if _, present := generic["kindle"]; present {
-		t.Fatalf("kindle must be omitted when unconfigured: %s", recorder.Body.String())
-	}
-
-	if _, present := generic["browserless"]; present {
-		t.Fatalf("browserless must be omitted when unconfigured: %s", recorder.Body.String())
 	}
 }
 

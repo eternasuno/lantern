@@ -14,15 +14,6 @@ export const clearQuickSaveDraft = (): void => {
   quickSaveDraft = null;
 };
 
-const takeUrlParam = (raw: string): { value: string | null; rest: string } => {
-  const params = new URLSearchParams(raw);
-  if (!params.has('url')) return { value: null, rest: raw };
-
-  const value = params.get('url') ?? '';
-  params.delete('url');
-  return { value, rest: params.toString() };
-};
-
 /**
  * `later.md`: consumes `/save#url=...` into tab-scoped in-memory state and returns the
  * stripped path so the URL never remains in the address bar or `/login?next=`.
@@ -34,11 +25,17 @@ export const consumeQuickSaveLocation = (
 ): string | null => {
   if (pathname !== '/save') return null;
 
-  const fromHash = takeUrlParam(hash.startsWith('#') ? hash.slice(1) : hash);
-  if (fromHash.value === null) return null;
+  const params = new URLSearchParams(
+    hash.startsWith('#') ? hash.slice(1) : hash
+  );
+  const url = params.get('url');
+  if (url === null) return null;
 
-  quickSaveDraft = fromHash.value;
-  const nextHash = fromHash.rest.length > 0 ? `#${fromHash.rest}` : '';
+  quickSaveDraft = url;
+  params.delete('url');
+  const rest = params.toString();
+  const nextHash = rest.length > 0 ? `#${rest}` : '';
+
   return `${pathname}${search}${nextHash}`;
 };
 

@@ -163,8 +163,6 @@ func (b *byteBudget) consume(delta int) bool {
 	}
 
 	if delta > b.remaining {
-		b.remaining = -1
-
 		return false
 	}
 

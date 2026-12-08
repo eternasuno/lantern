@@ -8,36 +8,31 @@ import (
 	"time"
 )
 
-func selectionTestURL(raw string) NormalizedURL {
-	feedURL, err := ParseNormalizedURL(raw, ErrFeedUrlInvalid)
-	if err != nil {
-		panic(err)
-	}
-
-	return feedURL
-}
-
 func selectionTestID(value int) string {
 	return fmt.Sprintf("id-%03d", value)
 }
 
-func selectionStoredRefs(letters []string) []StoredRef {
+func selectionStoredRefs(t *testing.T, letters []string) []StoredRef {
+	t.Helper()
+
 	refs := make([]StoredRef, len(letters))
 	for i, letter := range letters {
 		refs[i] = StoredRef{
 			ID:  selectionTestID(len(letters) - i),
-			URL: selectionTestURL("https://example.com/" + letter),
+			URL: mustURL(t, "https://example.com/"+letter),
 		}
 	}
 
 	return refs
 }
 
-func selectionEntries(letters []string) []ParsedFeedEntry {
+func selectionEntries(t *testing.T, letters []string) []ParsedFeedEntry {
+	t.Helper()
+
 	entries := make([]ParsedFeedEntry, len(letters))
 	for i, letter := range letters {
 		entries[i] = ParsedFeedEntry{
-			URL:   selectionTestURL("https://example.com/" + letter),
+			URL:   mustURL(t, "https://example.com/"+letter),
 			Title: letter,
 		}
 	}
@@ -60,23 +55,25 @@ func TestPlanFeedSyncSelectionKeepsPositionsAndPrunesOldest(t *testing.T) {
 		name       string
 		stored     string
 		source     string
+		retention  int
 		wantNew    string
 		wantDelete []string
 	}{
-		{name: "empty stored", source: "d c b a", wantNew: "d c b"},
-		{name: "newer source entry", stored: "d c b", source: "e d c b", wantNew: "e", wantDelete: []string{"id-001"}},
-		{name: "single source entry", stored: "e d c", source: "f", wantNew: "f", wantDelete: []string{"id-001"}},
-		{name: "reordered source", stored: "e d c", source: "c e d"},
-		{name: "inserted source entry", stored: "e d c", source: "e x d c", wantNew: "x", wantDelete: []string{"id-001"}},
+		{name: "empty stored", source: "d c b a", retention: 3, wantNew: "d c b"},
+		{name: "newer source entry", stored: "d c b", source: "e d c b", retention: 3, wantNew: "e", wantDelete: []string{"id-001"}},
+		{name: "single source entry", stored: "e d c", source: "f", retention: 3, wantNew: "f", wantDelete: []string{"id-001"}},
+		{name: "reordered source", stored: "e d c", source: "c e d", retention: 3},
+		{name: "inserted source entry", stored: "e d c", source: "e x d c", retention: 3, wantNew: "x", wantDelete: []string{"id-001"}},
+		{name: "all listed entries already stored below retention", stored: "e d", source: "e d", retention: 5},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			refs := selectionStoredRefs(strings.Fields(tc.stored))
-			entries := selectionEntries(strings.Fields(tc.source))
-			newItems, deleteIDs := PlanFeedSync("feed-1", entries, refs, 3, selectionCounter(100))
+			refs := selectionStoredRefs(t, strings.Fields(tc.stored))
+			entries := selectionEntries(t, strings.Fields(tc.source))
+			newItems, deleteIDs := PlanFeedSync("feed-1", entries, refs, tc.retention, selectionCounter(100))
 
-			wantNew := selectionEntries(strings.Fields(tc.wantNew))
+			wantNew := selectionEntries(t, strings.Fields(tc.wantNew))
 			if !slices.EqualFunc(newItems, wantNew, func(item FeedItem, entry ParsedFeedEntry) bool {
 				return item.URL.Raw() == entry.URL.Raw()
 			}) {
@@ -99,9 +96,9 @@ func TestPlanFeedSyncAssignsNewestFirstLargestIDs(t *testing.T) {
 	description := "  keep me  "
 	blank := "   "
 	entries := []ParsedFeedEntry{
-		{URL: selectionTestURL("https://example.com/a"), Title: "  Alpha  ", Description: &description, Content: &blank, PublishedAt: &published},
-		{URL: selectionTestURL("https://example.com/b"), Title: "   ", Description: &blank},
-		{URL: selectionTestURL("https://example.com/c"), Title: "Gamma"},
+		{URL: mustURL(t, "https://example.com/a"), Title: "  Alpha  ", Description: &description, Content: &blank, PublishedAt: &published},
+		{URL: mustURL(t, "https://example.com/b"), Title: "   ", Description: &blank},
+		{URL: mustURL(t, "https://example.com/c"), Title: "Gamma"},
 	}
 
 	newItems, deleteIDs := PlanFeedSync("feed-7", entries, nil, 5, selectionCounter(500))
@@ -157,11 +154,11 @@ func TestPlanFeedSyncAssignsNewestFirstLargestIDs(t *testing.T) {
 
 func TestPlanFeedSyncKeepsFirstDuplicateSourceEntry(t *testing.T) {
 	entries := []ParsedFeedEntry{
-		{URL: selectionTestURL("https://example.com/d"), Title: "d-first"},
-		{URL: selectionTestURL("https://example.com/d"), Title: "d-second"},
-		{URL: selectionTestURL("https://example.com/c"), Title: "c"},
-		{URL: selectionTestURL("https://example.com/b"), Title: "b"},
-		{URL: selectionTestURL("https://example.com/a"), Title: "a"},
+		{URL: mustURL(t, "https://example.com/d"), Title: "d-first"},
+		{URL: mustURL(t, "https://example.com/d"), Title: "d-second"},
+		{URL: mustURL(t, "https://example.com/c"), Title: "c"},
+		{URL: mustURL(t, "https://example.com/b"), Title: "b"},
+		{URL: mustURL(t, "https://example.com/a"), Title: "a"},
 	}
 
 	newItems, deleteIDs := PlanFeedSync("feed-1", entries, nil, 3, selectionCounter(100))
@@ -181,29 +178,9 @@ func TestPlanFeedSyncKeepsFirstDuplicateSourceEntry(t *testing.T) {
 	}
 }
 
-func TestPlanFeedSyncIgnoresStoredItemsWhenListed(t *testing.T) {
-	stored := []StoredRef{
-		{ID: selectionTestID(3), URL: selectionTestURL("https://example.com/e")},
-		{ID: selectionTestID(2), URL: selectionTestURL("https://example.com/d")},
-	}
-	entries := []ParsedFeedEntry{
-		{URL: selectionTestURL("https://example.com/e"), Title: "source e"},
-		{URL: selectionTestURL("https://example.com/d"), Title: "source d"},
-	}
-
-	newItems, deleteIDs := PlanFeedSync("feed-1", entries, stored, 5, selectionCounter(100))
-	if len(newItems) != 0 {
-		t.Fatalf("got %d new items, want none", len(newItems))
-	}
-
-	if len(deleteIDs) != 0 {
-		t.Fatalf("deleteIDs = %v, want empty", deleteIDs)
-	}
-}
-
 func TestPlanFeedSyncPrunesUnlistedStoredItems(t *testing.T) {
-	stored := selectionStoredRefs([]string{"e", "d", "c", "b", "a"})
-	entries := selectionEntries([]string{"e", "d"})
+	stored := selectionStoredRefs(t, []string{"e", "d", "c", "b", "a"})
+	entries := selectionEntries(t, []string{"e", "d"})
 
 	newItems, deleteIDs := PlanFeedSync("feed-1", entries, stored, 2, selectionCounter(100))
 	if len(newItems) != 0 {

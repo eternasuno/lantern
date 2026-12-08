@@ -65,11 +65,31 @@ func parseFeed(t *testing.T, body string, baseURL string) domain.ParsedFeed {
 	return feed
 }
 
+func requireOptionalURL(t *testing.T, field string, got *string, want string) {
+	t.Helper()
+
+	if want == "" {
+		if got != nil {
+			t.Fatalf("%s = %q, want nil", field, *got)
+		}
+
+		return
+	}
+
+	if got == nil {
+		t.Fatalf("%s = nil, want %q", field, want)
+	}
+
+	if *got != want {
+		t.Fatalf("%s = %q, want %q", field, *got, want)
+	}
+}
+
 type failingSanitizer struct {
 	failOn string
 }
 
-func (f failingSanitizer) SanitizeHTML(rawHTML string, baseURL string) (string, error) {
+func (f failingSanitizer) sanitizeHTMLWithBudget(rawHTML, _ string, _ int) (string, error) {
 	if strings.Contains(rawHTML, f.failOn) {
 		return "", errors.New("sanitizer rejected html")
 	}

@@ -26,7 +26,6 @@ type Config struct {
 	ImageConcurrency        int
 	ImagePrepTimeout        time.Duration
 	ImageDecodeMemoryBudget int64
-	CoverImage              []byte
 }
 
 type Builder struct {
@@ -43,11 +42,6 @@ type Builder struct {
 }
 
 func NewBuilder(cfg Config) *Builder {
-	coverImage := cfg.CoverImage
-	if len(coverImage) == 0 {
-		coverImage = coverJPEG
-	}
-
 	return &Builder{
 		imageFetcher:       cfg.ImageFetcher,
 		now:                cfg.Now,
@@ -58,7 +52,7 @@ func NewBuilder(cfg Config) *Builder {
 		imageConcurrency:   cmp.Or(cfg.ImageConcurrency, defaultImageConcurrency),
 		imagePrepTimeout:   cmp.Or(cfg.ImagePrepTimeout, defaultImagePrepTimeout),
 		decodeMemoryBudget: cmp.Or(cfg.ImageDecodeMemoryBudget, defaultDecodeMemoryBudget),
-		coverImage:         coverImage,
+		coverImage:         coverJPEG,
 	}
 }
 

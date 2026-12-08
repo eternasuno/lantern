@@ -135,10 +135,6 @@ func resolveSendFailure(msgCtx context.Context, tracker *connTracker, err error)
 }
 
 func (s *Sender) newClient(smtp domain.SMTPSettings, tracker *connTracker) (*gomail.Client, error) {
-	return gomail.NewClient(smtp.Host, s.clientOptions(smtp, tracker)...)
-}
-
-func (s *Sender) clientOptions(smtp domain.SMTPSettings, tracker *connTracker) []gomail.Option {
 	options := []gomail.Option{
 		gomail.WithPort(smtp.Port),
 		gomail.WithTimeout(s.timeout),
@@ -165,7 +161,7 @@ func (s *Sender) clientOptions(smtp domain.SMTPSettings, tracker *connTracker) [
 		options = append(options, gomail.WithTLSConfig(s.tlsConfig))
 	}
 
-	return options
+	return gomail.NewClient(smtp.Host, options...)
 }
 
 func (s *Sender) makeDialContext(smtp domain.SMTPSettings, tracker *connTracker) gomail.DialContextFunc {

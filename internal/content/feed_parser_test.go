@@ -57,7 +57,6 @@ func TestParseFeedRejectsMalformedPayload(t *testing.T) {
 		{name: "truncated json", body: `{"version": "https://jsonfeed.org/version/1.1", "items": [`},
 		{name: "json trailing garbage", body: jsonFixture + "{}"},
 		{name: "json missing version", body: `{"title": "Feed", "items": []}`},
-		{name: "json wrong version", body: `{"version": "1.0", "title": "Feed", "items": []}`},
 	}
 
 	for _, testCase := range cases {

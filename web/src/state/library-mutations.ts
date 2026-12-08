@@ -21,6 +21,14 @@ interface FeedMoveSettleResult {
   targetFolderId: string | null;
 }
 
+const currentFolderOf = (entry: FeedMoveEntry): string | null => {
+  const latest = entry.pending.at(-1);
+
+  return latest !== undefined && latest.token > entry.confirmedToken
+    ? latest.targetFolderId
+    : entry.confirmedFolderId;
+};
+
 class FeedMoveTracker {
   private nextToken = 0;
   private minToken = 0;
@@ -53,14 +61,9 @@ class FeedMoveTracker {
   pendingFolders(): Array<[string, string | null]> {
     const folders: Array<[string, string | null]> = [];
     for (const [feedId, entry] of this.entries) {
-      const latest = entry.pending.at(-1);
-      folders.push([
-        feedId,
-        latest !== undefined && latest.token > entry.confirmedToken
-          ? latest.targetFolderId
-          : entry.confirmedFolderId,
-      ]);
+      folders.push([feedId, currentFolderOf(entry)]);
     }
+
     return folders;
   }
 
@@ -83,14 +86,9 @@ class FeedMoveTracker {
     const owns =
       entry.confirmedToken <= token &&
       !entry.pending.some((intent) => intent.token > token);
-    const latestValid = [...entry.pending]
-      .reverse()
-      .find((intent) => intent.token > entry.confirmedToken);
-    const targetFolderId =
-      latestValid !== undefined
-        ? latestValid.targetFolderId
-        : entry.confirmedFolderId;
+    const targetFolderId = currentFolderOf(entry);
     if (entry.pending.length === 0) this.entries.delete(feedId);
+
     return { owns, targetFolderId };
   }
 

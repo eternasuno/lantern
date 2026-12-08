@@ -74,7 +74,3 @@ func drainHTTPServer(ctx context.Context, server *http.Server) error {
 
 	return fmt.Errorf("shutdown http server: %w", shutdownErr)
 }
-
-// loadConfig reads the bootstrap environment variables, applying the defaults
-// documented in README.md and generating a per-startup session secret when none
-// is configured.

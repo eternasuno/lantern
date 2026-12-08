@@ -4,16 +4,12 @@ import {
   type RouterHistory,
 } from '@solidjs/router';
 import type { Component } from 'solid-js';
-import { createComponent } from 'solid-js';
-import { HOME_PATH } from '../state';
 import { LibraryPage } from './LibraryPage';
 import { LoginPage } from './LoginPage';
 import { QuickSavePage } from './QuickSavePage';
-import { Redirect, withSession } from './SessionGuard';
+import { RedirectToLibrary, withSession } from './SessionGuard';
 import { SettingsPage } from './SettingsPage';
 
-const RedirectToLibrary: Component = () =>
-  createComponent(Redirect, { to: HOME_PATH });
 const ProtectedLibrary = withSession(LibraryPage);
 const ProtectedQuickSave = withSession(QuickSavePage);
 const ProtectedSettings = withSession(SettingsPage);

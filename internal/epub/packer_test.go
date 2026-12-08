@@ -1,7 +1,6 @@
 package epub
 
 import (
-	"archive/zip"
 	"compress/flate"
 	"context"
 	"errors"
@@ -106,7 +105,6 @@ func TestPackerOverLimitTrialAbortsEarly(t *testing.T) {
 		nil,
 		[]spooledEntry{{
 			name:             "OEBPS/chapters/chapter-0001.xhtml",
-			method:           zip.Deflate,
 			compressedSize:   addedEntrySize,
 			uncompressedSize: addedEntrySize,
 		}},

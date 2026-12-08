@@ -59,19 +59,8 @@ func TestParseFeedIconURL(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			parsed, err := NewFeedParser(NewSanitizer()).ParseFeed([]byte(tc.body), "https://example.com/feed")
-			if err != nil {
-				t.Fatalf("ParseFeed() error = %v", err)
-			}
-
-			got := ""
-			if parsed.IconURL != nil {
-				got = *parsed.IconURL
-			}
-
-			if got != tc.want {
-				t.Fatalf("IconURL = %q, want %q", got, tc.want)
-			}
+			parsed := parseFeed(t, tc.body, "https://example.com/feed")
+			requireOptionalURL(t, "IconURL", parsed.IconURL, tc.want)
 		})
 	}
 }

@@ -73,10 +73,6 @@ func validateXMLPayload(payload []byte, maxItems int) (payloadScan, error) {
 }
 
 func (v *xmlPayloadValidator) finish() (payloadScan, error) {
-	if v.depth != 0 {
-		return payloadScan{}, errors.New("truncated xml feed")
-	}
-
 	if v.scan.root == "" {
 		return payloadScan{}, errors.New("missing xml root element")
 	}
@@ -89,7 +85,7 @@ func (v *xmlPayloadValidator) handleToken(token xml.Token) error {
 	case xml.StartElement:
 		return v.handleStart(typed)
 	case xml.EndElement:
-		return v.handleEnd()
+		v.handleEnd()
 	case xml.CharData:
 		if v.depth == 0 && strings.TrimSpace(string(typed)) != "" {
 			return errors.New("content outside root element")
@@ -203,11 +199,7 @@ func (v *xmlPayloadValidator) isEntryContent(element xml.StartElement) bool {
 	return v.entryDepth == 2 && v.depth == 3 && !v.contentFound && isAtomElement(element.Name, "content")
 }
 
-func (v *xmlPayloadValidator) handleEnd() error {
-	if v.depth == 0 {
-		return errors.New("unexpected closing element")
-	}
-
+func (v *xmlPayloadValidator) handleEnd() {
 	if v.depth == 2 {
 		v.inChannel = false
 	}
@@ -217,8 +209,6 @@ func (v *xmlPayloadValidator) handleEnd() error {
 	}
 
 	v.depth--
-
-	return nil
 }
 
 func isAtomElement(name xml.Name, local string) bool {

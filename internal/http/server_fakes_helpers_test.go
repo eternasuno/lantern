@@ -25,17 +25,11 @@ func (r *failingSavedPageRepo) Create(context.Context, domain.SavedPage) (domain
 // Adapter doubles used by the HTTP handlers for network, parsing, and worker observation.
 
 type fakeFeedFetcher struct {
-	body     []byte
-	finalURL string
-	err      error
+	err error
 }
 
 func (f *fakeFeedFetcher) FetchFeed(context.Context, domain.NormalizedURL) ([]byte, string, error) {
-	if f.err != nil {
-		return nil, "", f.err
-	}
-
-	return f.body, f.finalURL, nil
+	return nil, "", f.err
 }
 
 // beforeExtract models the fetch phase (blocking, cancellation) that precedes the article result.

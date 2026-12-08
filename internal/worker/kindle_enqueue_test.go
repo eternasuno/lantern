@@ -76,7 +76,7 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 		items:          map[string][]domain.FeedItem{"feed-1": {item}},
 	}
 
-	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+	builder := &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 		return []domain.EPUBBook{{
 			Title:        "Lantern " + dateStr,
 			Filename:     "lantern.epub",
@@ -199,7 +199,7 @@ func TestEnqueueManualRejectsConcurrentSend(t *testing.T) {
 
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
-	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+	builder := &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 		started <- struct{}{}
 		<-release
 
