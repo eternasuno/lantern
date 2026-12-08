@@ -16,11 +16,8 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 	repo := store.KindleSends()
 
 	startedAt := time.Date(2024, 5, 1, 8, 0, 0, 0, time.UTC)
-	if _, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt); err == nil {
-		t.Fatal("expected KindleNotConfigured before settings exist")
-	} else {
-		requireCode(t, err, domain.ErrKindleNotConfigured)
-	}
+	_, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt)
+	requireCode(t, err, domain.ErrKindleNotConfigured)
 
 	// The schedule was set a day ago, so its stored next send (04-30 09:00 UTC) is overdue.
 	configureKindleDeliveryForTest(t, store, domain.KindleSettings{

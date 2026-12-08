@@ -171,7 +171,6 @@ func TestSendEPUBSendStageAuthRejection(t *testing.T) {
 				implicitTLS:       true,
 				authUser:          user,
 				authPass:          password,
-				rejectData:        true,
 				rejectDataCode:    code,
 				rejectDataMessage: message,
 				messages:          make(chan capturedMail, 1),

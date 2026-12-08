@@ -52,17 +52,6 @@ func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, start
 	return counter.count
 }
 
-func estimateArchiveUpperBound(
-	anchoredSize int64,
-	spooledSinceAnchor int64,
-	navMetaSinceAnchor int64,
-) int64 {
-	blocks := navMetaSinceAnchor/deflateStoredBlockStride + 1
-	navUpperBound := navMetaSinceAnchor + blocks*deflateBlockHeaderBytes + deflateFixedStreamSlack
-
-	return anchoredSize + spooledSinceAnchor + navUpperBound + zip64EOCDOverheadLen
-}
-
 func measurementMargin(maxBytes int64) int64 {
 	return min(maxMeasurementMargin, max(minMeasurementMargin, maxBytes/32))
 }

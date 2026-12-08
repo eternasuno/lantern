@@ -40,33 +40,30 @@ type buildCall struct {
 }
 
 type fakeEPUBBuilder struct {
-	mu        sync.Mutex
-	build     func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error)
-	newPacker func(ctx context.Context, dateStr string) (domain.EPUBPacker, error)
-	calls     int
-	lastCall  buildCall
+	mu       sync.Mutex
+	build    func(dateStr string) ([]domain.EPUBBook, error)
+	packer   domain.EPUBPacker
+	calls    int
+	lastCall buildCall
 }
 
 func (b *fakeEPUBBuilder) NewPacker(ctx context.Context, dateStr string, language domain.KindleLanguage) (domain.EPUBPacker, error) {
 	b.mu.Lock()
 	b.calls++
 	b.lastCall = buildCall{dateStr: dateStr, language: language}
-	custom := b.newPacker
 	b.mu.Unlock()
 
-	if custom != nil {
-		return custom(ctx, dateStr)
+	if b.packer != nil {
+		return b.packer, nil
 	}
 
 	return &fakeEPUBPacker{builder: b, dateStr: dateStr}, nil
 }
 
 type fakeEPUBPacker struct {
-	builder  *fakeEPUBBuilder
-	dateStr  string
-	articles []domain.KindleArticle
-	books    []domain.EPUBBook
-	closed   bool
+	builder *fakeEPUBBuilder
+	dateStr string
+	books   []domain.EPUBBook
 }
 
 func (p *fakeEPUBPacker) AddArticle(ctx context.Context, article domain.KindleArticle) error {
@@ -74,7 +71,6 @@ func (p *fakeEPUBPacker) AddArticle(ctx context.Context, article domain.KindleAr
 		return err
 	}
 
-	p.articles = append(p.articles, article)
 	p.builder.mu.Lock()
 	p.builder.lastCall.articles = append(p.builder.lastCall.articles, article)
 	p.builder.mu.Unlock()
@@ -91,7 +87,7 @@ func (p *fakeEPUBPacker) Finish(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 
-	books, err := hook(ctx, p.dateStr, append([]domain.KindleArticle(nil), p.articles...))
+	books, err := hook(p.dateStr)
 	if err != nil {
 		return 0, err
 	}
@@ -113,8 +109,6 @@ func (p *fakeEPUBPacker) ReadBook(ctx context.Context, index int) (domain.EPUBBo
 }
 
 func (p *fakeEPUBPacker) Close() error {
-	p.closed = true
-	p.articles = nil
 	p.books = nil
 
 	return nil
@@ -166,7 +160,6 @@ func (m *fakeMailSender) sentList() []sentMail {
 }
 
 type boundedStreamPacker struct {
-	mu       sync.Mutex
 	onAdd    func(id string)
 	onFinish func()
 	onRead   func(index int)
@@ -184,40 +177,27 @@ func (p *boundedStreamPacker) AddArticle(ctx context.Context, article domain.Kin
 }
 
 func (p *boundedStreamPacker) Finish(ctx context.Context) (int, error) {
-	p.mu.Lock()
-	onFinish := p.onFinish
-	n := len(p.books)
-	p.mu.Unlock()
-
-	if onFinish != nil {
-		onFinish()
+	if p.onFinish != nil {
+		p.onFinish()
 	}
 
-	return n, nil
+	return len(p.books), nil
 }
 
 func (p *boundedStreamPacker) ReadBook(ctx context.Context, index int) (domain.EPUBBook, error) {
-	p.mu.Lock()
 	book := p.books[index]
 	p.books[index] = domain.EPUBBook{}
-	onRead := p.onRead
-	p.mu.Unlock()
-
-	if onRead != nil {
-		onRead(index)
+	if p.onRead != nil {
+		p.onRead(index)
 	}
 
 	return book, nil
 }
 
 func (p *boundedStreamPacker) Close() error {
-	p.mu.Lock()
 	p.closed = true
-	onClose := p.onClose
-	p.mu.Unlock()
-
-	if onClose != nil {
-		onClose()
+	if p.onClose != nil {
+		p.onClose()
 	}
 
 	return nil

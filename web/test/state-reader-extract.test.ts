@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
+import { openReadFeedItem } from './support/library-records';
 import {
   createStateTestContext,
   loadWindowedScope,
@@ -21,19 +22,7 @@ beforeEach(async () => {
 
 it('reverts to default and toasts when extraction fails', async () => {
   const { state, solid, ui, i18n } = ctx;
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'feed', feedId: uuid(1001) },
-    items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
-    feeds: [makeFeed({ id: uuid(1001) })],
-  });
-  vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
-    makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
-  );
-  await state.openArticleByRoute(
-    { kind: 'feed', feedId: uuid(1001) },
-    uuid(1007)
-  );
-  solid.flush();
+  await openReadFeedItem(ctx);
 
   vi.mocked(ctx.api.feedItemsApi.extract).mockRejectedValueOnce(
     new ctx.api.ApiError('ArticleEmptyContent', 422)
@@ -50,19 +39,7 @@ it('reverts to default and toasts when extraction fails', async () => {
 
 it('reader extraction: does not start a second POST when toggling back to original and back', async () => {
   const { state, solid } = ctx;
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'feed', feedId: uuid(1001) },
-    items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
-    feeds: [makeFeed({ id: uuid(1001) })],
-  });
-  vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
-    makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
-  );
-  await state.openArticleByRoute(
-    { kind: 'feed', feedId: uuid(1001) },
-    uuid(1007)
-  );
-  solid.flush();
+  await openReadFeedItem(ctx);
 
   const extractPending = deferResult(ctx.api.feedItemsApi.extract);
   const first = state.toggleExtractedMode();

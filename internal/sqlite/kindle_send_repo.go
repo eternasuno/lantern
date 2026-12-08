@@ -109,7 +109,7 @@ func (r *KindleSendRepo) ClaimDueSend(ctx context.Context, sendID string, now ti
 }
 
 func claimManualSendInTx(ctx context.Context, tx *sql.Tx, sendID string, now time.Time) (domain.ClaimedKindleSend, error) {
-	settings, err := loadSettingsInTx(ctx, tx)
+	settings, err := loadSettings(ctx, tx)
 	if err != nil {
 		return domain.ClaimedKindleSend{}, err
 	}
@@ -122,7 +122,7 @@ func claimManualSendInTx(ctx context.Context, tx *sql.Tx, sendID string, now tim
 }
 
 func claimDueSendInTx(ctx context.Context, tx *sql.Tx, sendID string, now time.Time) (domain.ClaimedKindleSend, error) {
-	settings, err := loadSettingsInTx(ctx, tx)
+	settings, err := loadSettings(ctx, tx)
 	if err != nil || !scheduledSendDue(settings, now) {
 		return domain.ClaimedKindleSend{}, err
 	}
@@ -157,15 +157,6 @@ func scheduledSendDue(settings domain.Settings, now time.Time) bool {
 	}
 
 	return !settings.Kindle.NextSendAt.After(now)
-}
-
-func loadSettingsInTx(ctx context.Context, tx *sql.Tx) (domain.Settings, error) {
-	row, err := loadSettingsRow(ctx, tx)
-	if err != nil {
-		return domain.Settings{}, err
-	}
-
-	return settingsFromRow(row)
 }
 
 func startKindleSendInTx(ctx context.Context, tx *sql.Tx, settings domain.Settings, sendID string, trigger domain.KindleTrigger, now time.Time) (domain.ClaimedKindleSend, error) {

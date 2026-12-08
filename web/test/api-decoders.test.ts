@@ -44,7 +44,19 @@ const SEND_OK = {
   articleCount: 0,
   bookCount: 0,
 };
-const SENDS_OK = { running: true, items: [SEND_OK] };
+const SENDS_OK = {
+  running: true,
+  items: [
+    SEND_OK,
+    {
+      ...SEND_OK,
+      id: '019363b8-0000-7000-8000-000000000001',
+      status: 'succeeded',
+      startedAt: '2026-11-24T08:00:00.5+08:00',
+      finishedAt: '2026-11-24T00:00:01Z',
+    },
+  ],
+};
 const OPML_FILE = new File(['<opml/>'], 'a.opml', { type: 'text/xml' });
 
 type UnwrapCase = [string, () => Promise<unknown>, unknown, unknown, number?];
@@ -231,20 +243,6 @@ describe('Kindle record validation', () => {
       });
     }
   );
-
-  it('accepts RFC3339 Kindle timestamps with offsets and fractions', async () => {
-    const item = {
-      ...SEND_OK,
-      startedAt: '2026-11-24T08:00:00.5+08:00',
-      finishedAt: '2026-11-24T00:00:01Z',
-    };
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({ running: false, items: [item] })
-    );
-    await expect(kindleApi.listSends()).resolves.toMatchObject({
-      items: [item],
-    });
-  });
 });
 
 describe('Browserless settings validation', () => {

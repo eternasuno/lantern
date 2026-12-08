@@ -61,7 +61,7 @@ export function currentToast(): ToastMessage | null {
 
 export interface ToastViewportProps {
   /** Label for the dismiss button. */
-  closeLabel?: string;
+  closeLabel: string;
 }
 
 const VARIANT_ICON: Record<ToastVariant, IconName> = {
@@ -97,7 +97,7 @@ export function ToastViewport(props: ToastViewportProps): JSX.Element {
               class="btn btn-ghost btn-xs text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               onClick={dismissToast}
             >
-              {props.closeLabel ?? '关闭'}
+              {props.closeLabel}
             </button>
           </div>
         </div>

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mmcdole/gofeed/extensions"
 	"github.com/mmcdole/gofeed/rss"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -18,7 +19,7 @@ func (p *Parser) parseRSSFeed(payload []byte, base *url.URL, root string, budget
 	}
 
 	isRDF := strings.EqualFold(root, "RDF") || feed.Version == "1.0"
-	title := feedTitle(rssFeedTitle(feed), base)
+	title := feedTitle(rssTitle(feed.Title, feed.DublinCoreExt), base)
 	description := optionalText(feed.Description)
 
 	if err := consumeFeedHeader(title, description, budget); err != nil {
@@ -59,7 +60,7 @@ func (p *Parser) parseRSSItems(
 
 		entry, keep, err := p.buildBudgetedEntry(
 			entryURL,
-			rssItemTitle(item),
+			rssTitle(item.Title, item.DublinCoreExt),
 			rssPublishedAt(item, isRDF),
 			item.Description,
 			func() string { return item.Content },
@@ -89,25 +90,13 @@ func rssPublishedAt(item *rss.Item, isRDF bool) *time.Time {
 	return parseDate(item.DublinCoreExt.Date[0])
 }
 
-func rssFeedTitle(feed *rss.Feed) string {
-	if strings.TrimSpace(feed.Title) != "" {
-		return feed.Title
+func rssTitle(title string, dublinCore *ext.DublinCoreExtension) string {
+	if strings.TrimSpace(title) != "" {
+		return title
 	}
 
-	if feed.DublinCoreExt != nil && len(feed.DublinCoreExt.Title) > 0 {
-		return feed.DublinCoreExt.Title[0]
-	}
-
-	return ""
-}
-
-func rssItemTitle(item *rss.Item) string {
-	if strings.TrimSpace(item.Title) != "" {
-		return item.Title
-	}
-
-	if item.DublinCoreExt != nil && len(item.DublinCoreExt.Title) > 0 {
-		return item.DublinCoreExt.Title[0]
+	if dublinCore != nil && len(dublinCore.Title) > 0 {
+		return dublinCore.Title[0]
 	}
 
 	return ""

@@ -52,21 +52,15 @@ type TickAction = 'poll' | 'skip' | 'stop';
  * Before the new feed is first shown, ticks are skipped (navigation may still be loading it);
  * once it was shown, leaving it, unmounting the library, or rows arriving ends the wait.
  */
-const tickAction = (feedId: string, reached: boolean): TickAction => {
-  if (!isLibraryMounted()) return 'stop';
+const tickAction = (
+  feedId: string,
+  reached: boolean,
+  signal: AbortSignal
+): TickAction => {
+  if (signal.aborted || !isLibraryMounted()) return 'stop';
   if (!isViewingFeed(feedId)) return reached ? 'stop' : 'skip';
 
   return rowIds().length === 0 ? 'poll' : 'stop';
-};
-
-const pollOutcome = async (
-  feedId: string,
-  signal: AbortSignal
-): Promise<'ready' | 'retry' | 'stop'> => {
-  const ready = await pollFeedStatus(feedId);
-  if (signal.aborted || ready === null) return 'stop';
-
-  return ready ? 'ready' : 'retry';
 };
 
 /** Resolves `true` once the feed's first refresh finished while its empty list is still shown. */
@@ -77,15 +71,15 @@ export const waitForFirstRefresh = async (
   let reached = false;
   for (let attempt = 0; attempt < INITIAL_REFRESH_POLL_ATTEMPTS; attempt += 1) {
     await wait(INITIAL_REFRESH_POLL_MS, signal);
-    if (signal.aborted) return false;
 
-    const action = tickAction(feedId, reached);
+    const action = tickAction(feedId, reached, signal);
     if (action === 'stop') return false;
     if (action === 'skip') continue;
 
     reached = true;
-    const outcome = await pollOutcome(feedId, signal);
-    if (outcome !== 'retry') return outcome === 'ready';
+    const ready = await pollFeedStatus(feedId);
+    if (signal.aborted || ready === null) return false;
+    if (ready) return true;
   }
 
   return false;

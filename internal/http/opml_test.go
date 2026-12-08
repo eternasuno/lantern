@@ -167,25 +167,7 @@ func TestOPMLImportMultipart(t *testing.T) {
 	h := newHarness(t)
 	document := `<opml version="2.0"><body><outline text="News"><outline type="rss" text="A" xmlUrl="https://a.example.com/rss"/><outline type="rss" text="B" xmlUrl="https://b.example.com/rss"/></outline></body></opml>`
 
-	var payload bytes.Buffer
-	writer := multipart.NewWriter(&payload)
-	part, err := writer.CreateFormFile("file", "subscriptions.opml")
-	if err != nil {
-		t.Fatalf("create form file: %v", err)
-	}
-
-	if _, err := part.Write([]byte(document)); err != nil {
-		t.Fatalf("write form file: %v", err)
-	}
-
-	if err := writer.Close(); err != nil {
-		t.Fatalf("close multipart writer: %v", err)
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/api/opml", bytes.NewReader(payload.Bytes()))
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("Origin", testAppURL)
-	req.AddCookie(h.sessionCookie())
+	req := h.opmlMultipartRequest(opmlPart{field: "file", filename: "subscriptions.opml", content: document})
 
 	recorder := h.do(req)
 	requireStatus(t, recorder, http.StatusOK)
@@ -247,23 +229,7 @@ func TestOPMLImportMultipartFallbackAndSizeLimits(t *testing.T) {
 	h := newHarness(t)
 	document := `<opml version="2.0"><body><outline type="rss" text="Fallback" xmlUrl="https://fallback.example.com/rss"/></body></opml>`
 
-	var fallbackBuf bytes.Buffer
-	writer := multipart.NewWriter(&fallbackBuf)
-	part, err := writer.CreateFormFile("opml", "custom.opml")
-	if err != nil {
-		t.Fatalf("create form file: %v", err)
-	}
-	if _, err := part.Write([]byte(document)); err != nil {
-		t.Fatalf("write form file: %v", err)
-	}
-	if err := writer.Close(); err != nil {
-		t.Fatalf("close multipart writer: %v", err)
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/api/opml", bytes.NewReader(fallbackBuf.Bytes()))
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("Origin", testAppURL)
-	req.AddCookie(h.sessionCookie())
+	req := h.opmlMultipartRequest(opmlPart{field: "opml", filename: "custom.opml", content: document})
 	requireStatus(t, h.do(req), http.StatusOK)
 	feeds := h.allFeeds()
 	if len(feeds) != 1 || feeds[0].URL.Raw() != "https://fallback.example.com/rss" {
@@ -292,12 +258,6 @@ func TestOPMLImportMultipartRejectsMultipleFilesAndOversize(t *testing.T) {
 	t.Parallel()
 
 	validDoc := `<opml version="2.0"><body><outline type="rss" text="A" xmlUrl="https://a.example.com/rss"/></body></opml>`
-
-	type opmlPart struct {
-		field    string
-		filename string
-		content  string
-	}
 
 	cases := []struct {
 		name  string
@@ -338,28 +298,7 @@ func TestOPMLImportMultipartRejectsMultipleFilesAndOversize(t *testing.T) {
 
 			h := newHarness(t)
 
-			var body bytes.Buffer
-			writer := multipart.NewWriter(&body)
-			for _, partSpec := range tc.parts {
-				part, err := writer.CreateFormFile(partSpec.field, partSpec.filename)
-				if err != nil {
-					t.Fatalf("create form file: %v", err)
-				}
-
-				if _, err := part.Write([]byte(partSpec.content)); err != nil {
-					t.Fatalf("write form file: %v", err)
-				}
-			}
-
-			if err := writer.Close(); err != nil {
-				t.Fatalf("close multipart writer: %v", err)
-			}
-
-			req := httptest.NewRequest(http.MethodPost, "/api/opml", bytes.NewReader(body.Bytes()))
-			req.Header.Set("Content-Type", writer.FormDataContentType())
-			req.Header.Set("Origin", testAppURL)
-			req.AddCookie(h.sessionCookie())
-
+			req := h.opmlMultipartRequest(tc.parts...)
 			requireAPIError(t, h.do(req), http.StatusBadRequest, "InvalidOpml")
 
 			if len(h.allFeeds()) != 0 || len(h.allFolders()) != 0 {
@@ -371,4 +310,38 @@ func TestOPMLImportMultipartRejectsMultipleFilesAndOversize(t *testing.T) {
 			}
 		})
 	}
+}
+
+type opmlPart struct {
+	field    string
+	filename string
+	content  string
+}
+
+func (h *harness) opmlMultipartRequest(parts ...opmlPart) *http.Request {
+	h.t.Helper()
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	for _, partSpec := range parts {
+		part, err := writer.CreateFormFile(partSpec.field, partSpec.filename)
+		if err != nil {
+			h.t.Fatalf("create form file: %v", err)
+		}
+
+		if _, err := part.Write([]byte(partSpec.content)); err != nil {
+			h.t.Fatalf("write form file: %v", err)
+		}
+	}
+
+	if err := writer.Close(); err != nil {
+		h.t.Fatalf("close multipart writer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/opml", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("Origin", testAppURL)
+	req.AddCookie(h.sessionCookie())
+
+	return req
 }

@@ -22,11 +22,7 @@ func TestSettingRepoKindle(t *testing.T) {
 		Schedule:    &domain.KindleSchedule{Hour: 8, Minute: 30, Timezone: "Asia/Shanghai"},
 	}
 
-	if err := repo.UpdateKindle(ctx, kindle, now); err == nil {
-		t.Fatal("expected an SMTP not configured error")
-	} else {
-		requireCode(t, err, domain.ErrSMTPNotConfigured)
-	}
+	requireCode(t, repo.UpdateKindle(ctx, kindle, now), domain.ErrSMTPNotConfigured)
 
 	settings, err := repo.Get(ctx)
 	if err != nil {
@@ -39,14 +35,7 @@ func TestSettingRepoKindle(t *testing.T) {
 
 	requireNextSendAt(t, store, nil)
 
-	smtp := domain.SMTPSettings{
-		SenderEmail: "sender@example.com",
-		Host:        "smtp.example.com",
-		Port:        587,
-		Security:    domain.SMTPSecuritySTARTTLS,
-		User:        ptr("smtp-user"),
-		Password:    ptr("smtp-password"),
-	}
+	smtp := testSMTPSettings()
 	if err := repo.UpdateSMTP(ctx, smtp); err != nil {
 		t.Fatalf("update smtp: %v", err)
 	}

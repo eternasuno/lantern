@@ -21,7 +21,7 @@ func mustNormalizedURL(t *testing.T, raw string) domain.NormalizedURL {
 	return parsed
 }
 
-func requireDomainCode(t *testing.T, err error, code domain.ErrorCode) *domain.DomainError {
+func requireDomainCode(t *testing.T, err error, code domain.ErrorCode) {
 	t.Helper()
 
 	if err == nil {
@@ -36,6 +36,4 @@ func requireDomainCode(t *testing.T, err error, code domain.ErrorCode) *domain.D
 	if domainErr.Code != code {
 		t.Fatalf("expected code %s, got %s: %v", code, domainErr.Code, err)
 	}
-
-	return domainErr
 }

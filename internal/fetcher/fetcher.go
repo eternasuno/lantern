@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -94,12 +93,7 @@ func newWithDialer(cfg Config, newDialer dialerFactory) *Client {
 }
 
 func (c *Client) FetchFeed(ctx context.Context, target domain.NormalizedURL) (body []byte, finalURL string, err error) {
-	req, err := newRequest(ctx, target)
-	if err != nil {
-		return nil, "", domain.NewError(domain.ErrFetchFeedError, err)
-	}
-
-	result, err := c.executeHTTP(ctx, req, feedAccept, feedTimeout)
+	result, err := c.executeHTTP(ctx, target, feedAccept, feedTimeout)
 	if err != nil {
 		return nil, "", domain.NewError(domain.ErrFetchFeedError, err)
 	}
@@ -108,14 +102,9 @@ func (c *Client) FetchFeed(ctx context.Context, target domain.NormalizedURL) (bo
 }
 
 func (c *Client) FetchDirect(ctx context.Context, target domain.NormalizedURL) (htmlBody string, finalURL string, err error) {
-	req, reqErr := newRequest(ctx, target)
-	if reqErr != nil {
-		return "", "", domain.NewError(domain.ErrWebpageFetcherError, reqErr)
-	}
-
-	result, doErr := c.executeHTTP(ctx, req, webpageAccept, webpageTimeout)
-	if doErr != nil {
-		return "", "", domain.NewError(domain.ErrWebpageFetcherError, doErr)
+	result, err := c.executeHTTP(ctx, target, webpageAccept, webpageTimeout)
+	if err != nil {
+		return "", "", domain.NewError(domain.ErrWebpageFetcherError, err)
 	}
 
 	return string(result.body), sanitizedURL(result.finalURL), nil
@@ -143,32 +132,27 @@ func (c *Client) FetchBrowserless(
 	return content, target.RedactedString(), nil
 }
 
-func (c *Client) FetchImage(ctx context.Context, rawURL string) (data []byte, mediaType string, ext string, err error) {
+func (c *Client) FetchImage(ctx context.Context, rawURL string) (data []byte, mediaType string, err error) {
 	target, err := domain.ParseNormalizedURL(rawURL, domain.ErrInvalidPageUrl)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", err
 	}
 
-	req, err := newRequest(ctx, target)
+	result, err := c.executeHTTP(ctx, target, imageAccept, imageTimeout)
 	if err != nil {
-		return nil, "", "", err
-	}
-
-	result, err := c.executeHTTP(ctx, req, imageAccept, imageTimeout)
-	if err != nil {
-		return nil, "", "", err
+		return nil, "", err
 	}
 
 	if len(result.body) == 0 {
-		return nil, "", "", errEmptyResponseBody
+		return nil, "", errEmptyResponseBody
 	}
 
-	detected, ext, ok := detectImageType(result.body)
+	detected, ok := detectImageType(result.body)
 	if !ok {
-		return nil, "", "", errUnsupportedImage
+		return nil, "", errUnsupportedImage
 	}
 
-	return result.body, detected, ext, nil
+	return result.body, detected, nil
 }
 
 func browserlessBudget(ctx context.Context) (time.Duration, bool) {
@@ -297,17 +281,22 @@ func browserlessCause(err error) error {
 
 func (c *Client) executeHTTP(
 	ctx context.Context,
-	req *http.Request,
+	target domain.NormalizedURL,
 	accept string,
 	timeout time.Duration,
 ) (*fetchResult, error) {
 	requestCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	req, err := newRequest(requestCtx, target)
+	if err != nil {
+		return nil, err
+	}
+
 	req.Header.Set("User-Agent", defaultUserAgent)
 	req.Header.Set("Accept", accept)
 
-	resp, err := c.httpClient.Do(req.WithContext(requestCtx))
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, sanitizedError(err)
 	}
@@ -332,21 +321,12 @@ func newRequest(ctx context.Context, target domain.NormalizedURL) (*http.Request
 		return nil, sanitizedError(err)
 	}
 
-	req, err := newGETRequestFromURL(ctx, parsed)
-	if err != nil {
-		return nil, sanitizedError(err)
-	}
-
-	return req, nil
-}
-
-func newGETRequestFromURL(ctx context.Context, parsed *url.URL) (*http.Request, error) {
 	requestURL := *parsed
 	requestURL.User = nil
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
 	if err != nil {
-		return nil, err
+		return nil, sanitizedError(err)
 	}
 
 	if parsed.User != nil {
@@ -359,21 +339,13 @@ func newGETRequestFromURL(ctx context.Context, parsed *url.URL) (*http.Request, 
 	return req, nil
 }
 
-func detectImageType(data []byte) (mediaType string, ext string, ok bool) {
-	detected := http.DetectContentType(data)
-	if idx := strings.IndexByte(detected, ';'); idx >= 0 {
-		detected = detected[:idx]
-	}
-
-	switch strings.TrimSpace(strings.ToLower(detected)) {
-	case "image/jpeg":
-		return "image/jpeg", ".jpg", true
-	case "image/png":
-		return "image/png", ".png", true
-	case "image/gif":
-		return "image/gif", ".gif", true
+func detectImageType(data []byte) (mediaType string, ok bool) {
+	mediaType = http.DetectContentType(data)
+	switch mediaType {
+	case "image/jpeg", "image/png", "image/gif":
+		return mediaType, true
 	default:
-		return "", "", false
+		return "", false
 	}
 }
 

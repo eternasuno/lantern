@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -19,79 +20,58 @@ type SettingRepo struct {
 	write *sql.DB
 }
 
-type settingsRow struct {
-	retention   int64
-	browserless sql.NullString
-	smtp        sql.NullString
-	kindle      sql.NullString
-	nextSendAt  sql.NullInt64
+func (r *SettingRepo) Get(ctx context.Context) (domain.Settings, error) {
+	return loadSettings(ctx, r.read)
 }
 
-func (r *SettingRepo) Get(ctx context.Context) (domain.Settings, error) {
-	row, err := loadSettingsRow(ctx, r.read)
-	if err != nil {
+func loadSettings(ctx context.Context, querier rowQuerier) (domain.Settings, error) {
+	var (
+		retention                          int64
+		rawBrowserless, rawSMTP, rawKindle sql.NullString
+		nextSendAt                         sql.NullInt64
+	)
+	row := querier.QueryRowContext(ctx, settingsQuery)
+	if err := row.Scan(&retention, &rawBrowserless, &rawSMTP, &rawKindle, &nextSendAt); err != nil {
 		return domain.Settings{}, domain.NewError(domain.ErrSettingRepositoryError, err)
 	}
 
-	return settingsFromRow(row)
-}
-
-func settingsFromRow(row settingsRow) (domain.Settings, error) {
-	browserless, err := browserlessFromColumn(row.browserless)
+	browserless, err := browserlessFromColumn(rawBrowserless)
 	if err != nil {
 		return domain.Settings{}, err
 	}
 
-	smtp, err := smtpFromColumn(row.smtp)
+	smtp, err := smtpFromColumn(rawSMTP)
 	if err != nil {
 		return domain.Settings{}, err
 	}
 
-	kindle, err := kindleFromColumn(row.kindle)
+	kindle, err := kindleFromColumn(rawKindle)
 	if err != nil {
 		return domain.Settings{}, err
 	}
 
 	scheduled := kindle != nil && kindle.Schedule != nil
-	if scheduled != row.nextSendAt.Valid {
+	if scheduled != nextSendAt.Valid {
 		return domain.Settings{}, corruptSetting("kindle", "schedule row mismatch")
 	}
 
 	if scheduled {
-		kindle.NextSendAt = optionalMillis(row.nextSendAt)
+		kindle.NextSendAt = optionalMillis(nextSendAt)
 	}
 
 	return domain.Settings{
-		Retention:   int(row.retention),
+		Retention:   int(retention),
 		Browserless: browserless,
 		SMTP:        smtp,
 		Kindle:      kindle,
 	}, nil
 }
 
-func loadSettingsRow(ctx context.Context, querier rowQuerier) (settingsRow, error) {
-	var s settingsRow
-	err := querier.QueryRowContext(ctx, settingsQuery).Scan(
-		&s.retention,
-		&s.browserless,
-		&s.smtp,
-		&s.kindle,
-		&s.nextSendAt,
-	)
-
-	return s, err
-}
-
 // updateSettingsInTx loads and validates the stored settings, applies change,
 // and writes the result back in the same write transaction.
 func (r *SettingRepo) updateSettingsInTx(ctx context.Context, change func(tx *sql.Tx, current domain.Settings) error) error {
 	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
-		row, err := loadSettingsRow(ctx, tx)
-		if err != nil {
-			return err
-		}
-
-		current, err := settingsFromRow(row)
+		current, err := loadSettings(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -115,12 +95,12 @@ const (
 // writeSettingColumn stores one group document. Deleting a group sets its
 // column to NULL directly.
 func writeSettingColumn(ctx context.Context, tx *sql.Tx, statement string, value any) error {
-	encoded, err := encodeSetting(value)
+	encoded, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
 
-	_, err = tx.ExecContext(ctx, statement, encoded)
+	_, err = tx.ExecContext(ctx, statement, string(encoded))
 
 	return err
 }

@@ -30,13 +30,9 @@ func (d *decodeBudget) acquire(ctx context.Context, needed int64) bool {
 }
 
 func tryReserveBookImageBytes(collectedBytes *atomic.Int64, byteBudget int64, size int64) bool {
-	if size <= 0 || size > byteBudget {
-		return false
-	}
-
 	for {
 		cur := collectedBytes.Load()
-		if cur > byteBudget || size > byteBudget-cur {
+		if size > byteBudget-cur {
 			return false
 		}
 

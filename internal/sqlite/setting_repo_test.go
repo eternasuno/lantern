@@ -130,14 +130,7 @@ func TestSettingRepoServices(t *testing.T) {
 	ctx := context.Background()
 	repo := store.Settings()
 
-	smtp := domain.SMTPSettings{
-		SenderEmail: "sender@example.com",
-		Host:        "smtp.example.com",
-		Port:        587,
-		Security:    domain.SMTPSecuritySTARTTLS,
-		User:        ptr("smtp-user"),
-		Password:    ptr("smtp-password"),
-	}
+	smtp := testSMTPSettings()
 
 	if err := repo.UpdateSMTP(ctx, smtp); err != nil {
 		t.Fatalf("update smtp: %v", err)

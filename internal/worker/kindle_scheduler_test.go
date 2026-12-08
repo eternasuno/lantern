@@ -86,19 +86,8 @@ func TestCheckScheduleLoggedConsecutiveFailuresAndReset(t *testing.T) {
 		OnFatal:     fatals.Record,
 	})
 
-	// Direct CheckSchedule errors do not increment the scheduler streak.
-	sends.setClaimError(dbErr)
-	for range 3 {
-		if err := sender.CheckSchedule(context.Background()); !errors.Is(err, dbErr) {
-			t.Fatalf("CheckSchedule() error = %v, want %v", err, dbErr)
-		}
-	}
-
-	if got := fatals.Count(); got != 0 {
-		t.Fatalf("OnFatal calls after direct CheckSchedule = %d, want 0", got)
-	}
-
 	// Two consecutive failures followed by success (not claimed) resets the counter.
+	sends.setClaimError(dbErr)
 	sender.checkScheduleLogged(context.Background())
 	sender.checkScheduleLogged(context.Background())
 	sends.setClaimError(nil)

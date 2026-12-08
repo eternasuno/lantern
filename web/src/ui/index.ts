@@ -1,5 +1,5 @@
 export { Button } from './Button';
-export { Dialog, useDialogFocus } from './Dialog';
+export { Dialog } from './Dialog';
 export type { IconName } from './Icon';
 export { Icon } from './Icon';
 export { Input, Select } from './Input';

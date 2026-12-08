@@ -251,11 +251,7 @@ func TestFeedRepoMutations(t *testing.T) {
 	}
 
 	missingFolder := "missing-folder"
-	if err := store.Feeds().MoveToFolder(ctx, feed.ID, &missingFolder); err == nil {
-		t.Fatal("expected a missing folder error")
-	} else {
-		requireCode(t, err, domain.ErrFolderNotFound)
-	}
+	requireCode(t, store.Feeds().MoveToFolder(ctx, feed.ID, &missingFolder), domain.ErrFolderNotFound)
 
 	if err := store.Feeds().MoveToFolder(ctx, feed.ID, nil); err != nil {
 		t.Fatalf("move feed to top level: %v", err)

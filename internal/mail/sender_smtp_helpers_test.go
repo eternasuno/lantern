@@ -23,7 +23,6 @@ type smtpServer struct {
 	rejectAuth        bool
 	echoRawAuth       bool
 	authRejectCode    int
-	rejectData        bool
 	rejectDataCode    int
 	rejectDataMessage string
 	closeAfterData    bool
@@ -254,16 +253,8 @@ func (s *smtpSession) receiveData() error {
 		return nil
 	}
 
-	if s.server.rejectData {
-		code := s.server.rejectDataCode
-		if code == 0 {
-			code = 550
-		}
-		message := s.server.rejectDataMessage
-		if message == "" {
-			message = "Message rejected"
-		}
-		return s.reply(code, message)
+	if s.server.rejectDataCode != 0 {
+		return s.reply(s.server.rejectDataCode, s.server.rejectDataMessage)
 	}
 
 	s.server.messages <- capturedMail{

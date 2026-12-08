@@ -14,11 +14,13 @@ import type {
 import { settingsApi } from '../api';
 import type { SettingsDrafts } from './settings-store';
 import {
+  browserlessDraftsOf,
   commitServiceCall,
   optionalText,
   runSave,
   setSettings,
   settings,
+  smtpDraftsOf,
 } from './settings-store';
 
 /** `SET-VAL-3`: a blank token is omitted so the stored one is preserved. */
@@ -43,12 +45,6 @@ const browserlessFromInput = (
   residentialProxy: input.residentialProxy,
 });
 
-const savedBrowserlessDrafts = (input: BrowserlessSettingsInput) => ({
-  browserlessUrl: input.url,
-  browserlessToken: '',
-  browserlessResidentialProxy: input.residentialProxy,
-});
-
 export const saveBrowserless = (
   drafts: SettingsDrafts,
   setDrafts: StoreSetter<SettingsDrafts>
@@ -60,13 +56,15 @@ export const saveBrowserless = (
       () => settingsApi.saveBrowserless(input),
       () => {
         const current = settings();
+        const browserless = browserlessFromInput(input, current?.browserless);
         if (current !== null) {
-          setSettings({
-            ...current,
-            browserless: browserlessFromInput(input, current.browserless),
-          });
+          setSettings({ ...current, browserless });
         }
-        setDrafts((draft) => ({ ...draft, ...savedBrowserlessDrafts(input) }));
+
+        setDrafts((draft) => ({
+          ...draft,
+          ...browserlessDraftsOf(browserless),
+        }));
       },
       'settings.browserlessSavedToast'
     );
@@ -103,12 +101,8 @@ export const removeBrowserless = (
         if (current !== null) {
           setSettings({ ...current, browserless: undefined });
         }
-        setDrafts((draft) => ({
-          ...draft,
-          browserlessUrl: '',
-          browserlessToken: '',
-          browserlessResidentialProxy: false,
-        }));
+
+        setDrafts((draft) => ({ ...draft, ...browserlessDraftsOf(undefined) }));
       },
       'settings.browserlessDeletedToast'
     )
@@ -138,15 +132,6 @@ const smtpFromInput = (
     previous?.passwordConfigured === true || input.password !== undefined,
 });
 
-const savedSmtpDrafts = (input: SmtpSettingsInput) => ({
-  smtpSenderEmail: input.senderEmail,
-  smtpHost: input.host,
-  smtpPort: input.port,
-  smtpSecurity: input.security,
-  smtpUser: input.user ?? '',
-  smtpPassword: '',
-});
-
 export const saveSmtp = (
   drafts: SettingsDrafts,
   setDrafts: StoreSetter<SettingsDrafts>
@@ -158,10 +143,12 @@ export const saveSmtp = (
       () => settingsApi.saveSmtp(input),
       () => {
         const current = settings();
+        const smtp = smtpFromInput(input, current?.smtp);
         if (current !== null) {
-          setSettings({ ...current, smtp: smtpFromInput(input, current.smtp) });
+          setSettings({ ...current, smtp });
         }
-        setDrafts((draft) => ({ ...draft, ...savedSmtpDrafts(input) }));
+
+        setDrafts((draft) => ({ ...draft, ...smtpDraftsOf(smtp) }));
       },
       'settings.smtpSavedToast'
     );
@@ -196,15 +183,7 @@ export const removeSmtp = (
       () => {
         const current = settings();
         if (current !== null) setSettings({ ...current, smtp: undefined });
-        setDrafts((draft) => ({
-          ...draft,
-          smtpSenderEmail: '',
-          smtpHost: '',
-          smtpPort: 0,
-          smtpSecurity: 'tls',
-          smtpUser: '',
-          smtpPassword: '',
-        }));
+        setDrafts((draft) => ({ ...draft, ...smtpDraftsOf(undefined) }));
       },
       'settings.smtpDeletedToast'
     )

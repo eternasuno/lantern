@@ -298,9 +298,7 @@ func loadSessionSecret(getenv func(string) string) ([]byte, error) {
 	switch {
 	case len(sessionSecret) == 0:
 		sessionSecret = make([]byte, sessionSecretBytes)
-		if _, err := rand.Read(sessionSecret); err != nil {
-			return nil, fmt.Errorf("generate session secret: %w", err)
-		}
+		_, _ = rand.Read(sessionSecret)
 	case len(sessionSecret) < sessionSecretBytes:
 		return nil, fmt.Errorf("SESSION_SECRET must be at least %d bytes", sessionSecretBytes)
 	}

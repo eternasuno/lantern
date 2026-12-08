@@ -69,7 +69,7 @@ func TestRunJobFailures(t *testing.T) {
 		{
 			name: "epub build failure",
 			configure: func(sends *fakeKindleSendRepository, builder *fakeEPUBBuilder, mailer *fakeMailSender) {
-				builder.build = func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+				builder.build = func(dateStr string) ([]domain.EPUBBook, error) {
 					return nil, errors.New("build failed")
 				}
 			},
@@ -83,7 +83,7 @@ func TestRunJobFailures(t *testing.T) {
 			t.Parallel()
 
 			sends := &fakeKindleSendRepository{savedPages: []domain.SavedPage{page}}
-			builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+			builder := &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 				return []domain.EPUBBook{book}, nil
 			}}
 			mailer := &fakeMailSender{}
@@ -138,7 +138,7 @@ func TestRunJobStopsAfterMailFailure(t *testing.T) {
 	}
 
 	sends := &fakeKindleSendRepository{savedPages: []domain.SavedPage{page}}
-	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+	builder := &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 		return books, nil
 	}}
 

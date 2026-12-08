@@ -24,11 +24,8 @@ func TestFolderRepoLifecycle(t *testing.T) {
 		t.Fatalf("created folder name = %q, want %q", created.Name, "News")
 	}
 
-	if _, err := repo.Create(ctx, domain.NewID(), "News"); err == nil {
-		t.Fatal("expected a duplicate folder name error")
-	} else {
-		requireCode(t, err, domain.ErrFolderAlreadyExists)
-	}
+	_, err = repo.Create(ctx, domain.NewID(), "News")
+	requireCode(t, err, domain.ErrFolderAlreadyExists)
 
 	for _, name := range []string{"beta", "Alpha", "alpha"} {
 		if _, err := repo.Create(ctx, domain.NewID(), name); err != nil {
@@ -76,17 +73,9 @@ func TestFolderRepoRename(t *testing.T) {
 		t.Fatalf("rename to the current name: %v", err)
 	}
 
-	if err := repo.Rename(ctx, "missing", "Anything"); err == nil {
-		t.Fatal("expected a missing folder error")
-	} else {
-		requireCode(t, err, domain.ErrFolderNotFound)
-	}
+	requireCode(t, repo.Rename(ctx, "missing", "Anything"), domain.ErrFolderNotFound)
 
-	if err := repo.Rename(ctx, second.ID, "News"); err == nil {
-		t.Fatal("expected a duplicate folder name error")
-	} else {
-		requireCode(t, err, domain.ErrFolderAlreadyExists)
-	}
+	requireCode(t, repo.Rename(ctx, second.ID, "News"), domain.ErrFolderAlreadyExists)
 
 	if err := repo.Rename(ctx, second.ID, "Technology"); err != nil {
 		t.Fatalf("rename folder: %v", err)

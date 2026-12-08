@@ -29,8 +29,12 @@ var (
 	}
 )
 
+type feedSanitizer interface {
+	sanitizeHTMLWithBudget(rawHTML, baseURL string, remaining int) (string, error)
+}
+
 type Parser struct {
-	sanitizer domain.HTMLSanitizer
+	sanitizer feedSanitizer
 }
 
 type feedLimits struct {
@@ -38,7 +42,7 @@ type feedLimits struct {
 	maxOutputBytes int
 }
 
-func NewFeedParser(sanitizer domain.HTMLSanitizer) *Parser {
+func NewFeedParser(sanitizer feedSanitizer) *Parser {
 	return &Parser{sanitizer: sanitizer}
 }
 

@@ -122,7 +122,7 @@ func TestPrivateNetworkBlocked(t *testing.T) {
 		t.Fatalf("expected errors.Is(err, domain.ErrBlockedAddress), got %v", err)
 	}
 
-	_, _, _, err = client.FetchImage(ctx, server.URL+"/image.png")
+	_, _, err = client.FetchImage(ctx, server.URL+"/image.png")
 	if err == nil {
 		t.Fatal("expected image fetch against loopback to fail")
 	}

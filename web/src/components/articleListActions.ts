@@ -9,8 +9,8 @@ import {
   unsubscribeFeed,
 } from '../state';
 
-interface FeedListActions {
-  unreadOnly: () => boolean;
+interface DeleteFeedProps {
+  unreadOnly: boolean;
   onNavigate: (url: string) => void;
 }
 
@@ -19,7 +19,7 @@ interface FeedListActions {
  * the active scope or closing an open article belonging to it.
  */
 export const deleteFeed = async (
-  actions: FeedListActions,
+  props: DeleteFeedProps,
   feed: Feed
 ): Promise<void> => {
   if (!window.confirm(t('feeds.unsubscribeConfirm'))) return;
@@ -30,15 +30,15 @@ export const deleteFeed = async (
   if (!isLibraryMounted()) return;
 
   const scope = activeScope();
-  const unreadOnly = actions.unreadOnly();
+  const unreadOnly = props.unreadOnly;
   if (isSameScope(scope, { kind: 'feed', feedId: feed.id })) {
-    actions.onNavigate(buildLibraryUrl({ kind: 'all' }, { unreadOnly }));
+    props.onNavigate(buildLibraryUrl({ kind: 'all' }, { unreadOnly }));
 
     return;
   }
 
   const open = openArticle();
   if (open?.kind === 'feed' && open.feedId === feed.id) {
-    actions.onNavigate(buildLibraryUrl(scope, { unreadOnly }));
+    props.onNavigate(buildLibraryUrl(scope, { unreadOnly }));
   }
 };

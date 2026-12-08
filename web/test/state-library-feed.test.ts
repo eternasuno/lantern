@@ -86,7 +86,7 @@ it('does not let a late failed move overwrite a newer feed move', async () => {
   );
 });
 
-it('rolls back to the confirmed folder when move 1 succeeds and move 2 fails', async () => {
+const startOverlappingFolderMoves = async () => {
   const { state, solid } = ctx;
   const target = makeFeed({ id: uuid(1001), folderId: 'd1' });
   await ctx.queueLoadedLibrary({
@@ -98,15 +98,23 @@ it('rolls back to the confirmed folder when move 1 succeeds and move 2 fails', a
   const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
   const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
 
-  const p1 = state.moveFeedToFolder(target, 'd2');
-  const p2 = state.moveFeedToFolder(target, 'd3');
+  const movingFirst = state.moveFeedToFolder(target, 'd2');
+  const movingSecond = state.moveFeedToFolder(target, 'd3');
   solid.flush();
 
+  return { firstMove, secondMove, movingFirst, movingSecond };
+};
+
+it('rolls back to the confirmed folder when move 1 succeeds and move 2 fails', async () => {
+  const { state, solid } = ctx;
+  const { firstMove, secondMove, movingFirst, movingSecond } =
+    await startOverlappingFolderMoves();
+
   firstMove.resolve();
-  await expect(p1).resolves.toBe(true);
+  await expect(movingFirst).resolves.toBe(true);
 
   secondMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
-  await expect(p2).resolves.toBe(false);
+  await expect(movingSecond).resolves.toBe(false);
   solid.flush();
 
   expect(state.feeds().find((feed) => feed.id === uuid(1001))?.folderId).toBe(
@@ -117,25 +125,14 @@ it('rolls back to the confirmed folder when move 1 succeeds and move 2 fails', a
 
 it('restores dropped rows when both overlapping moves fail', async () => {
   const { state, solid } = ctx;
-  const target = makeFeed({ id: uuid(1001), folderId: 'd1' });
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'folder', folderId: 'd1' },
-    items: [makeItem({ id: uuid(1007), feedId: uuid(1001) })],
-    feeds: [target],
-  });
-
-  const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
-  const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
-
-  const p1 = state.moveFeedToFolder(target, 'd2');
-  const p2 = state.moveFeedToFolder(target, 'd3');
-  solid.flush();
+  const { firstMove, secondMove, movingFirst, movingSecond } =
+    await startOverlappingFolderMoves();
 
   firstMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
-  await expect(p1).resolves.toBe(false);
+  await expect(movingFirst).resolves.toBe(false);
 
   secondMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
-  await expect(p2).resolves.toBe(false);
+  await expect(movingSecond).resolves.toBe(false);
   solid.flush();
 
   expect(state.feeds().find((feed) => feed.id === uuid(1001))?.folderId).toBe(
@@ -146,22 +143,11 @@ it('restores dropped rows when both overlapping moves fail', async () => {
 
 it('reconciles to the still-in-flight earlier move when the newer move fails first', async () => {
   const { state, solid, ui, i18n } = ctx;
-  const target = makeFeed({ id: uuid(1001), folderId: 'd1' });
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'folder', folderId: 'd1' },
-    items: [makeItem({ id: uuid(1007), feedId: uuid(1001) })],
-    feeds: [target],
-  });
-
-  const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
-  const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
-
-  const p1 = state.moveFeedToFolder(target, 'd2');
-  const p2 = state.moveFeedToFolder(target, 'd3');
-  solid.flush();
+  const { firstMove, secondMove, movingFirst, movingSecond } =
+    await startOverlappingFolderMoves();
 
   secondMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
-  await expect(p2).resolves.toBe(false);
+  await expect(movingSecond).resolves.toBe(false);
   solid.flush();
 
   expect(state.feeds().find((feed) => feed.id === uuid(1001))?.folderId).toBe(
@@ -171,7 +157,7 @@ it('reconciles to the still-in-flight earlier move when the newer move fails fir
   expect(ui.currentToast()?.variant).toBe('error');
 
   firstMove.resolve();
-  await expect(p1).resolves.toBe(true);
+  await expect(movingFirst).resolves.toBe(true);
   solid.flush();
 
   expect(state.feeds().find((feed) => feed.id === uuid(1001))?.folderId).toBe(
@@ -183,29 +169,18 @@ it('reconciles to the still-in-flight earlier move when the newer move fails fir
 
 it('keeps the newer move when it succeeds first and the older move settles later', async () => {
   const { state, solid } = ctx;
-  const target = makeFeed({ id: uuid(1001), folderId: 'd1' });
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'folder', folderId: 'd1' },
-    items: [makeItem({ id: uuid(1007), feedId: uuid(1001) })],
-    feeds: [target],
-  });
-
-  const firstMove = deferResult(ctx.api.feedsApi.moveToFolder);
-  const secondMove = deferResult(ctx.api.feedsApi.moveToFolder);
-
-  const p1 = state.moveFeedToFolder(target, 'd2');
-  const p2 = state.moveFeedToFolder(target, 'd3');
-  solid.flush();
+  const { firstMove, secondMove, movingFirst, movingSecond } =
+    await startOverlappingFolderMoves();
 
   secondMove.resolve();
-  await expect(p2).resolves.toBe(true);
+  await expect(movingSecond).resolves.toBe(true);
   solid.flush();
   expect(state.feeds().find((feed) => feed.id === uuid(1001))?.folderId).toBe(
     'd3'
   );
 
   firstMove.reject(new ctx.api.ApiError('FolderNotFound', 404));
-  await expect(p1).resolves.toBe(false);
+  await expect(movingFirst).resolves.toBe(false);
   solid.flush();
 
   expect(state.feeds().find((feed) => feed.id === uuid(1001))?.folderId).toBe(

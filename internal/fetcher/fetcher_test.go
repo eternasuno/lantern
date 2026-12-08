@@ -168,12 +168,11 @@ func TestFetchImageFormats(t *testing.T) {
 		name      string
 		data      []byte
 		mediaType string
-		ext       string
 	}{
-		{"png", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"), "image/png", ".png"},
-		{"jpeg", []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01"), "image/jpeg", ".jpg"},
-		{"gif89a", []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"), "image/gif", ".gif"},
-		{"gif87a", []byte("GIF87a\x01\x00\x01\x00\x00\x00\x00;"), "image/gif", ".gif"},
+		{"png", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"), "image/png"},
+		{"jpeg", []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01"), "image/jpeg"},
+		{"gif89a", []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"), "image/gif"},
+		{"gif87a", []byte("GIF87a\x01\x00\x01\x00\x00\x00\x00;"), "image/gif"},
 	}
 
 	for _, tc := range cases {
@@ -184,7 +183,7 @@ func TestFetchImageFormats(t *testing.T) {
 			}))
 
 			client := newTestClient(t, Config{}, server)
-			data, mediaType, ext, err := client.FetchImage(context.Background(), server.URL+"/image")
+			data, mediaType, err := client.FetchImage(context.Background(), server.URL+"/image")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -193,8 +192,8 @@ func TestFetchImageFormats(t *testing.T) {
 				t.Fatalf("unexpected image bytes")
 			}
 
-			if mediaType != tc.mediaType || ext != tc.ext {
-				t.Fatalf("unexpected format %q %q", mediaType, ext)
+			if mediaType != tc.mediaType {
+				t.Fatalf("unexpected media type %q", mediaType)
 			}
 		})
 	}
@@ -220,7 +219,7 @@ func TestFetchImageRejectsUnsupported(t *testing.T) {
 			}))
 
 			client := newTestClient(t, Config{}, server)
-			_, _, _, err := client.FetchImage(context.Background(), server.URL+"/image")
+			_, _, err := client.FetchImage(context.Background(), server.URL+"/image")
 			if err == nil {
 				t.Fatal("expected unsupported image to fail")
 			}
@@ -239,19 +238,19 @@ func TestFetchImageErrors(t *testing.T) {
 	client := newTestClient(t, Config{}, server)
 
 	t.Run("empty body", func(t *testing.T) {
-		_, _, _, err := client.FetchImage(context.Background(), server.URL+"/empty")
+		_, _, err := client.FetchImage(context.Background(), server.URL+"/empty")
 		if !errors.Is(err, errEmptyResponseBody) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	})
 
 	t.Run("invalid url", func(t *testing.T) {
-		_, _, _, err := client.FetchImage(context.Background(), "not a url")
+		_, _, err := client.FetchImage(context.Background(), "not a url")
 		requireDomainCode(t, err, domain.ErrInvalidPageUrl)
 	})
 
 	t.Run("unsupported scheme", func(t *testing.T) {
-		_, _, _, err := client.FetchImage(context.Background(), "ftp://example.com/image.png")
+		_, _, err := client.FetchImage(context.Background(), "ftp://example.com/image.png")
 		requireDomainCode(t, err, domain.ErrInvalidPageUrl)
 	})
 }
@@ -272,7 +271,7 @@ func TestFetchImageBasicAuth(t *testing.T) {
 	credentialed := fmt.Sprintf("http://imguser:imgsecret@%s/image.png", parsed.Host)
 	client := newTestClient(t, Config{}, server)
 
-	if _, _, _, err := client.FetchImage(context.Background(), credentialed); err != nil {
+	if _, _, err := client.FetchImage(context.Background(), credentialed); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -313,7 +312,7 @@ func TestFetchBoundaries(t *testing.T) {
 						_, _, err = client.FetchDirect(context.Background(), mustNormalizedURL(t, target))
 						requireDomainCode(t, err, domain.ErrWebpageFetcherError)
 					case "image":
-						_, _, _, err = client.FetchImage(context.Background(), target)
+						_, _, err = client.FetchImage(context.Background(), target)
 					}
 
 					if err == nil {

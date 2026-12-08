@@ -46,7 +46,7 @@ func TestDeliverBooksUsesDetachedRecordContextAndChecksCancelBeforeNextBook(t *t
 	sender := newTestKindleSender(t, KindleConfig{
 		BaseCtx:     baseCtx,
 		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+		EPUBBuilder: &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 			return books, nil
 		}},
 		MailSender: mailer,
@@ -96,7 +96,7 @@ func TestRunJobRetriesRecordBookAcceptedWithoutResendingMail(t *testing.T) {
 
 		sender := newTestKindleSender(t, KindleConfig{
 			KindleSends: sends,
-			EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+			EPUBBuilder: &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 				return books, nil
 			}},
 			MailSender: mailer,
@@ -150,7 +150,7 @@ func TestRecordBookAcceptedReportsFatalAfterRetriesExhausted(t *testing.T) {
 		mailer := &fakeMailSender{}
 		sender := newTestKindleSender(t, KindleConfig{
 			KindleSends: sends,
-			EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+			EPUBBuilder: &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 				return books, nil
 			}},
 			MailSender: mailer,

@@ -59,9 +59,10 @@ it('keeps a cached article unread when the user marks it unread during the detai
   expect(requireArticle(state, page.id).read).toBe(false);
 });
 
-it('keeps read-on-open when detail resolves and PATCHes before slow page 1 returns', async () => {
+const openWithPendingRecords = async (
+  items: ReadonlyArray<ReturnType<typeof makePage>>
+) => {
   const { state, solid } = ctx;
-  const items = [makePage({ id: uuid(1018) }), makePage({ id: uuid(1019) })];
   vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
     savedOrder(items, BOUNDARY)
   );
@@ -74,6 +75,14 @@ it('keeps read-on-open when detail resolves and PATCHes before slow page 1 retur
   expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
   const opening = state.openArticleByRoute({ kind: 'later' }, uuid(1018));
   solid.flush();
+
+  return { page1, detail, opening };
+};
+
+it('keeps read-on-open when detail resolves and PATCHes before slow page 1 returns', async () => {
+  const { state, solid } = ctx;
+  const items = [makePage({ id: uuid(1018) }), makePage({ id: uuid(1019) })];
+  const { page1, detail, opening } = await openWithPendingRecords(items);
 
   vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
   detail.resolve(makePage({ id: uuid(1018), read: false }));
@@ -93,18 +102,7 @@ it('keeps read-on-open when detail resolves and PATCHes before slow page 1 retur
 it('marks read-on-open when page 1 returns before detail', async () => {
   const { state, solid } = ctx;
   const items = [makePage({ id: uuid(1018) }), makePage({ id: uuid(1019) })];
-  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
-    savedOrder(items, BOUNDARY)
-  );
-  const page1 = deferResult(ctx.api.savedPagesApi.byIds);
-  const detail = deferResult(ctx.api.savedPagesApi.getById);
-
-  await state.loadScopeFirstPage({ kind: 'later' }, false);
-  state.requestWindow({ start: 0, end: 0 });
-  expect(ctx.api.savedPagesApi.order).toHaveBeenCalledTimes(1);
-  expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
-  const opening = state.openArticleByRoute({ kind: 'later' }, uuid(1018));
-  solid.flush();
+  const { page1, detail, opening } = await openWithPendingRecords(items);
 
   page1.resolve({ items });
   await vi.waitFor(() => expect(state.articleById(uuid(1018))).not.toBeNull());
@@ -124,18 +122,7 @@ it('marks read-on-open when page 1 returns before detail', async () => {
 it('preserves a local read toggle made while detail fetch is still in flight', async () => {
   const { state, solid } = ctx;
   const items = [makePage({ id: uuid(1018) })];
-  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
-    savedOrder(items, BOUNDARY)
-  );
-  const page1 = deferResult(ctx.api.savedPagesApi.byIds);
-  const detail = deferResult(ctx.api.savedPagesApi.getById);
-
-  await state.loadScopeFirstPage({ kind: 'later' }, false);
-  state.requestWindow({ start: 0, end: 0 });
-  expect(ctx.api.savedPagesApi.order).toHaveBeenCalledTimes(1);
-  expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
-  const opening = state.openArticleByRoute({ kind: 'later' }, uuid(1018));
-  solid.flush();
+  const { page1, detail, opening } = await openWithPendingRecords(items);
 
   page1.resolve({ items });
   await vi.waitFor(() => expect(state.articleById(uuid(1018))).not.toBeNull());

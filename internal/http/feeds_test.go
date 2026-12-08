@@ -14,8 +14,6 @@ func TestFeedPreview(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	h.feedFetcher.body = []byte("<rss></rss>")
-	h.feedFetcher.finalURL = "https://feeds.example.com/final"
 	h.feedParser.parsed = domain.ParsedFeed{
 		Title:       "   ",
 		Description: strPtr("feed description"),

@@ -86,26 +86,8 @@ func TestParseFeedSiteURL(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			parsed, err := NewFeedParser(NewSanitizer()).ParseFeed([]byte(tc.body), "https://example.com/feed")
-			if err != nil {
-				t.Fatalf("ParseFeed() error = %v", err)
-			}
-
-			if tc.want == "" {
-				if parsed.SiteURL != nil {
-					t.Fatalf("SiteURL = %q, want nil", *parsed.SiteURL)
-				}
-
-				return
-			}
-
-			if parsed.SiteURL == nil {
-				t.Fatalf("SiteURL = nil, want %q", tc.want)
-			}
-
-			if *parsed.SiteURL != tc.want {
-				t.Fatalf("SiteURL = %q, want %q", *parsed.SiteURL, tc.want)
-			}
+			parsed := parseFeed(t, tc.body, "https://example.com/feed")
+			requireOptionalURL(t, "SiteURL", parsed.SiteURL, tc.want)
 		})
 	}
 }

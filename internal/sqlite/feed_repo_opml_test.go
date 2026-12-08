@@ -228,11 +228,8 @@ func TestImportOPMLIsAtomic(t *testing.T) {
 		},
 	}
 
-	if _, err := store.Feeds().ImportOPML(ctx, doc, refreshAt(0)); err == nil {
-		t.Fatal("expected the import to fail")
-	} else {
-		requireCode(t, err, domain.ErrFeedRepositoryError)
-	}
+	_, err := store.Feeds().ImportOPML(ctx, doc, refreshAt(0))
+	requireCode(t, err, domain.ErrFeedRepositoryError)
 
 	folders, err := store.Folders().List(ctx)
 	if err != nil {

@@ -189,7 +189,7 @@ func resampleOntoWhite(src image.Image, dstW int, dstH int) *image.RGBA {
 	return dst
 }
 
-func normalizeImageFormat(mediaType string, ext string) (imageFormat, bool) {
+func normalizeImageFormat(mediaType string) (imageFormat, bool) {
 	cleanType := mediaType
 	if separator := strings.IndexByte(cleanType, ';'); separator >= 0 {
 		cleanType = cleanType[:separator]
@@ -201,21 +201,6 @@ func normalizeImageFormat(mediaType string, ext string) (imageFormat, bool) {
 	case "image/png":
 		return pngFormat, true
 	case "image/gif":
-		return gifFormat, true
-	case "":
-		return imageFormatFromExt(ext)
-	default:
-		return imageFormat{}, false
-	}
-}
-
-func imageFormatFromExt(ext string) (imageFormat, bool) {
-	switch strings.ToLower(strings.TrimSpace(ext)) {
-	case ".jpg", ".jpeg":
-		return jpegFormat, true
-	case ".png":
-		return pngFormat, true
-	case ".gif":
 		return gifFormat, true
 	default:
 		return imageFormat{}, false

@@ -150,9 +150,7 @@ func TestOPMLParseRejectsTrailingContent(t *testing.T) {
 			t.Parallel()
 
 			_, err := ParseOPML([]byte(payload))
-			if code := opmlTestErrorCode(t, err); code != ErrInvalidOpml {
-				t.Fatalf("error code = %q, want %q", code, ErrInvalidOpml)
-			}
+			requireDomainError(t, err, ErrInvalidOpml)
 		})
 	}
 }
@@ -271,15 +269,11 @@ func TestOPMLParseRejectsOutlineLimitAndDepth(t *testing.T) {
 
 	tooMany := []byte(`<opml version="2.0"><body>` + outlines.String() + `</body></opml>`)
 	_, err := ParseOPML(tooMany)
-	if code := opmlTestErrorCode(t, err); code != ErrInvalidOpml {
-		t.Fatalf("error code = %q, want %q", code, ErrInvalidOpml)
-	}
+	requireDomainError(t, err, ErrInvalidOpml)
 
 	deep := []byte(`<opml version="2.0"><body>` + strings.Repeat(`<outline text="Folder">`, maxOPMLDepth) + strings.Repeat(`</outline>`, maxOPMLDepth) + `</body></opml>`)
 	_, err = ParseOPML(deep)
-	if code := opmlTestErrorCode(t, err); code != ErrInvalidOpml {
-		t.Fatalf("deep error code = %q, want %q", code, ErrInvalidOpml)
-	}
+	requireDomainError(t, err, ErrInvalidOpml)
 }
 
 func TestOPMLParseRejectsMalformedSecurityAndAttributeCases(t *testing.T) {
@@ -309,9 +303,7 @@ func TestOPMLParseRejectsMalformedSecurityAndAttributeCases(t *testing.T) {
 			t.Parallel()
 
 			_, err := ParseOPML([]byte(payload))
-			if code := opmlTestErrorCode(t, err); code != ErrInvalidOpml {
-				t.Fatalf("error code = %q, want %q", code, ErrInvalidOpml)
-			}
+			requireDomainError(t, err, ErrInvalidOpml)
 		})
 	}
 }

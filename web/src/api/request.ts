@@ -263,10 +263,8 @@ export const request = <T>(
   executeRequest(path, options, async (response, deadline) => {
     const text = await readBodyText(response, deadline, options.signal);
 
-    let payload: unknown;
-    try {
-      payload = JSON.parse(text) as unknown;
-    } catch {
+    const payload = parseJsonSafely(text);
+    if (payload === undefined) {
       throw new ApiError('InvalidResponse', response.status);
     }
 
