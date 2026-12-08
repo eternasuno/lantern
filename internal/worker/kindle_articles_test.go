@@ -7,7 +7,6 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -31,7 +30,6 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 			{ID: "extracted-fetch", FeedID: "extracted", URL: testURL(t, "https://example.com/uncached"), Title: "Fetched"},
 			{ID: "extracted-fetch-fail", FeedID: "extracted", URL: testURL(t, "https://example.com/fetch-fail"), Title: "Fetch Fail", Content: ptrTo("<p>fetch fallback</p>")},
 			{ID: "extracted-extract-fail", FeedID: "extracted", URL: testURL(t, "https://example.com/extract-fail"), Title: "Extract Fail", Description: ptrTo("<p>description fallback</p>")},
-			{ID: "extracted-blank", FeedID: "extracted", URL: testURL(t, "https://example.com/blank"), Title: "Blank Extract", Content: ptrTo("<p>blank fallback</p>")},
 		},
 	}
 
@@ -45,17 +43,13 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 		switch url.Raw() {
 		case "https://example.com/uncached":
 			return domain.ExtractedArticle{Content: "<p>extracted body</p>"}, nil
-		case "https://example.com/blank":
-			return domain.ExtractedArticle{Content: "   "}, nil
 		default:
 			return domain.ExtractedArticle{}, errors.New("extraction failed")
 		}
 	}
 
 	feedItems := &fakeFeedItemRepository{}
-	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
-		return nil, nil
-	}}
+	builder := &fakeEPUBBuilder{}
 
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends:      sends,
@@ -90,7 +84,6 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 		"extracted-fetch":        "<p>extracted body</p>",
 		"extracted-fetch-fail":   "<p>fetch fallback</p>",
 		"extracted-extract-fail": "<p>description fallback</p>",
-		"extracted-blank":        "<p>blank fallback</p>",
 	}
 
 	for id, want := range wantBodies {
@@ -125,6 +118,7 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 		t.Fatalf("cached extracted IDs = %v, want [extracted-fetch]", savedIDs)
 	}
 }
+
 func TestExtractFeedItemContinuesOnCacheWriteError(t *testing.T) {
 	t.Parallel()
 
@@ -147,9 +141,7 @@ func TestExtractFeedItemContinuesOnCacheWriteError(t *testing.T) {
 		feeds: []domain.Feed{feed},
 		items: map[string][]domain.FeedItem{"feed-1": {item}},
 	}
-	builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
-		return nil, nil
-	}}
+	builder := &fakeEPUBBuilder{}
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends: sends,
 		FeedItems:   &fakeFeedItemRepository{saveErr: errors.New("db busy for https://user:secret@example.com/db")},
@@ -199,9 +191,7 @@ func TestExtractFeedItemKeepsConcurrentWinnerContent(t *testing.T) {
 				items: map[string][]domain.FeedItem{"feed-1": {item}},
 			}
 			feedItems := &fakeFeedItemRepository{extracted: map[string]string{"item-1": tt.existing}}
-			builder := &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
-				return nil, nil
-			}}
+			builder := &fakeEPUBBuilder{}
 
 			sender := newTestKindleSender(t, KindleConfig{
 				KindleSends: sends,
@@ -247,7 +237,6 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 		},
 	}
 
-	var mu sync.Mutex
 	var events []string
 
 	sends := &fakeKindleSendRepository{
@@ -255,8 +244,6 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 		feeds:      []domain.Feed{feed},
 		items:      items,
 		onGetArticle: func(ref domain.KindleArticleRef) {
-			mu.Lock()
-			defer mu.Unlock()
 			events = append(events, "get:"+ref.ID)
 		},
 	}
@@ -267,45 +254,31 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 			{Title: "book-2", Filename: "b2.epub", Data: []byte("b2"), FeedItemIDs: []string{"item-1", "item-2"}, ArticleCount: 2},
 		},
 		onAdd: func(id string) {
-			mu.Lock()
-			defer mu.Unlock()
 			events = append(events, "add:"+id)
 		},
 		onFinish: func() {
-			mu.Lock()
-			defer mu.Unlock()
 			events = append(events, "finish")
 		},
 		onRead: func(index int) {
-			mu.Lock()
-			defer mu.Unlock()
 			events = append(events, fmt.Sprintf("read:%d", index))
 		},
 		onClose: func() {
-			mu.Lock()
-			defer mu.Unlock()
 			events = append(events, "close")
 		},
 	}
 
 	mailer := &fakeMailSender{}
 	mailer.send = func(ctx context.Context, delivery domain.KindleDelivery, book domain.EPUBBook) error {
-		mu.Lock()
 		events = append(events, "send:"+book.Title)
-		mu.Unlock()
 
 		return nil
 	}
 
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{
-			newPacker: func(ctx context.Context, dateStr string) (domain.EPUBPacker, error) {
-				return packer, nil
-			},
-		},
-		MailSender: mailer,
-		Now:        func() time.Time { return now },
+		EPUBBuilder: &fakeEPUBBuilder{packer: packer},
+		MailSender:  mailer,
+		Now:         func() time.Time { return now },
 	})
 
 	if _, err := sender.EnqueueManual(context.Background()); err != nil {
@@ -353,11 +326,9 @@ func TestRunJobClosesPackerOnFailureAndCancellation(t *testing.T) {
 
 		sender := newTestKindleSender(t, KindleConfig{
 			KindleSends: &fakeKindleSendRepository{savedPages: []domain.SavedPage{page}},
-			EPUBBuilder: &fakeEPUBBuilder{newPacker: func(ctx context.Context, dateStr string) (domain.EPUBPacker, error) {
-				return packer, nil
-			}},
-			MailSender: mailer,
-			Now:        func() time.Time { return now },
+			EPUBBuilder: &fakeEPUBBuilder{packer: packer},
+			MailSender:  mailer,
+			Now:         func() time.Time { return now },
 		})
 
 		if _, err := sender.EnqueueManual(context.Background()); err != nil {
@@ -386,11 +357,9 @@ func TestRunJobClosesPackerOnFailureAndCancellation(t *testing.T) {
 		sender := newTestKindleSender(t, KindleConfig{
 			BaseCtx:     baseCtx,
 			KindleSends: sends,
-			EPUBBuilder: &fakeEPUBBuilder{newPacker: func(ctx context.Context, dateStr string) (domain.EPUBPacker, error) {
-				return packer, nil
-			}},
-			MailSender: &fakeMailSender{},
-			Now:        func() time.Time { return now },
+			EPUBBuilder: &fakeEPUBBuilder{packer: packer},
+			MailSender:  &fakeMailSender{},
+			Now:         func() time.Time { return now },
 		})
 
 		if _, err := sender.EnqueueManual(context.Background()); err != nil {

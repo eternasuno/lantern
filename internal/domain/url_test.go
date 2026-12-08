@@ -6,6 +6,17 @@ import (
 	"testing"
 )
 
+func mustURL(t *testing.T, raw string) NormalizedURL {
+	t.Helper()
+
+	feedURL, err := ParseNormalizedURL(raw, ErrFeedUrlInvalid)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return feedURL
+}
+
 func requireDomainError(t *testing.T, err error, want ErrorCode) {
 	t.Helper()
 

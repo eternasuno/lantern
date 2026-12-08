@@ -1,9 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
-import { queueFeedBatches } from './support/library-api-mocks';
+import { loadThousandRecords } from './support/library-records';
 import {
   createStateTestContext,
-  feedOrder,
   makeItem,
   makePage,
   savedOrder,
@@ -75,22 +74,6 @@ it('clears a window error when scrolling back to a fully cached range', async ()
   expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(2);
 });
 
-const loadThousandRecords = async (
-  items: Array<ReturnType<typeof makeItem>>
-) => {
-  const { state } = ctx;
-  vi.mocked(ctx.api.feedItemsApi.order).mockResolvedValueOnce(
-    feedOrder(items, boundary)
-  );
-  await state.loadScopeFirstPage({ kind: 'all' }, false);
-  queueFeedBatches(ctx.api.feedItemsApi.byIds, items.slice(0, 1000));
-
-  state.requestWindow({ start: 0, end: 979 });
-  await vi.waitFor(() =>
-    expect(state.articleById(items[999].id)).not.toBeNull()
-  );
-};
-
 it('evicts the farthest cached record once an off-window fetch exceeds the cache budget', async () => {
   const { state } = ctx;
   const items = Array.from({ length: 1001 }, (_, index) =>
@@ -98,7 +81,7 @@ it('evicts the farthest cached record once an off-window fetch exceeds the cache
   );
   const first = items[0].id;
   const last = items[1000].id;
-  await loadThousandRecords(items);
+  await loadThousandRecords(ctx, items);
 
   const batch = deferResult(ctx.api.feedItemsApi.byIds);
   state.requestWindow({ start: 1000, end: 1000 });

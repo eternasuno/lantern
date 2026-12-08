@@ -10,7 +10,7 @@ interface SubscribeUrlFormProps {
   busy: boolean;
   previewing: boolean;
   onUrl: (value: string) => void;
-  onSubmit: (event: SubmitEvent) => void;
+  onSubmit: () => void;
   onCancel: () => void;
 }
 
@@ -30,7 +30,13 @@ export function SubscribeUrlForm(props: SubscribeUrlFormProps): JSX.Element {
   );
 
   return (
-    <form class="flex flex-col gap-4" onSubmit={props.onSubmit}>
+    <form
+      class="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onSubmit();
+      }}
+    >
       <Input
         ref={(el) => {
           inputEl = el;

@@ -15,6 +15,7 @@ import {
   parseLibraryLocation,
   readerFullscreen,
   refreshSidebar,
+  scopeBasePath,
   setRouteArticleId,
   startFirstRefreshWait,
 } from '../state';
@@ -28,19 +29,6 @@ interface FolderDialogState {
 }
 
 export type LibraryController = ReturnType<typeof createLibraryController>;
-
-const scopeKey = (scope: LibraryScope): string => {
-  switch (scope.kind) {
-    case 'later':
-      return 'later';
-    case 'all':
-      return 'all';
-    case 'feed':
-      return `feed:${scope.feedId}`;
-    case 'folder':
-      return `folder:${scope.folderId}`;
-  }
-};
 
 /** The URL is the source of truth for scope, open article, and the `?unread` filter. */
 const useRouteScope = () => {
@@ -140,7 +128,7 @@ const useLibraryEffects = (routeState: () => RouteState | null): void => {
     (state) => {
       if (state === null) return;
 
-      const key = `${scopeKey(state.scope)}|${state.unreadOnly}`;
+      const key = `${scopeBasePath(state.scope)}|${state.unreadOnly}`;
       if (key === loadedKey) return;
 
       loadedKey = key;
@@ -157,7 +145,7 @@ const useLibraryEffects = (routeState: () => RouteState | null): void => {
     (state) => {
       if (state === null) return;
 
-      const key = `${scopeKey(state.scope)}|${state.articleId ?? ''}`;
+      const key = `${scopeBasePath(state.scope)}|${state.articleId ?? ''}`;
       if (key === openedKey) return;
 
       openedKey = key;
@@ -169,52 +157,16 @@ const useLibraryEffects = (routeState: () => RouteState | null): void => {
   );
 };
 
-const leaveMovedFolderArticle = (
-  current: LibraryScope,
-  unreadOnly: boolean,
-  feedId: string,
-  targetFolderId: string | null,
-  navigate: (url: string) => void
-): void => {
-  if (current.kind !== 'folder' || current.folderId === targetFolderId) return;
-
-  const open = openArticle();
-  if (open === null || open.kind !== 'feed' || open.feedId !== feedId) return;
-
-  navigate(buildLibraryUrl(current, { unreadOnly }));
-};
-
-/** Reads the scope after the move settles, so a scope switch during the request wins. */
-const moveFeedAndCleanArticle = async (
-  feed: Feed,
-  targetFolderId: string | null,
-  scope: Accessor<LibraryScope>,
-  unreadOnly: Accessor<boolean>,
-  navigate: (url: string) => void
-): Promise<void> => {
-  if (!(await moveFeedToFolder(feed, targetFolderId))) return;
-
-  leaveMovedFolderArticle(
-    scope(),
-    unreadOnly(),
-    feed.id,
-    targetFolderId,
-    navigate
-  );
-};
-
 /** `SP-ADD-1`, `FD-MOVE-1`: list updates and navigation that keep the sidebar summaries in sync. */
 const useArticleActions = (
   scope: Accessor<LibraryScope>,
   unreadOnly: Accessor<boolean>,
   navigate: (url: string) => void
 ) => {
-  const openScope = (target: LibraryScope, articleId?: string): void => {
-    navigate(buildLibraryUrl(target, { articleId, unreadOnly: false }));
-  };
-
   const openFeed = (feed: Feed): void =>
-    openScope({ kind: 'feed', feedId: feed.id });
+    navigate(
+      buildLibraryUrl({ kind: 'feed', feedId: feed.id }, { unreadOnly: false })
+    );
 
   /** `FD-SUB-2`: opens the new feed and waits for its first background refresh. */
   const openSubscribedFeed = (feed: Feed): void => {
@@ -227,8 +179,21 @@ const useArticleActions = (
     void invalidateSidebar();
   };
 
-  const handleMoveFeed = (feed: Feed, folderId: string | null): Promise<void> =>
-    moveFeedAndCleanArticle(feed, folderId, scope, unreadOnly, navigate);
+  const handleMoveFeed = async (
+    feed: Feed,
+    folderId: string | null
+  ): Promise<void> => {
+    if (!(await moveFeedToFolder(feed, folderId))) return;
+
+    const current = scope();
+    if (current.kind !== 'folder' || current.folderId === folderId) return;
+
+    const open = openArticle();
+    if (open === null || open.kind !== 'feed' || open.feedId !== feed.id)
+      return;
+
+    navigate(buildLibraryUrl(current, { unreadOnly: unreadOnly() }));
+  };
 
   return {
     openFeed,

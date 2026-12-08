@@ -5,10 +5,11 @@ import {
   adjacentArticleIds,
   type LibraryArticle,
   toggleExtractedMode,
+  toggleOpenArticleRead,
 } from '../state';
 import { Button, Icon } from '../ui';
 import { ReaderMoreMenu } from './ReaderMoreMenu';
-import { toggleRead } from './readerActions';
+import { saveOpenArticle } from './readerActions';
 import { extractIconClass, extractLabel } from './readerBody';
 import type { ReaderNav } from './readerNav';
 
@@ -16,7 +17,6 @@ interface ReaderToolbarProps {
   article: LibraryArticle;
   nav: ReaderNav;
   scrolled?: boolean;
-  onSaveToLater: () => void;
   onDelete: () => void;
 }
 
@@ -36,10 +36,7 @@ export function ReaderToolbar(props: ReaderToolbarProps): JSX.Element {
     >
       <ReaderNavButtons nav={props.nav} />
       <span class="flex-1" />
-      <ReaderActionButtons
-        article={props.article}
-        onSave={props.onSaveToLater}
-      />
+      <ReaderActionButtons article={props.article} />
       <ReaderMoreMenu article={props.article} onDelete={props.onDelete} />
     </div>
   );
@@ -104,10 +101,7 @@ function ReaderNavButtons(props: { nav: ReaderNav }): JSX.Element {
   );
 }
 
-function ReaderActionButtons(props: {
-  article: LibraryArticle;
-  onSave: () => void;
-}): JSX.Element {
+function ReaderActionButtons(props: { article: LibraryArticle }): JSX.Element {
   return (
     <>
       <Show when={props.article.kind === 'feed'}>
@@ -117,13 +111,18 @@ function ReaderActionButtons(props: {
         >
           <Icon name="extract" size={18} class={extractIconClass()} />
         </ToolbarButton>
-        <ToolbarButton label={t('reader.saveToLater')} onClick={props.onSave}>
+        <ToolbarButton
+          label={t('reader.saveToLater')}
+          onClick={() => void saveOpenArticle(props.article)}
+        >
           <Icon name="bookmark" size={18} />
         </ToolbarButton>
       </Show>
       <ToolbarButton
         label={readLabel(props.article)}
-        onClick={() => void toggleRead(props.article)}
+        onClick={() =>
+          void toggleOpenArticleRead(props.article, !props.article.read)
+        }
       >
         <Icon
           name={props.article.read ? 'circle' : 'circle-filled'}

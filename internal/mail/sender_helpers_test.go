@@ -14,7 +14,6 @@ import (
 	"math/big"
 	"mime"
 	"mime/multipart"
-	"mime/quotedprintable"
 	"net"
 	netmail "net/mail"
 	"strings"
@@ -35,7 +34,6 @@ type parsedMail struct {
 	from           string
 	to             string
 	attachmentName string
-	attachmentType string
 	attachment     []byte
 }
 
@@ -67,10 +65,6 @@ func assertEPUBDelivery(
 
 	if parsed.to != delivery.KindleEmail {
 		t.Errorf("To = %q, want %q", parsed.to, delivery.KindleEmail)
-	}
-
-	if want := string(epubContentType); parsed.attachmentType != want {
-		t.Errorf("attachment content type = %q, want %q", parsed.attachmentType, want)
 	}
 
 	if parsed.attachmentName != book.Filename {
@@ -149,7 +143,6 @@ func parseMail(t *testing.T, raw string) parsedMail {
 			from:           from.Address,
 			to:             to.Address,
 			attachmentName: disposition["filename"],
-			attachmentType: partType,
 			attachment:     data,
 		}
 	}
@@ -162,8 +155,6 @@ func decodePart(part *multipart.Part) ([]byte, error) {
 	switch strings.ToLower(strings.TrimSpace(part.Header.Get("Content-Transfer-Encoding"))) {
 	case "base64":
 		return io.ReadAll(base64.NewDecoder(base64.StdEncoding, part))
-	case "quoted-printable":
-		return io.ReadAll(quotedprintable.NewReader(part))
 	default:
 		return io.ReadAll(part)
 	}

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult, deferSidebar } from './support/d-state-mocks';
+import { openReadFeedItem } from './support/library-records';
 import {
   createStateTestContext,
   makeFeed,
@@ -189,19 +190,7 @@ it('ignores article fetch resolving after markUnauthenticated', async () => {
 
 it('ignores extraction resolving after markUnauthenticated', async () => {
   const { state, solid } = ctx;
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'feed', feedId: uuid(1001) },
-    items: [makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })],
-    feeds: [makeFeed({ id: uuid(1001) })],
-  });
-  vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(
-    makeItem({ id: uuid(1007), feedId: uuid(1001), read: true })
-  );
-  await state.openArticleByRoute(
-    { kind: 'feed', feedId: uuid(1001) },
-    uuid(1007)
-  );
-  solid.flush();
+  await openReadFeedItem(ctx);
 
   const extractRes = deferResult(ctx.api.feedItemsApi.extract);
   const extracting = state.toggleExtractedMode();

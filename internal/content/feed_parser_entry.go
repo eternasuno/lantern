@@ -19,18 +19,9 @@ func (p *Parser) sanitizeOptional(rawHTML string, baseURL string, budget *byteBu
 		return nil, errFeedBudgetExceeded
 	}
 
-	var (
-		sanitized string
-		err       error
-	)
-
-	if concrete, ok := p.sanitizer.(*Sanitizer); ok {
-		sanitized, err = concrete.sanitizeHTMLWithBudget(rawHTML, baseURL, budget.remaining)
-		if errors.Is(err, errHTMLBudgetExceeded) {
-			return nil, errFeedBudgetExceeded
-		}
-	} else {
-		sanitized, err = p.sanitizer.SanitizeHTML(rawHTML, baseURL)
+	sanitized, err := p.sanitizer.sanitizeHTMLWithBudget(rawHTML, baseURL, budget.remaining)
+	if errors.Is(err, errHTMLBudgetExceeded) {
+		return nil, errFeedBudgetExceeded
 	}
 
 	if err != nil {

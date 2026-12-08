@@ -16,7 +16,7 @@ interface SubscribePreviewFormProps {
   submitting: boolean;
   onFolder: (value: string) => void;
   onBack: () => void;
-  onSubmit: (event: SubmitEvent) => void;
+  onSubmit: () => void;
 }
 
 /** `FD-SUB-1`: step two confirms the previewed feed and picks its folder. */
@@ -37,7 +37,13 @@ export function SubscribePreviewForm(
   );
 
   return (
-    <form class="flex flex-col gap-4" onSubmit={props.onSubmit}>
+    <form
+      class="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onSubmit();
+      }}
+    >
       <PreviewSummary preview={props.preview} />
       <Select
         ref={(el) => {

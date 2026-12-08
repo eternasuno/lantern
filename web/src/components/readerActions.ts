@@ -8,15 +8,9 @@ import {
   refreshSidebar,
   removeSavedPageLocal,
   saveFeedItemToLater,
-  toggleOpenArticleRead,
 } from '../state';
 import { showToast } from '../ui';
 import type { ReaderNav } from './readerNav';
-
-/** `RD-READ-1`: the store owns the read state, so the header flips synchronously. */
-export const toggleRead = async (article: LibraryArticle): Promise<void> => {
-  await toggleOpenArticleRead(article, !article.read);
-};
 
 /** `later.md:17` / `SP-ADD-1`: save the open feed item and stay on it. */
 export const saveOpenArticle = async (

@@ -36,7 +36,7 @@ func (p *packer) fitAndCommitPlan(
 		return false, 0, err
 	}
 
-	estimate := p.estimateBookSize(book, plan)
+	estimate := estimateBookSize(book, plan)
 	if estimate <= maxBytes-measurementMargin(maxBytes) {
 		if err := p.commitCandidate(book, article, plan, 0); err != nil {
 			return false, 0, err
@@ -61,12 +61,13 @@ func (p *packer) fitAndCommitPlan(
 	return true, measured, nil
 }
 
-func (p *packer) estimateBookSize(book *draftBook, plan *candidatePlan) int64 {
-	return estimateArchiveUpperBound(
-		book.anchoredSize,
-		book.spooledSinceAnchor+plan.spooledZipBytes,
-		book.navMetaSinceAnchor+plan.navMetaBytes,
-	)
+func estimateBookSize(book *draftBook, plan *candidatePlan) int64 {
+	spooledBytes := book.spooledSinceAnchor + plan.spooledZipBytes
+	navMetaBytes := book.navMetaSinceAnchor + plan.navMetaBytes
+	blocks := navMetaBytes/deflateStoredBlockStride + 1
+	navUpperBound := navMetaBytes + blocks*deflateBlockHeaderBytes + deflateFixedStreamSlack
+
+	return book.anchoredSize + spooledBytes + navUpperBound + zip64EOCDOverheadLen
 }
 
 func (p *packer) measureCandidate(
@@ -96,20 +97,28 @@ func (p *packer) measureCandidate(
 
 func (p *packer) prepareCandidateImages(ctx context.Context, book *draftBook, cand *preparedCandidate) error {
 	remaining := p.builder.maxBookImageBytes - book.imageBytesUsed
-	if remaining <= 0 {
+	if p.builder.imageFetcher == nil || remaining <= 0 {
 		return ctx.Err()
 	}
 
-	needed := make([]string, 0, len(cand.chapter.imgURLs))
+	pending := make([]string, 0, len(cand.chapter.imgURLs))
 	for _, rawURL := range cand.chapter.imgURLs {
-		if _, ok := book.imgRewrites[rawURL]; ok {
+		if _, embedded := book.imgRewrites[rawURL]; embedded {
 			continue
 		}
 
-		needed = append(needed, rawURL)
+		if _, failed := p.failedImages[rawURL]; failed {
+			continue
+		}
+
+		if _, prepared := cand.assets[rawURL]; prepared {
+			continue
+		}
+
+		pending = append(pending, rawURL)
 	}
 
-	return p.builder.prepareChapterImages(ctx, p.imageDeadline, needed, remaining, p.failedImages, cand.assets)
+	return p.builder.prepareChapterImages(ctx, p.imageDeadline, pending, remaining, p.failedImages, cand.assets)
 }
 
 func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, textOnly bool) (*candidatePlan, bool, error) {

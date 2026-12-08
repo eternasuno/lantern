@@ -41,7 +41,7 @@ func TestRunJobCompletesWithoutCanceledContext(t *testing.T) {
 	sender := newTestKindleSender(t, KindleConfig{
 		BaseCtx:     baseCtx,
 		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{build: func(ctx context.Context, dateStr string, articles []domain.KindleArticle) ([]domain.EPUBBook, error) {
+		EPUBBuilder: &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
 			cancelBase()
 
 			return nil, context.Canceled

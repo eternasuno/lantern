@@ -192,32 +192,17 @@ func TestParseFeedCumulativeOutputBudgetFailsWholeFeed(t *testing.T) {
 
 	body := `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Feed</title>` + items.String() + `</channel></rss>`
 
-	t.Run("concrete sanitizer", func(t *testing.T) {
-		parser := NewFeedParser(NewSanitizer())
-		// Each item alone fits 400 bytes, but 5 items cumulatively exceed 400 bytes.
-		parsed, err := parser.parseFeedWithLimits([]byte(body), "https://example.com/feed.xml", feedLimits{
-			maxItems:       10,
-			maxOutputBytes: 400,
-		})
-		requireErrorCode(t, err, domain.ErrFeedParserError)
-
-		if len(parsed.Entries) != 0 {
-			t.Fatalf("expected zero partial entries, got %d", len(parsed.Entries))
-		}
+	parser := NewFeedParser(NewSanitizer())
+	// Each item alone fits 400 bytes, but 5 items cumulatively exceed 400 bytes.
+	parsed, err := parser.parseFeedWithLimits([]byte(body), "https://example.com/feed.xml", feedLimits{
+		maxItems:       10,
+		maxOutputBytes: 400,
 	})
+	requireErrorCode(t, err, domain.ErrFeedParserError)
 
-	t.Run("custom sanitizer interface", func(t *testing.T) {
-		parser := NewFeedParser(failingSanitizer{failOn: "never"})
-		parsed, err := parser.parseFeedWithLimits([]byte(body), "https://example.com/feed.xml", feedLimits{
-			maxItems:       10,
-			maxOutputBytes: 80,
-		})
-		requireErrorCode(t, err, domain.ErrFeedParserError)
-
-		if len(parsed.Entries) != 0 {
-			t.Fatalf("expected zero partial entries, got %d", len(parsed.Entries))
-		}
-	})
+	if len(parsed.Entries) != 0 {
+		t.Fatalf("expected zero partial entries, got %d", len(parsed.Entries))
+	}
 }
 
 func TestParseJSONFeedRejectsExcessiveUnknownFieldDepth(t *testing.T) {

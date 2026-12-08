@@ -83,14 +83,6 @@ func startShutdownTestRequest(t *testing.T, client *http.Client, addr string, st
 	<-started
 }
 
-func waitForChannelCleanup(started <-chan struct{}, done <-chan struct{}) {
-	select {
-	case <-started:
-		<-done
-	default:
-	}
-}
-
 func assertShutdownErrors(t *testing.T, err error, workerStarted <-chan struct{}) {
 	t.Helper()
 

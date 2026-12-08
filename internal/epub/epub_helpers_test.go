@@ -38,11 +38,8 @@ func newTestBuilder(cfg Config) *Builder {
 		cfg.Now = fixedEPUBTime
 	}
 
-	if cfg.CoverImage == nil {
-		cfg.CoverImage = testCoverImage
-	}
-
 	builder := NewBuilder(cfg)
+	builder.coverImage = testCoverImage
 	builder.spool = &memSpool{files: make(map[string][]byte)}
 
 	return builder
@@ -63,17 +60,17 @@ func newFakeImageFetcher(images map[string]fakeImage) *fakeImageFetcher {
 	return &fakeImageFetcher{images: images, calls: make(map[string]int)}
 }
 
-func (f *fakeImageFetcher) FetchImage(ctx context.Context, rawURL string) ([]byte, string, string, error) {
+func (f *fakeImageFetcher) FetchImage(ctx context.Context, rawURL string) ([]byte, string, error) {
 	f.mu.Lock()
 	f.calls[rawURL]++
 	image, ok := f.images[rawURL]
 	f.mu.Unlock()
 
 	if !ok {
-		return nil, "", "", fmt.Errorf("fetch %s: 404 not found", rawURL)
+		return nil, "", fmt.Errorf("fetch %s: 404 not found", rawURL)
 	}
 
-	return image.data, image.mediaType, "", nil
+	return image.data, image.mediaType, nil
 }
 
 func (f *fakeImageFetcher) callCount(rawURL string) int {
@@ -125,17 +122,17 @@ type blockingImageFetcher struct {
 	timedOut atomic.Bool
 }
 
-func (f *blockingImageFetcher) FetchImage(ctx context.Context, rawURL string) ([]byte, string, string, error) {
+func (f *blockingImageFetcher) FetchImage(ctx context.Context, rawURL string) ([]byte, string, error) {
 	f.calls.Add(1)
 
 	if rawURL == f.fastURL {
-		return f.fastData, "image/png", ".png", nil
+		return f.fastData, "image/png", nil
 	}
 
 	<-ctx.Done()
 	f.timedOut.Store(errors.Is(ctx.Err(), context.DeadlineExceeded))
 
-	return nil, "", "", ctx.Err()
+	return nil, "", ctx.Err()
 }
 
 func encodeTestJPEG(t *testing.T, width int, height int) []byte {

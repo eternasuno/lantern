@@ -146,7 +146,6 @@ var (
 
 type spooledEntry struct {
 	name             string
-	method           uint16
 	crc32            uint32
 	compressedSize   uint64
 	uncompressedSize uint64
@@ -224,7 +223,6 @@ func compressDeflateBoundedWith(fw *flate.Writer, name string, raw []byte, maxBy
 	return compressedEntry{
 		spooled: spooledEntry{
 			name:             name,
-			method:           zip.Deflate,
 			crc32:            crc32.ChecksumIEEE(raw),
 			compressedSize:   uint64(len(compressed)),
 			uncompressedSize: uint64(len(raw)),
@@ -345,7 +343,7 @@ func copySpooledEntries(ctx context.Context, writer *zip.Writer, spool spoolStor
 func createRawEntry(writer *zip.Writer, entry spooledEntry) (io.Writer, error) {
 	fh := &zip.FileHeader{
 		Name:               entry.name,
-		Method:             entry.method,
+		Method:             zip.Deflate,
 		ReaderVersion:      zipDeflateReaderVersion,
 		CRC32:              entry.crc32,
 		CompressedSize64:   entry.compressedSize,

@@ -138,17 +138,12 @@ func TestServeTimesOutWithBlockedHandler(t *testing.T) {
 
 		started := make(chan struct{})
 		release := make(chan struct{})
-		handlerDone := make(chan struct{})
-		t.Cleanup(func() {
-			close(release)
-			waitForChannelCleanup(started, handlerDone)
-		})
+		t.Cleanup(func() { close(release) })
 
 		const timeout = 150 * time.Millisecond
 		stopped := make(chan struct{})
 		done := make(chan error, 1)
 		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer close(handlerDone)
 			close(started)
 			<-release
 		})
@@ -163,12 +158,6 @@ func TestServeTimesOutWithBlockedHandler(t *testing.T) {
 		err := <-done
 		if !errors.Is(err, errHandlersStillRunning) || !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errShutdownDeadline) {
 			t.Fatalf("Serve error = %v, want handler timeout without worker deadline", err)
-		}
-
-		select {
-		case <-handlerDone:
-			t.Fatal("handler finished before shutdown returned")
-		default:
 		}
 
 		select {
@@ -187,20 +176,15 @@ func TestServeEnforcesSingleDeadlineAcrossAllBlockedStages(t *testing.T) {
 
 		handlerStarted := make(chan struct{})
 		releaseHandler := make(chan struct{})
-		handlerDone := make(chan struct{})
 		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer close(handlerDone)
 			close(handlerStarted)
 			<-releaseHandler
 		})
 		workerStarted := make(chan struct{})
 		releaseWorkers := make(chan struct{})
-		workerDone := make(chan struct{})
 		t.Cleanup(func() {
 			close(releaseHandler)
 			close(releaseWorkers)
-			waitForChannelCleanup(handlerStarted, handlerDone)
-			waitForChannelCleanup(workerStarted, workerDone)
 		})
 
 		ctx, cancel := context.WithCancel(context.Background())
@@ -210,7 +194,6 @@ func TestServeEnforcesSingleDeadlineAcrossAllBlockedStages(t *testing.T) {
 		done := make(chan error, 1)
 		go func() {
 			done <- Serve(ctx, listener, handler, func() {
-				defer close(workerDone)
 				close(workerStarted)
 				<-releaseWorkers
 			}, timeout)

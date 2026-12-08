@@ -72,14 +72,6 @@ const trapTab = (event: KeyboardEvent, panel: HTMLElement): void => {
   target.focus();
 };
 
-export interface DialogFocusOptions {
-  open: () => boolean;
-  opener?: () => HTMLElement | undefined;
-  panel: () => HTMLElement | undefined;
-  dismissable: () => boolean;
-  onClose: () => void;
-}
-
 const tryFocus = (el: HTMLElement | null | undefined): boolean => {
   if (!el?.isConnected || el === document.body) return false;
 
@@ -96,50 +88,6 @@ const restoreFocus = (
   const mainLandmark = document.querySelector<HTMLElement>('main');
   mainLandmark?.setAttribute('tabindex', '-1');
   mainLandmark?.focus();
-};
-
-/** Focuses the first field (or the panel) on open, traps Tab, and restores focus on close. */
-export const useDialogFocus = (options: DialogFocusOptions): void => {
-  createEffect(options.open, (open) => {
-    if (!open) return;
-
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-
-    const opener = options.opener?.();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === 'Escape' &&
-        !event.defaultPrevented &&
-        options.dismissable()
-      ) {
-        event.preventDefault();
-        options.onClose();
-
-        return;
-      }
-
-      if (event.key !== 'Tab') return;
-
-      const panel = options.panel();
-      if (panel) trapTab(event, panel);
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    queueMicrotask(() => {
-      const panel = options.panel();
-      const field = panel?.querySelector<HTMLElement>(FIELD_SELECTOR);
-      (field ?? panel)?.focus();
-    });
-
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      restoreFocus([previouslyFocused, opener]);
-    };
-  });
 };
 
 interface DialogHeaderProps {
@@ -167,58 +115,109 @@ const DialogHeader = (props: DialogHeaderProps): JSX.Element => (
   </div>
 );
 
+interface DialogPanelProps
+  extends Pick<
+    DialogProps,
+    'title' | 'closeLabel' | 'busy' | 'onClose' | 'children'
+  > {
+  titleId: string;
+  panelRef: (element: HTMLDivElement) => void;
+}
+
+const DialogPanel = (props: DialogPanelProps): JSX.Element => (
+  <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+    <div
+      class="absolute inset-0 animate-fade bg-black/60 backdrop-blur-[2px]"
+      aria-hidden="true"
+      onClick={props.onClose}
+    />
+    <div
+      ref={props.panelRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={props.titleId}
+      aria-busy={props.busy ? 'true' : undefined}
+      tabindex="-1"
+      class={PANEL_CLASSES}
+    >
+      <div
+        class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-base-content/20 sm:hidden"
+        aria-hidden="true"
+      />
+      <DialogHeader
+        title={props.title}
+        titleId={props.titleId}
+        closeLabel={props.closeLabel}
+        disabled={props.busy}
+        onClose={props.onClose}
+      />
+      <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {props.children}
+      </div>
+    </div>
+  </div>
+);
+
 export function Dialog(props: DialogProps): JSX.Element {
   let panel: HTMLDivElement | undefined;
   const titleId = createUniqueId();
-  const dismissable = () => !props.busy;
   const requestClose = () => {
-    if (dismissable()) props.onClose();
+    if (!props.busy) props.onClose();
   };
 
-  useDialogFocus({
-    open: () => props.open,
-    opener: () => props.opener,
-    panel: () => panel,
-    dismissable,
-    onClose: requestClose,
-  });
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) return;
+
+      const previouslyFocused =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+
+      const opener = props.opener;
+
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && !event.defaultPrevented && !props.busy) {
+          event.preventDefault();
+          requestClose();
+
+          return;
+        }
+
+        if (event.key !== 'Tab') return;
+
+        if (panel) trapTab(event, panel);
+      };
+
+      document.addEventListener('keydown', onKeyDown);
+      queueMicrotask(() => {
+        const field = panel?.querySelector<HTMLElement>(FIELD_SELECTOR);
+        (field ?? panel)?.focus();
+      });
+
+      return () => {
+        document.removeEventListener('keydown', onKeyDown);
+        restoreFocus([previouslyFocused, opener]);
+      };
+    }
+  );
 
   return (
     <Show when={props.open}>
       <Portal>
-        <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-          <div
-            class="absolute inset-0 animate-fade bg-black/60 backdrop-blur-[2px]"
-            aria-hidden="true"
-            onClick={requestClose}
-          />
-          <div
-            ref={(el) => {
-              panel = el;
-            }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            aria-busy={props.busy ? 'true' : undefined}
-            tabindex="-1"
-            class={PANEL_CLASSES}
-          >
-            <div
-              class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-base-content/20 sm:hidden"
-              aria-hidden="true"
-            />
-            <DialogHeader
-              title={props.title}
-              titleId={titleId}
-              closeLabel={props.closeLabel}
-              disabled={props.busy}
-              onClose={requestClose}
-            />
-            <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-              {props.children}
-            </div>
-          </div>
-        </div>
+        <DialogPanel
+          panelRef={(element) => {
+            panel = element;
+          }}
+          title={props.title}
+          titleId={titleId}
+          closeLabel={props.closeLabel}
+          busy={props.busy}
+          onClose={requestClose}
+        >
+          {props.children}
+        </DialogPanel>
       </Portal>
     </Show>
   );

@@ -157,15 +157,7 @@ func TestKindleSendRepoPruneKeepsRunningSendWithNewerHistory(t *testing.T) {
 	repo := store.KindleSends()
 	configureManualKindleForTest(t, store)
 
-	page, err := store.SavedPages().Create(ctx, domain.SavedPage{
-		ID:      domain.NewID(),
-		URL:     mustURL(t, "https://example.com/saved/"+domain.NewID()),
-		Title:   "Saved",
-		Content: "<p>body</p>",
-	})
-	if err != nil {
-		t.Fatalf("create saved page: %v", err)
-	}
+	page := createReceiptPage(t, store)
 
 	now := time.Date(2024, 5, 1, 8, 0, 0, 0, time.UTC)
 	for i := range kindleSendLimit {

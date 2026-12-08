@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
 import { queueFeedBatches } from './support/library-api-mocks';
+import { loadThousandRecords } from './support/library-records';
 import {
   createStateTestContext,
   feedOrder,
@@ -80,15 +81,7 @@ it('retires a settled read pin even while an older GET remains in flight', async
   );
   const first = items[0].id;
   const last = items[1000].id;
-  vi.mocked(ctx.api.feedItemsApi.order).mockResolvedValueOnce(
-    feedOrder(items, boundary)
-  );
-  await state.loadScopeFirstPage({ kind: 'all' }, false);
-  queueFeedBatches(ctx.api.feedItemsApi.byIds, items.slice(0, 1000));
-  state.requestWindow({ start: 0, end: 979 });
-  await vi.waitFor(() =>
-    expect(state.articleById(items[999].id)).not.toBeNull()
-  );
+  await loadThousandRecords(ctx, items);
 
   const get = deferResult(ctx.api.feedItemsApi.byIds);
   state.requestWindow({ start: 1000, end: 1000 });

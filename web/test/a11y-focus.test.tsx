@@ -3,11 +3,12 @@ import { createSignal, flush } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import { ArticleBody } from '../src/components/ArticleBody';
 import { ArticleListHeader } from '../src/components/ArticleListHeader';
-import { ReaderAppearanceMenu } from '../src/components/ReaderAppearanceMenu';
+import { ReaderMoreMenu } from '../src/components/ReaderMoreMenu';
 import { SidebarBrand } from '../src/components/SidebarBrand';
 import { sidebarCollapsed } from '../src/state';
 import { Menu, MenuItem } from '../src/ui';
 import { mount, setupInteractions } from './support/list-helpers';
+import { makeItem } from './support/state-fixture';
 
 setupInteractions();
 
@@ -103,18 +104,39 @@ const pressMenuKey = (panel: HTMLElement | null, key: string): void => {
 const menuButtons = (root: ParentNode) =>
   root.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]');
 
-it('ReaderAppearanceMenu exposes menuitem/menuitemradio roles, subpanels, and arrow navigation', async () => {
+const openReaderViewOptions = async () => {
   const { container, panel } = await openMenu(
-    () => <ReaderAppearanceMenu />,
-    '视图选项'
+    () => (
+      <ReaderMoreMenu
+        article={{ ...makeItem({ id: 'i1', feedId: 'f1' }), kind: 'feed' }}
+        onDelete={vi.fn()}
+      />
+    ),
+    '更多操作'
   );
+  Array.from(menuButtons(container))
+    .find((item) => item.textContent === '视图选项')
+    ?.click();
+  flush();
+  await Promise.resolve();
+
+  return { container, panel };
+};
+
+it('Reader view options expose menuitem/menuitemradio roles, subpanels, and arrow navigation', async () => {
+  const { container, panel } = await openReaderViewOptions();
   const items = menuButtons(container);
+  const font = Array.from(items).find(
+    (item) => item.textContent === '字体无衬线'
+  );
   expect(items.length).toBeGreaterThan(1);
   expect(document.activeElement).toBe(items[0]);
 
   pressMenuKey(panel, 'ArrowDown');
   expect(document.activeElement).toBe(items[1]);
-  items[1]?.click();
+  pressMenuKey(panel, 'ArrowDown');
+  expect(document.activeElement).toBe(font);
+  font?.click();
   flush();
   await Promise.resolve();
   const back = menuButtons(container)[0];
@@ -137,10 +159,11 @@ it('ReaderAppearanceMenu exposes menuitem/menuitemradio roles, subpanels, and ar
   back?.click();
   flush();
   await Promise.resolve();
-  const restored = menuButtons(container);
-  expect(document.activeElement).toBe(restored[1]);
-  expect(Array.from(restored).at(-1)?.textContent).toBe('恢复默认');
-  expect(restored[1]?.textContent).toBe('字体衬线');
+  const restored = Array.from(menuButtons(container));
+  const restoredFont = restored.find((item) => item.textContent === '字体衬线');
+  expect(document.activeElement).toBe(restoredFont);
+  expect(restored.at(-1)?.textContent).toBe('恢复默认');
+  expect(restoredFont?.textContent).toBe('字体衬线');
 });
 
 it('Menu skips disabled items on entry, Arrow, Home, and End', async () => {

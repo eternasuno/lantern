@@ -11,6 +11,7 @@ import {
 import { t, translateErrorCode } from '../i18n';
 import {
   checkSession,
+  HOME_PATH,
   parseLibraryLocation,
   sanitizeNextPath,
   sessionErrorCode,
@@ -23,10 +24,6 @@ import { AppSkeleton } from './AppSkeleton';
 
 interface SessionGuardProps {
   children?: JSX.Element;
-}
-
-interface RedirectProps {
-  to: string;
 }
 
 function GuardChecking(): JSX.Element {
@@ -121,16 +118,13 @@ export function SessionGuard(props: SessionGuardProps): JSX.Element {
   );
 }
 
-/** Redirects to a fixed route on mount, used by `/` and the catch-all route. */
-export function Redirect(props: RedirectProps): JSX.Element {
+/** Redirects `/` and the catch-all route to the library home on mount. */
+export function RedirectToLibrary(): JSX.Element {
   const navigate = useNavigate();
 
-  createEffect(
-    () => props.to,
-    (to) => {
-      navigate(to, { replace: true });
-    }
-  );
+  onSettled(() => {
+    navigate(HOME_PATH, { replace: true });
+  });
 
   return null;
 }

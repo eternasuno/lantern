@@ -15,11 +15,8 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
-func configureKindleDeliveryForTest(t *testing.T, store *Store, kindle domain.KindleSettings, now time.Time) {
-	t.Helper()
-
-	ctx := context.Background()
-	smtp := domain.SMTPSettings{
+func testSMTPSettings() domain.SMTPSettings {
+	return domain.SMTPSettings{
 		SenderEmail: "sender@example.com",
 		Host:        "smtp.example.com",
 		Port:        587,
@@ -27,7 +24,13 @@ func configureKindleDeliveryForTest(t *testing.T, store *Store, kindle domain.Ki
 		User:        ptr("smtp-user"),
 		Password:    ptr("smtp-password"),
 	}
-	if err := store.Settings().UpdateSMTP(ctx, smtp); err != nil {
+}
+
+func configureKindleDeliveryForTest(t *testing.T, store *Store, kindle domain.KindleSettings, now time.Time) {
+	t.Helper()
+
+	ctx := context.Background()
+	if err := store.Settings().UpdateSMTP(ctx, testSMTPSettings()); err != nil {
 		t.Fatalf("update smtp: %v", err)
 	}
 

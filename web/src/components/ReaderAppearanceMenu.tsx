@@ -11,7 +11,7 @@ import {
   setReaderTheme,
   updateReaderAppearance,
 } from '../state';
-import { Icon, Menu, MenuDivider, MenuItem, MenuRadio } from '../ui';
+import { Icon, MenuDivider, MenuItem, MenuRadio } from '../ui';
 import { BackHeader, MENU_ROW_CLASSES } from './BackHeader';
 
 type LabelKey = `reader.${keyof Dict['reader'] & string}`;
@@ -125,15 +125,11 @@ const ChoiceRow = (props: {
 );
 
 const RootViewOptions = (props: {
-  onBack?: () => void;
+  onBack: () => void;
   onOpen: (choice: Choice) => void;
 }): JSX.Element => (
   <>
-    <Show when={props.onBack}>
-      {(onBack) => (
-        <BackHeader label={t('reader.appearance')} onBack={() => onBack()()} />
-      )}
-    </Show>
+    <BackHeader label={t('reader.appearance')} onBack={props.onBack} />
     <ChoiceRow
       choice={THEME_CHOICE}
       onOpen={() => props.onOpen(THEME_CHOICE)}
@@ -162,7 +158,7 @@ const RootViewOptions = (props: {
  * line height, and content width pickers), shared by the reader and sidebar menus.
  */
 export function ReaderViewOptionsPanel(props: {
-  onBack?: () => void;
+  onBack: () => void;
 }): JSX.Element {
   const [subpage, setSubpage] = createSignal<Choice | null>(null);
 
@@ -177,17 +173,5 @@ export function ReaderViewOptionsPanel(props: {
         )}
       </Show>
     </div>
-  );
-}
-
-export function ReaderAppearanceMenu(): JSX.Element {
-  return (
-    <Menu
-      icon="typography"
-      label={t('reader.appearance')}
-      triggerClass="btn-sm max-md:size-10"
-    >
-      <ReaderViewOptionsPanel />
-    </Menu>
   );
 }

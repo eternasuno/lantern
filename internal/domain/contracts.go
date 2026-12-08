@@ -149,7 +149,7 @@ type WebpageExtractor interface {
 }
 
 type ImageFetcher interface {
-	FetchImage(ctx context.Context, rawURL string) (data []byte, mediaType string, ext string, err error)
+	FetchImage(ctx context.Context, rawURL string) (data []byte, mediaType string, err error)
 }
 
 type ArticleExtractor interface {

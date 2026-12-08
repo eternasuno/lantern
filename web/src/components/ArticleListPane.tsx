@@ -95,14 +95,9 @@ function ArticleListContent(props: ArticleListPaneProps): JSX.Element {
  */
 export function ArticleListPane(props: ArticleListPaneProps): JSX.Element {
   const removeFeed = (feed: Feed): void => {
-    void deleteFeed(
-      {
-        unreadOnly: () => props.unreadOnly,
-        onNavigate: props.onNavigate,
-      },
-      feed
-    );
+    void deleteFeed(props, feed);
   };
+
   const toggleUnread = (): void => {
     props.onNavigate(
       buildLibraryUrl(props.scope, { unreadOnly: !props.unreadOnly })

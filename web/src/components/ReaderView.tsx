@@ -14,7 +14,6 @@ import type { ReaderNav } from './readerNav';
 interface ReaderViewProps {
   article: LibraryArticle;
   nav: ReaderNav;
-  onSaveToLater: () => void;
   onDelete: () => void;
 }
 
@@ -100,7 +99,6 @@ export function ReaderView(props: ReaderViewProps): JSX.Element {
         article={props.article}
         nav={props.nav}
         scrolled={scrolled()}
-        onSaveToLater={props.onSaveToLater}
         onDelete={props.onDelete}
       />
       <Show

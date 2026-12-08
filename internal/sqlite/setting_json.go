@@ -146,15 +146,6 @@ func settingDecodeReason(err error) string {
 	}
 }
 
-func encodeSetting(value any) (string, error) {
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return "", err
-	}
-
-	return string(encoded), nil
-}
-
 func requireCanonical[T any](group string, stored T, validate func(T) (T, error)) error {
 	validated, err := validate(stored)
 	if err != nil || !reflect.DeepEqual(stored, validated) {

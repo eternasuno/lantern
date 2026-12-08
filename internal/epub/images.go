@@ -19,16 +19,11 @@ func (img preparedImage) valid() bool {
 func (b *Builder) prepareChapterImages(
 	ctx context.Context,
 	deadline time.Time,
-	urls []string,
+	pending []string,
 	remainingBudget int64,
 	failed map[string]struct{},
 	prepared map[string]preparedImage,
 ) error {
-	if b.imageFetcher == nil || remainingBudget <= 0 {
-		return ctx.Err()
-	}
-
-	pending := collectPendingImageURLs(urls, failed, prepared)
 	if len(pending) == 0 {
 		return ctx.Err()
 	}
@@ -49,22 +44,6 @@ func (b *Builder) prepareChapterImages(
 	recordPreparedImages(pending, results, attempted, prepCtx.Err() == nil, failed, prepared)
 
 	return nil
-}
-
-func collectPendingImageURLs(urls []string, failed map[string]struct{}, prepared map[string]preparedImage) []string {
-	pending := make([]string, 0, len(urls))
-	for _, rawURL := range urls {
-		if _, isFailed := failed[rawURL]; isFailed {
-			continue
-		}
-		if _, isPrepared := prepared[rawURL]; isPrepared {
-			continue
-		}
-
-		pending = append(pending, rawURL)
-	}
-
-	return pending
 }
 
 func recordPreparedImages(
@@ -135,7 +114,7 @@ func (b *Builder) prepareImageWorker(
 		}
 
 		if !tryReserveBookImageBytes(collectedBytes, byteBudget, int64(len(img.data))) {
-			attempted[idx] = int64(len(img.data)) > b.maxBookImageBytes
+			attempted[idx] = false
 
 			continue
 		}
@@ -145,12 +124,12 @@ func (b *Builder) prepareImageWorker(
 }
 
 func (b *Builder) prepareOneImage(ctx context.Context, rawURL string, budget *decodeBudget) preparedImage {
-	data, mediaType, ext, err := b.imageFetcher.FetchImage(ctx, rawURL)
+	data, mediaType, err := b.imageFetcher.FetchImage(ctx, rawURL)
 	if err != nil || len(data) == 0 {
 		return preparedImage{}
 	}
 
-	fmtInfo, ok := normalizeImageFormat(mediaType, ext)
+	fmtInfo, ok := normalizeImageFormat(mediaType)
 	if !ok {
 		return preparedImage{}
 	}

@@ -3,7 +3,7 @@ import { Show } from 'solid-js';
 import { buildLibraryUrl, type LibraryScope, openArticle } from '../state';
 import { ReaderEmptyState } from './ReaderEmptyState';
 import { ReaderView } from './ReaderView';
-import { deleteOpenArticle, saveOpenArticle } from './readerActions';
+import { deleteOpenArticle } from './readerActions';
 import type { ReaderNav } from './readerNav';
 
 interface ReaderPaneProps {
@@ -35,7 +35,6 @@ export function ReaderPane(props: ReaderPaneProps): JSX.Element {
           <ReaderView
             article={current()}
             nav={nav}
-            onSaveToLater={() => void saveOpenArticle(current())}
             onDelete={() => void deleteOpenArticle(nav, current())}
           />
         )}

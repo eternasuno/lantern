@@ -1,41 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { For } from 'solid-js';
 
-export type IconName =
-  | 'plus'
-  | 'dots'
-  | 'rss'
-  | 'bookmark'
-  | 'inbox'
-  | 'settings'
-  | 'check'
-  | 'warning'
-  | 'chevron-right'
-  | 'chevron-down'
-  | 'chevron-up'
-  | 'circle'
-  | 'circle-filled'
-  | 'arrow-left'
-  | 'external-link'
-  | 'trash'
-  | 'extract'
-  | 'globe'
-  | 'close'
-  | 'mail'
-  | 'refresh'
-  | 'user'
-  | 'typography'
-  | 'sidebar'
-  | 'filter'
-  | 'logout'
-  | 'sort'
-  | 'checkbox'
-  | 'checkbox-checked'
-  | 'compass'
-  | 'check-double'
-  | 'fullscreen'
-  | 'book'
-  | 'check-up';
+export type IconName = keyof typeof SHAPES;
 
 export interface IconProps {
   name: IconName;
@@ -79,7 +45,7 @@ const rect = (
   rx,
 });
 
-const SHAPES: Record<IconName, Array<IconShape>> = {
+const SHAPES = {
   plus: [p('M5 12h14'), p('M12 5v14')],
   dots: [c(12, 5, 1), c(12, 12, 1), c(12, 19, 1)],
   rss: [
@@ -192,7 +158,7 @@ const SHAPES: Record<IconName, Array<IconShape>> = {
     ),
   ],
   'check-up': [p('M 18 6 L 7 17 l -5 -5 M 18 18 V 11 M 15 14 L 18 11 L 21 14')],
-};
+} satisfies Record<string, Array<IconShape>>;
 
 function renderShape(shape: IconShape): JSX.Element {
   if (shape.kind === 'circle') {

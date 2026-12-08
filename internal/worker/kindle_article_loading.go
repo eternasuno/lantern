@@ -3,7 +3,6 @@ package worker
 import (
 	"context"
 	"log/slog"
-	"strings"
 
 	"github.com/eternasuno/lantern/internal/domain"
 )
@@ -110,7 +109,7 @@ func defaultFeedItemBody(item domain.FeedItem) string {
 
 func (s *KindleSender) extractFeedItem(ctx context.Context, item domain.FeedItem) string {
 	extracted, err := s.webpageExtractor.ExtractWebpage(ctx, item.URL)
-	if err != nil || strings.TrimSpace(extracted.Content) == "" {
+	if err != nil {
 		return ""
 	}
 

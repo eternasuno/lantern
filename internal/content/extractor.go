@@ -99,10 +99,6 @@ func (e *Extractor) articleExcerpt(article readability.Article, pageURL string) 
 		return nil, err
 	}
 
-	if strings.TrimSpace(sanitized) == "" {
-		return nil, nil
-	}
-
 	return &sanitized, nil
 }
 

@@ -3,7 +3,6 @@ package httpserver
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -38,19 +37,6 @@ func TestSavedPageReadState(t *testing.T) {
 	requireStatus(t, h.authed(http.MethodPost, "/api/saved-pages/read", map[string]any{"ids": []string{first.ID}}), http.StatusNoContent)
 	if !h.savedByID(first.ID).Read {
 		t.Fatal("POST read did not persist")
-	}
-
-	fourth := h.seedSavedPage("https://example.com/4", false)
-	requireAPIError(t, h.authed(http.MethodPost, "/api/saved-pages/read-all", nil), http.StatusBadRequest, "RequestFailed")
-	if h.savedByID(fourth.ID).Read {
-		t.Fatal("bodyless saved-pages read-all changed read state")
-	}
-
-	requireStatus(t, h.authed(http.MethodPost, "/api/saved-pages/read-all", map[string]any{"before": domain.NewID()}), http.StatusNoContent)
-	for _, id := range []string{first.ID, second.ID, third.ID, fourth.ID} {
-		if !h.savedByID(id).Read {
-			t.Fatalf("page %s still unread after read-all", id)
-		}
 	}
 
 	requireStatus(t, h.authed(http.MethodDelete, "/api/saved-pages/"+second.ID, nil), http.StatusNoContent)
@@ -104,21 +90,7 @@ func TestSavedPageReadAllValidationAndBoundary(t *testing.T) {
 	boundary := domain.NewID()
 	afterPage := h.seedSavedPage("https://example.com/after", false)
 
-	invalidID := domain.NewID()
-	for _, body := range []string{
-		"",
-		`{}`,
-		`null`,
-		`{"before":null}`,
-		`{"before":""}`,
-		`{"before":"not-a-uuid"}`,
-		`{"before":"00000000-0000-4000-8000-000000000000"}`,
-		`{"before":"` + strings.ToUpper(invalidID) + `"}`,
-		`{"before":"` + invalidID + `","extra":true}`,
-		`{"before":"` + invalidID + `"} trailing`,
-	} {
-		requireAPIError(t, h.do(h.rawRequest(http.MethodPost, "/api/saved-pages/read-all", body)), http.StatusBadRequest, "RequestFailed")
-	}
+	requireInvalidReadAllBodies(t, h, "/api/saved-pages/read-all")
 
 	if h.savedByID(beforePage.ID).Read || h.savedByID(afterPage.ID).Read {
 		t.Fatal("invalid saved-pages read-all changed read state")

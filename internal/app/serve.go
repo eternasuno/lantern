@@ -43,9 +43,6 @@ func Serve(ctx context.Context, listener net.Listener, handler http.Handler, sto
 	case <-ctx.Done():
 		slog.Info("lantern shutting down")
 	case serveErr = <-serveErrs:
-		if errors.Is(serveErr, http.ErrServerClosed) {
-			serveErr = nil
-		}
 	}
 
 	shutdownErr := shutdownAll(server, trackedHandler, stopWorkers, shutdownTimeout)
