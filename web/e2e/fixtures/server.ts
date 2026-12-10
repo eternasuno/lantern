@@ -36,6 +36,21 @@ const feeds: Record<string, Feed> = {
       article('morning-pages', 'Morning Pages'),
     ],
   },
+  'gesture-notes': {
+    title: 'Gesture Notes',
+    description: 'Articles for touch reader navigation.',
+    articles: [
+      {
+        slug: 'gesture-first',
+        title: 'Gesture First',
+        paragraphs: Array.from({ length: 6 }, () =>
+          paragraphs('Gesture First')
+        ).flat(),
+      },
+      article('gesture-second', 'Gesture Second'),
+      article('gesture-third', 'Gesture Third'),
+    ],
+  },
   'go-blog': {
     title: 'Go Blog',
     description: 'Posts about Go.',

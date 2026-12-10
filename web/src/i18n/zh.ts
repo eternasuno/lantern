@@ -134,6 +134,8 @@ export const zhDict = {
     markUnread: '标为未读',
     prevArticle: '上一篇',
     nextArticle: '下一篇',
+    pullForNext: '上拉查看下一篇',
+    releaseForNext: '松开查看下一篇',
     backToList: '返回文章列表',
     articleActions: '文章操作',
     saveToLater: '保存到稍后阅读',
