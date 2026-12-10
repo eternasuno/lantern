@@ -58,7 +58,7 @@ func TestQueryPlansUseIndexes(t *testing.T) {
 	storedRefsPlan := queryPlan(t, store, listStoredRefsByFeedQuery, "feed")
 	requireIndexedPlan(t, "list stored refs by feed", storedRefsPlan, "", false)
 	if !slices.ContainsFunc(storedRefsPlan, func(detail string) bool {
-		return strings.Contains(detail, "USING COVERING INDEX feed_item_feed_id_url ")
+		return strings.Contains(detail, "USING COVERING INDEX feed_item_feed_ref ")
 	}) {
 		t.Fatalf("stored refs plan is not a covering index:\n%s", strings.Join(storedRefsPlan, "\n"))
 	}
@@ -78,7 +78,7 @@ func checkSnapshotQueryPlans(t *testing.T, store *Store, boundary string) {
 	folder := "folder"
 	for _, unread := range []bool{false, true} {
 		allItemIndex := "sqlite_autoindex_feed_item_1"
-		folderFeedIndex, folderItemIndex := "feed_folder", "feed_item_feed_id_url"
+		folderFeedIndex, folderItemIndex := "feed_folder", "feed_item_feed_ref"
 		if unread {
 			allItemIndex = "feed_item_read_id"
 			folderFeedIndex, folderItemIndex = "sqlite_autoindex_feed_1", "feed_item_read_id"
@@ -94,7 +94,7 @@ func checkSnapshotQueryPlans(t *testing.T, store *Store, boundary string) {
 		requireIndexedPlan(t, "snapshot folder", folderPlan, folderItemIndex, true)
 		requireIndexedPlan(t, "snapshot folder", folderPlan, folderFeedIndex, true)
 
-		feedIndex, savedIndex := "feed_item_feed_id_url", "sqlite_autoindex_saved_page_1"
+		feedIndex, savedIndex := "feed_item_feed_ref", "sqlite_autoindex_saved_page_1"
 		if unread {
 			feedIndex, savedIndex = "feed_item_feed_read_id", "saved_page_read_id"
 		}
@@ -143,7 +143,7 @@ func checkKeepSnapshotQueryPlans(t *testing.T, store *Store, boundary string) {
 	}
 
 	sql, args := singleFeedItemSnapshotQuery("feed", domain.SortOrderNewest, params)
-	requireIndexedPlan(t, "keep snapshot feed", queryPlan(t, store, sql, args...), "feed_item_feed_id_url", false)
+	requireIndexedPlan(t, "keep snapshot feed", queryPlan(t, store, sql, args...), "feed_item_feed_ref", false)
 
 	sql, args = savedPageSnapshotQuery(params)
 	savedPlan := queryPlan(t, store, sql, args...)

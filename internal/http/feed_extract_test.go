@@ -95,7 +95,7 @@ func TestFeedItemExtractReturnsFirstStoredContent(t *testing.T) {
 
 	// Simulate an independent worker winning the race before extract finishes.
 	const firstContent = "<p>first</p>"
-	first, err := h.db.FeedItems().SaveExtractedContentIfEmpty(context.Background(), item.ID, firstContent)
+	first, err := h.db.FeedItems().SaveExtractedContentIfEmpty(context.Background(), item.ID, item.URL, firstContent)
 	close(release)
 	wg.Wait()
 
@@ -121,6 +121,40 @@ func TestFeedItemExtractReturnsFirstStoredContent(t *testing.T) {
 	h.extractor.mu.Unlock()
 	if calls != 2 {
 		t.Fatalf("webpage extract calls = %d, want 2", calls)
+	}
+}
+
+func TestFeedItemExtractReturnsCurrentItemAfterURLChange(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	feed := h.seedFeed("Go Blog", "https://feeds.example.com/rss", nil)
+	item := h.seedItem(feed.ID, "https://example.com/old", nil)
+	const newURL = "https://example.com/new"
+
+	h.extractor.article = domain.ExtractedArticle{Content: "<p>Old URL body</p>"}
+	h.extractor.beforeExtract = func(ctx context.Context, target domain.NormalizedURL) error {
+		_, err := h.db.WriteDB().ExecContext(ctx, `UPDATE feed_item SET url = ?, extracted_content = NULL WHERE id = ?`, newURL, item.ID)
+
+		return err
+	}
+
+	recorder := h.authed(http.MethodPost, "/api/feed-items/"+item.ID+"/extract", nil)
+	requireStatus(t, recorder, http.StatusOK)
+
+	var resp itemResponse[feedItemJSON]
+	decodeBody(t, recorder, &resp)
+	if resp.Item == nil || resp.Item.ID != item.ID || resp.Item.URL != newURL || resp.Item.ExtractedContent != nil {
+		t.Fatalf("response item = %+v, want the same item at %s with no cache", resp.Item, newURL)
+	}
+
+	if h.extractor.lastURL != item.URL.Raw() {
+		t.Fatalf("fetched URL = %q, want %q", h.extractor.lastURL, item.URL.Raw())
+	}
+
+	stored := h.feedItemByID(item.ID)
+	if stored.ExtractedContent != nil {
+		t.Fatal("stale body was cached")
 	}
 }
 
@@ -297,10 +331,10 @@ type countingExtractionRepo struct {
 	saves int
 }
 
-func (r *countingExtractionRepo) SaveExtractedContentIfEmpty(ctx context.Context, id, content string) (*domain.FeedItem, error) {
+func (r *countingExtractionRepo) SaveExtractedContentIfEmpty(ctx context.Context, id string, sourceURL domain.NormalizedURL, content string) (*domain.FeedItem, error) {
 	r.saves++
 
-	return r.FeedItemRepository.SaveExtractedContentIfEmpty(ctx, id, content)
+	return r.FeedItemRepository.SaveExtractedContentIfEmpty(ctx, id, sourceURL, content)
 }
 
 func TestFeedItemExtractContainsPanic(t *testing.T) {

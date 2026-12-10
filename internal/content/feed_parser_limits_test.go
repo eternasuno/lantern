@@ -205,6 +205,29 @@ func TestParseFeedCumulativeOutputBudgetFailsWholeFeed(t *testing.T) {
 	}
 }
 
+func TestParseFeedGUIDCountsTowardOutputBudget(t *testing.T) {
+	t.Parallel()
+
+	const body = `<rss version="2.0"><channel><title>Feed</title>
+ <item><title>Entry</title><link>https://example.com/post</link><guid>  abc  </guid></item>
+ </channel></rss>`
+	parser := NewFeedParser(NewSanitizer())
+	const base = "https://example.com/feed.xml"
+	limits := feedLimits{maxItems: 1, maxOutputBytes: len("FeedEntryhttps://example.com/postabc")}
+	parsed, err := parser.parseFeedWithLimits([]byte(body), base, limits)
+	if err != nil || len(parsed.Entries) != 1 {
+		t.Fatalf("expected entry at output budget, got %d entries and error %v", len(parsed.Entries), err)
+	}
+
+	limits.maxOutputBytes--
+	parsed, err = parser.parseFeedWithLimits([]byte(body), base, limits)
+	requireErrorCode(t, err, domain.ErrFeedParserError)
+
+	if len(parsed.Entries) != 0 {
+		t.Fatalf("expected zero partial entries, got %d", len(parsed.Entries))
+	}
+}
+
 func TestParseJSONFeedRejectsExcessiveUnknownFieldDepth(t *testing.T) {
 	t.Parallel()
 

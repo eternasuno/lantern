@@ -202,7 +202,26 @@ func seedFeedItems(t *testing.T, store *Store, feed domain.Feed, items []domain.
 
 	ctx := context.Background()
 	err := withTx(ctx, store.WriteDB(), func(tx *sql.Tx) error {
-		return insertSyncItems(ctx, tx, feed.ID, items)
+		for _, item := range items {
+			_, err := tx.ExecContext(
+				ctx,
+				`INSERT INTO feed_item (id, feed_id, url, title, description, content, extracted_content, published_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID,
+				feed.ID,
+				item.URL.Raw(),
+				item.Title,
+				item.Description,
+				item.Content,
+				item.ExtractedContent,
+				optionalTime(item.PublishedAt),
+				boolInt(item.Read),
+			)
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
 	})
 	if err != nil {
 		t.Fatalf("seed feed items for %q: %v", feed.Title, err)

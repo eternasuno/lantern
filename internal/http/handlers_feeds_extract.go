@@ -40,5 +40,5 @@ func (s *server) extractFeedItem(ctx context.Context, item *domain.FeedItem) (*d
 		return nil, err
 	}
 
-	return s.cfg.FeedItems.SaveExtractedContentIfEmpty(ctx, item.ID, article.Content)
+	return s.cfg.FeedItems.SaveExtractedContentIfEmpty(ctx, item.ID, item.URL, article.Content)
 }

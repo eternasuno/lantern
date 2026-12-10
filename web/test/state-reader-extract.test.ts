@@ -74,6 +74,50 @@ it('reader extraction: does not start a second POST when toggling back to origin
 const makeExtractedItem = (id: string, extractedContent: string) =>
   makeItem({ id, feedId: uuid(1001), read: true, extractedContent });
 
+it.each([
+  { response: 'the previous URL', matchesUrl: false, hasBody: true },
+  { response: 'no extracted body', matchesUrl: true, hasBody: false },
+  {
+    response: 'the current URL and an extracted body',
+    matchesUrl: true,
+    hasBody: true,
+  },
+])(
+  'handles an extraction response with $response',
+  async ({ matchesUrl, hasBody }) => {
+    const { state, api, ui, solid } = ctx;
+    await openReadFeedItem(ctx);
+    const item = makeItem({ id: uuid(1007), feedId: uuid(1001), read: true });
+
+    const pending = deferResult(api.feedItemsApi.extract);
+    const extracting = state.toggleExtractedMode();
+    expect(state.displayMode()).toBe('extracted');
+
+    const refreshed = { ...item, url: 'https://example.com/refreshed' };
+    vi.mocked(api.feedItemsApi.getById).mockResolvedValueOnce(refreshed);
+    await state.refreshOpenArticle(() => true);
+    expect(requireArticle(state, item.id).url).toBe(refreshed.url);
+
+    const extractedContent = '<p>Extracted body</p>';
+    const response = matchesUrl ? refreshed : item;
+    pending.resolve(hasBody ? { ...response, extractedContent } : response);
+    await extracting;
+    solid.flush();
+
+    const cached = requireArticle(state, item.id);
+    if (cached.kind !== 'feed') throw new Error('Expected a feed item');
+
+    const acceptsBody = matchesUrl && hasBody;
+    expect(cached.url).toBe(refreshed.url);
+    expect(cached.extractedContent).toBe(
+      acceptsBody ? extractedContent : undefined
+    );
+    expect(state.displayMode()).toBe(acceptsBody ? 'extracted' : 'default');
+    expect(state.extracting()).toBe(false);
+    expect(ui.currentToast()).toBeNull();
+  }
+);
+
 it('does not let a stale extraction finally clear a newer extraction flag', async () => {
   const { state, solid } = ctx;
   const scope = { kind: 'feed', feedId: uuid(1001) } as const;

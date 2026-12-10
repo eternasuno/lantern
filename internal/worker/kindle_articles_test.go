@@ -165,6 +165,47 @@ func TestExtractFeedItemContinuesOnCacheWriteError(t *testing.T) {
 	}
 }
 
+func TestFeedItemBodyFallsBackAfterURLChange(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		cache string
+	}{
+		{name: "new URL has no cache"},
+		{name: "new URL has a cache", cache: "<p>New URL body</p>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			const defaultBody = "<p>Feed body</p>"
+			feed := domain.Feed{ReaderMode: domain.ReaderModeExtracted}
+			item := domain.FeedItem{ID: "item-1", URL: testURL(t, "https://example.com/old"), Content: ptrTo(defaultBody)}
+			newURL := testURL(t, "https://example.com/new")
+			feedItems := &fakeFeedItemRepository{}
+			extractor := &fakeWebpageExtractor{extract: func(_ context.Context, _ domain.NormalizedURL) (domain.ExtractedArticle, error) {
+				feedItems.currentURLs = map[string]domain.NormalizedURL{item.ID: newURL}
+				feedItems.extracted = map[string]string{item.ID: tc.cache}
+
+				return domain.ExtractedArticle{Content: "<p>Old URL body</p>"}, nil
+			}}
+			sender := &KindleSender{feedItems: feedItems, webpageExtractor: extractor}
+
+			if got := sender.feedItemBody(context.Background(), feed, item); got != defaultBody {
+				t.Fatalf("article body = %q, want %q", got, defaultBody)
+			}
+
+			if fetched := extractor.callList(); !slices.Equal(fetched, []string{item.URL.Raw()}) {
+				t.Fatalf("fetched URLs = %v, want [%s]", fetched, item.URL.Raw())
+			}
+
+			if got := feedItems.extractedFor(item.ID); got != tc.cache || len(feedItems.savedList()) != 0 {
+				t.Fatalf("cached body = %q, writes = %v, want %q with no writes", got, feedItems.savedList(), tc.cache)
+			}
+		})
+	}
+}
+
 func TestExtractFeedItemKeepsConcurrentWinnerContent(t *testing.T) {
 	t.Parallel()
 

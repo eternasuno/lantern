@@ -1,6 +1,9 @@
 package content
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const rssFixture = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -323,6 +326,97 @@ func TestParseAtomSummaryTypeSlotsAlign(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestParseRSSGUIDFallback(t *testing.T) {
+	t.Parallel()
+
+	body := `<rss version="2.0"><channel><title>Feed</title>
+ <item><link>/preferred</link><guid> https://example.com/other </guid></item>
+ <item><guid>https://example.com/fallback</guid></item>
+ <item><guid isPermaLink=" FaLsE ">https://example.com/disabled</guid></item>
+ <item><guid>123</guid></item>
+ </channel></rss>`
+	feed := parseFeed(t, body, "https://example.com/feed.xml")
+	if len(feed.Entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(feed.Entries))
+	}
+
+	for i, want := range []struct{ url, guid string }{
+		{"https://example.com/preferred", "https://example.com/other"},
+		{"https://example.com/fallback", "https://example.com/fallback"},
+	} {
+		entry := feed.Entries[i]
+		if entry.URL.Raw() != want.url || entry.GUID == nil || *entry.GUID != want.guid {
+			t.Fatalf("entry %d: expected URL %q and GUID %q, got %+v", i, want.url, want.guid, entry)
+		}
+	}
+}
+
+func TestParseAtomIDFallback(t *testing.T) {
+	t.Parallel()
+
+	body := `<feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title>
+ <entry><id>tag:example.com,2024:one</id><link rel="alternate" href="/preferred"/></entry>
+ <entry><id>tag:example.com,2024:two</id></entry>
+ <entry><id>https://example.com/fallback</id></entry>
+ </feed>`
+	feed := parseFeed(t, body, "https://example.com/atom.xml")
+	if len(feed.Entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(feed.Entries))
+	}
+
+	for i, want := range []struct{ url, guid string }{
+		{"https://example.com/preferred", "tag:example.com,2024:one"},
+		{"https://example.com/fallback", "https://example.com/fallback"},
+	} {
+		entry := feed.Entries[i]
+		if entry.URL.Raw() != want.url || entry.GUID == nil || *entry.GUID != want.guid {
+			t.Fatalf("entry %d: expected URL %q and GUID %q, got %+v", i, want.url, want.guid, entry)
+		}
+	}
+}
+
+func TestParseJSONFeedIDs(t *testing.T) {
+	t.Parallel()
+
+	body := `{"version":"https://jsonfeed.org/version/1.1","items":[
+ {"id":"  string-id  ","url":"/string"},
+ {"id":123,"url":"/number"},
+ {"id":-1.20e+03,"url":"/exponent"},
+ {"id":{"value":"ignored"},"url":"/object"},
+ {"id":"https://example.com/fallback","url":"ftp://example.com/invalid"},
+ {"external_url":"https://example.com/external-only"},
+ {"id":"  ","url":"/blank"},
+ {"id":"` + strings.Repeat("a", 2049) + `","url":"/oversized"}
+ ]}`
+	feed := parseFeed(t, body, "https://example.com/feed.json")
+	expected := []struct{ path, guid string }{
+		{"/string", "string-id"}, {"/number", "123"}, {"/exponent", "-1.20e+03"},
+		{"/object", ""}, {"/fallback", "https://example.com/fallback"}, {"/blank", ""}, {"/oversized", ""},
+	}
+	if len(feed.Entries) != len(expected) {
+		t.Fatalf("expected %d entries, got %d", len(expected), len(feed.Entries))
+	}
+
+	for i, want := range expected {
+		entry := feed.Entries[i]
+		if entry.URL.Raw() != "https://example.com"+want.path {
+			t.Fatalf("entry %d: expected path %q, got URL %q", i, want.path, entry.URL.Raw())
+		}
+
+		if want.guid == "" {
+			if entry.GUID != nil {
+				t.Fatalf("entry %d: expected absent GUID, got %q", i, *entry.GUID)
+			}
+
+			continue
+		}
+
+		if entry.GUID == nil || *entry.GUID != want.guid {
+			t.Fatalf("entry %d: expected GUID %q, got %v", i, want.guid, entry.GUID)
+		}
 	}
 }
 

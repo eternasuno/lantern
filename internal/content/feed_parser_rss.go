@@ -53,12 +53,13 @@ func (p *Parser) parseRSSItems(
 			continue
 		}
 
-		entryURL, ok := normalizedEntryURL(base, item.Link)
+		guid, entryURL, ok := rssEntryGUIDAndURL(base, item)
 		if !ok {
 			continue
 		}
 
 		entry, keep, err := p.buildBudgetedEntry(
+			guid,
 			entryURL,
 			rssTitle(item.Title, item.DublinCoreExt),
 			rssPublishedAt(item, isRDF),
@@ -76,6 +77,21 @@ func (p *Parser) parseRSSItems(
 	}
 
 	return entries, nil
+}
+
+func rssEntryGUIDAndURL(base *url.URL, item *rss.Item) (*string, domain.NormalizedURL, bool) {
+	var guid *string
+	if item.GUID != nil {
+		guid = entryGUID(item.GUID.Value)
+	}
+
+	permalinkAllowed := item.GUID == nil || !strings.EqualFold(strings.TrimSpace(item.GUID.IsPermalink), "false")
+	entryURL, ok := normalizedEntryURL(base, item.Link)
+	if !ok && permalinkAllowed {
+		entryURL, ok = guidEntryURL(guid)
+	}
+
+	return guid, entryURL, ok
 }
 
 func rssPublishedAt(item *rss.Item, isRDF bool) *time.Time {

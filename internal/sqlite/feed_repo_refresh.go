@@ -175,16 +175,20 @@ func applyFeedSync(ctx context.Context, tx *sql.Tx, feedID string, meta domain.F
 		return err
 	}
 
-	newItems, deleteIDs := domain.PlanFeedSync(feedID, entries, storedRefs, retention, domain.NewID)
+	plan := domain.PlanFeedSync(feedID, entries, storedRefs, retention, domain.NewID)
 	if err := updateFeedSyncMeta(ctx, tx, feedID, meta); err != nil {
 		return err
 	}
 
-	if err := insertSyncItems(ctx, tx, feedID, newItems); err != nil {
+	if err := applySyncUpdates(ctx, tx, feedID, plan.Updates); err != nil {
 		return err
 	}
 
-	return deleteSyncItems(ctx, tx, feedID, deleteIDs)
+	if err := insertSyncItems(ctx, tx, plan.NewItems); err != nil {
+		return err
+	}
+
+	return deleteSyncItems(ctx, tx, feedID, plan.DeleteIDs)
 }
 
 func updateFeedSyncMeta(ctx context.Context, tx *sql.Tx, feedID string, meta domain.FeedSyncMeta) error {
@@ -200,20 +204,55 @@ func updateFeedSyncMeta(ctx context.Context, tx *sql.Tx, feedID string, meta dom
 	return err
 }
 
-func insertSyncItems(ctx context.Context, tx *sql.Tx, feedID string, items []domain.FeedItem) error {
+const applySyncUpdateQuery = `
+UPDATE feed_item
+SET guid = ?1,
+    url = ?2,
+    extracted_content = CASE WHEN url = ?2 THEN extracted_content ELSE NULL END,
+    title = CASE WHEN read = 0 THEN ?3 ELSE title END,
+    description = CASE WHEN read = 0 THEN ?4 ELSE description END,
+    content = CASE WHEN read = 0 THEN ?5 ELSE content END,
+    published_at = CASE WHEN read = 0 THEN ?6 ELSE published_at END
+WHERE id = ?7 AND feed_id = ?8
+  AND (guid IS NOT ?1 OR url IS NOT ?2 OR (read = 0 AND (
+    title IS NOT ?3 OR description IS NOT ?4 OR content IS NOT ?5 OR published_at IS NOT ?6
+  )))`
+
+func applySyncUpdates(ctx context.Context, tx *sql.Tx, feedID string, updates []domain.FeedItemSourceUpdate) error {
+	for _, update := range updates {
+		_, err := tx.ExecContext(
+			ctx,
+			applySyncUpdateQuery,
+			update.GUID,
+			update.URL.Raw(),
+			update.Title,
+			update.Description,
+			update.Content,
+			optionalTime(update.PublishedAt),
+			update.ID,
+			feedID,
+		)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func insertSyncItems(ctx context.Context, tx *sql.Tx, items []domain.NewFeedItem) error {
 	for _, item := range items {
 		_, err := tx.ExecContext(
 			ctx,
-			`INSERT INTO feed_item (id, feed_id, url, title, description, content, extracted_content, published_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (feed_id, url) DO NOTHING`,
+			`INSERT INTO feed_item (id, feed_id, guid, url, title, description, content, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			item.ID,
-			feedID,
+			item.FeedID,
+			item.GUID,
 			item.URL.Raw(),
 			item.Title,
 			item.Description,
 			item.Content,
-			item.ExtractedContent,
 			optionalTime(item.PublishedAt),
-			boolInt(item.Read),
 		)
 		if err != nil {
 			return err

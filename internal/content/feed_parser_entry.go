@@ -41,6 +41,7 @@ func (p *Parser) sanitizeOptional(rawHTML string, baseURL string, budget *byteBu
 }
 
 func (p *Parser) buildBudgetedEntry(
+	guid *string,
 	entryURL domain.NormalizedURL,
 	rawTitle string,
 	publishedAt *time.Time,
@@ -65,8 +66,13 @@ func (p *Parser) buildBudgetedEntry(
 		return domain.ParsedFeedEntry{}, false, nil
 	}
 
-	entry := buildEntry(rawTitle, description, content, entryURL, publishedAt)
-	if !budget.consume(len(entry.Title)) || !budget.consume(len(entry.URL.Raw())) {
+	entry := buildEntry(guid, rawTitle, description, content, entryURL, publishedAt)
+	entryBytes := len(entry.Title) + len(entry.URL.Raw())
+	if guid != nil {
+		entryBytes += len(*guid)
+	}
+
+	if !budget.consume(entryBytes) {
 		return domain.ParsedFeedEntry{}, false, errFeedBudgetExceeded
 	}
 
@@ -74,6 +80,7 @@ func (p *Parser) buildBudgetedEntry(
 }
 
 func buildEntry(
+	guid *string,
 	rawTitle string,
 	description *string,
 	content *string,
@@ -83,12 +90,55 @@ func buildEntry(
 	title, normalizedDescription, normalizedContent := domain.NormalizeArticleValues(rawTitle, description, content)
 
 	return domain.ParsedFeedEntry{
+		GUID:        guid,
 		URL:         entryURL,
 		Title:       title,
 		Description: normalizedDescription,
 		Content:     normalizedContent,
 		PublishedAt: publishedAt,
 	}
+}
+
+const maxEntryGUIDBytes = 2048
+
+func entryGUID(raw string) *string {
+	guid := strings.TrimSpace(raw)
+	if guid == "" || len(guid) > maxEntryGUIDBytes {
+		return nil
+	}
+
+	return &guid
+}
+
+func guidEntryURL(guid *string) (domain.NormalizedURL, bool) {
+	if guid == nil {
+		return domain.NormalizedURL{}, false
+	}
+
+	parsed, err := url.Parse(*guid)
+	if err != nil || parsed.Host == "" {
+		return domain.NormalizedURL{}, false
+	}
+
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return domain.NormalizedURL{}, false
+	}
+
+	entryURL, err := domain.ParseNormalizedURL(*guid, domain.ErrFeedUrlInvalid)
+	if err != nil {
+		return domain.NormalizedURL{}, false
+	}
+
+	return entryURL, true
+}
+
+func entryURLWithGUID(base *url.URL, link string, guid *string) (domain.NormalizedURL, bool) {
+	if entryURL, ok := normalizedEntryURL(base, link); ok {
+		return entryURL, true
+	}
+
+	return guidEntryURL(guid)
 }
 
 func normalizedEntryURL(base *url.URL, rawURL string) (domain.NormalizedURL, bool) {
