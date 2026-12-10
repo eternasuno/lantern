@@ -8,11 +8,6 @@ export const installMediaQuery = () => {
   let wide = true;
   const mediaQuery = Object.assign(query, {
     media: WIDE_QUERY,
-    onchange: null,
-    addListener: (listener: EventListener) =>
-      query.addEventListener('change', listener),
-    removeListener: (listener: EventListener) =>
-      query.removeEventListener('change', listener),
   });
   Object.defineProperty(mediaQuery, 'matches', { get: () => wide });
   window.matchMedia = (media) =>

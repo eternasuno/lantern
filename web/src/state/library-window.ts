@@ -9,12 +9,10 @@
 import { flush } from 'solid-js';
 import type { FeedItem, SavedPage } from '../api';
 import { errorCodeOf, feedItemsApi, savedPagesApi } from '../api';
+import { isCurrent } from './library-snapshot';
 import type { LibraryArticle, RecordSnapshot } from './library-store';
 import * as store from './library-store';
 import type { LibraryScope } from './scope';
-
-const isCurrent = (generation: number): boolean =>
-  store.requestState.generation === generation;
 
 type RenderedRange = { start: number; end: number };
 

@@ -124,7 +124,6 @@ func (p *packer) prepareCandidateImages(ctx context.Context, book *draftBook, ca
 func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, textOnly bool) (*candidatePlan, bool, error) {
 	rewrites, newImgs, addedImgBytes := planChapterRewrites(book, cand, p.builder.maxBookImageBytes, textOnly)
 	hadImages := len(newImgs) > 0
-	maxBytes := int64(p.builder.maxEPUBBytes)
 
 	chapterIndex := len(book.chapters)
 	section := cand.chapter.article.Section
@@ -143,7 +142,7 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 		hasRemoteResources: hasRemoteResources,
 	}
 
-	chapterEntry, err := p.compressEntry(chapterName, chapterDoc, maxBytes)
+	chapterEntry, err := p.compressEntry(chapterName, chapterDoc)
 	if err != nil {
 		return nil, hadImages, err
 	}
@@ -155,19 +154,19 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 		entries:         append(make([]compressedEntry, 0, 1+len(newImgs)), chapterEntry),
 		spooledZipBytes: spooledEntryZipBytes(chapterEntry.spooled),
 	}
-	if err := p.appendCandidateImages(plan, newImgs, maxBytes); err != nil {
+	if err := p.appendCandidateImages(plan, newImgs); err != nil {
 		return nil, hadImages, err
 	}
 
-	plan.navMetaBytes = chapterNavOpfUncompressedBytes(chapterIndex, chapterMetaItem, startsSection, plan.newImages)
+	plan.navMetaBytes = chapterNavOpfUncompressedBytes(chapterIndex, chapterMetaItem, plan.newImages)
 
 	return plan, hadImages, nil
 }
 
-func (p *packer) appendCandidateImages(plan *candidatePlan, images []plannedImage, maxBytes int64) error {
+func (p *packer) appendCandidateImages(plan *candidatePlan, images []plannedImage) error {
 	plan.newImages = make([]imageManifestItem, 0, len(images))
 	for _, img := range images {
-		imgEntry, err := p.compressEntry(imagesPrefix+img.fileName, img.asset.data, maxBytes)
+		imgEntry, err := p.compressEntry(imagesPrefix+img.fileName, img.asset.data)
 		if err != nil {
 			return err
 		}
@@ -231,7 +230,7 @@ func planChapterRewrites(
 	return rewrites, newImgs, addedBytes
 }
 
-func (p *packer) compressEntry(name string, raw []byte, maxBytes int64) (compressedEntry, error) {
+func (p *packer) compressEntry(name string, raw []byte) (compressedEntry, error) {
 	if p.flateWriter == nil {
 		fw, err := flate.NewWriter(io.Discard, flate.DefaultCompression)
 		if err != nil {
@@ -241,7 +240,7 @@ func (p *packer) compressEntry(name string, raw []byte, maxBytes int64) (compres
 		p.flateWriter = fw
 	}
 
-	return compressDeflateBoundedWith(p.flateWriter, name, raw, maxBytes)
+	return compressDeflateBoundedWith(p.flateWriter, name, raw, int64(p.builder.maxEPUBBytes))
 }
 
 func (p *packer) ensureBookBaseSize(ctx context.Context, book *draftBook, maxBytes int64) error {

@@ -83,7 +83,7 @@ func TestChapterNavOpfUncompressedBytesMatchesRenderedDelta(t *testing.T) {
 		meta.chapters = append(meta.chapters, ch)
 		meta.images = append(meta.images, images...)
 		after := renderedNavOpfSize(t, meta)
-		got := chapterNavOpfUncompressedBytes(i, ch, i != 1, images)
+		got := chapterNavOpfUncompressedBytes(i, ch, images)
 		if want := int64(after - before); got != want {
 			t.Fatalf("chapter %d: metadata estimate = %d, rendered delta = %d", i+1, got, want)
 		}

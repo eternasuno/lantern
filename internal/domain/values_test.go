@@ -59,7 +59,7 @@ func TestBatchIDsValidation(t *testing.T) {
 func TestValueArticleNormalization(t *testing.T) {
 	t.Parallel()
 
-	title, description, content := NormalizeArticleValues("  Hello  ", strPtr("  desc  "), strPtr("  body  "))
+	title, description, content := NormalizeArticleValues("  Hello  ", new("  desc  "), new("  body  "))
 	if title != "Hello" {
 		t.Fatalf("title = %q, want Hello", title)
 	}
@@ -72,7 +72,7 @@ func TestValueArticleNormalization(t *testing.T) {
 		t.Fatalf("content = %v", content)
 	}
 
-	title, description, content = NormalizeArticleValues("   ", strPtr("  "), nil)
+	title, description, content = NormalizeArticleValues("   ", new("  "), nil)
 	if title != "Untitled" {
 		t.Fatalf("title = %q, want Untitled", title)
 	}
@@ -234,8 +234,8 @@ func TestValueSMTPSettingsSecretPassword(t *testing.T) {
 
 	settings := SMTPSettings{SenderEmail: "sender@example.com", Host: "smtp.example.com", Port: 587, Security: SMTPSecuritySTARTTLS}
 	for name, tc := range map[string]struct{ in, want *string }{
-		"blank is dropped":    {in: strPtr("  \t "), want: nil},
-		"kept untrimmed":      {in: strPtr("  secret "), want: strPtr("  secret ")},
+		"blank is dropped":    {in: new("  \t "), want: nil},
+		"kept untrimmed":      {in: new("  secret "), want: new("  secret ")},
 		"absent stays absent": {in: nil, want: nil},
 	} {
 		input := settings
@@ -261,8 +261,8 @@ func TestValueSMTPSettings(t *testing.T) {
 			Host:        " smtp.example.com ",
 			Port:        465,
 			Security:    SMTPSecurityTLS,
-			User:        strPtr("  smtp-user  "),
-			Password:    strPtr("secret"),
+			User:        new("  smtp-user  "),
+			Password:    new("secret"),
 		}
 	}
 
@@ -288,7 +288,7 @@ func TestValueSMTPSettings(t *testing.T) {
 	}
 
 	blankUser := base()
-	blankUser.User = strPtr("   ")
+	blankUser.User = new("   ")
 	blankUser.Security = SMTPSecuritySTARTTLS
 	blankUser.Port = 587
 	settings, err = ValidateSMTPSettings(blankUser)
@@ -437,8 +437,4 @@ func TestValueKindleSettings(t *testing.T) {
 			requireDomainError(t, err, ErrInvalidKindleSetting)
 		})
 	}
-}
-
-func strPtr(value string) *string {
-	return &value
 }

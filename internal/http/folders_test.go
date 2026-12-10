@@ -60,22 +60,13 @@ func TestFolderDeleteMovesFeedsToTopLevel(t *testing.T) {
 
 	requireStatus(t, h.authed(http.MethodDelete, "/api/folders/"+folder.ID, nil), http.StatusNoContent)
 
-	moved := h.feedByID(feed.ID)
-	if moved == nil {
-		t.Fatal("deleting a folder must not delete its feeds")
-	}
-
-	if moved.FolderID != nil {
-		t.Fatalf("feed folder after delete = %v", moved.FolderID)
-	}
-
 	recorder := h.authed(http.MethodGet, "/api/feeds", nil)
 	requireStatus(t, recorder, http.StatusOK)
 
 	var listed listResponse[feedJSON]
 	decodeBody(t, recorder, &listed)
-	if len(listed.Items) != 1 {
-		t.Fatalf("feeds = %+v", listed.Items)
+	if len(listed.Items) != 1 || listed.Items[0].ID != feed.ID {
+		t.Fatalf("feeds = %+v, want only %s", listed.Items, feed.ID)
 	}
 
 	if listed.Items[0].FolderID != nil {

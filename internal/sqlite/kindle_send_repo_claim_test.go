@@ -84,7 +84,7 @@ func TestKindleSendRepoClaimDueSendFiresEachOccurrenceOnce(t *testing.T) {
 				}
 			}
 
-			requireNextSendAt(t, store, ptrTime(step.wantNext))
+			requireNextSendAt(t, store, new(step.wantNext))
 		})
 	}
 
@@ -111,7 +111,7 @@ func TestKindleSendRepoClaimDueSendRecomputesNextSendAfterScheduleChange(t *test
 		t.Fatalf("complete send: %v", err)
 	}
 
-	requireNextSendAt(t, store, ptrTime(may2024(2, 9, 0)))
+	requireNextSendAt(t, store, new(may2024(2, 9, 0)))
 
 	// The 09:30 occurrence of day 2 is older than the schedule change, so it must not fire retroactively.
 	changed := domain.KindleSettings{Language: domain.KindleLanguageChinese, KindleEmail: "new@kindle.com", Schedule: &domain.KindleSchedule{Hour: 9, Minute: 30, Timezone: "UTC"}}
@@ -123,7 +123,7 @@ func TestKindleSendRepoClaimDueSendRecomputesNextSendAfterScheduleChange(t *test
 		t.Fatalf("first claim email = %q, scheduled for = %v, want reader@kindle.com at 09:00", first.Delivery.KindleEmail, first.ScheduledFor)
 	}
 
-	requireNextSendAt(t, store, ptrTime(may2024(3, 9, 30)))
+	requireNextSendAt(t, store, new(may2024(3, 9, 30)))
 
 	stale, err := repo.ClaimDueSend(ctx, domain.NewID(), may2024(2, 10, 1))
 	if err != nil {
@@ -153,7 +153,7 @@ func TestKindleSendRepoClaimDueSendUsesStoredTimezone(t *testing.T) {
 
 	// 09:00 in Asia/Shanghai (UTC+8, no DST) is 01:00 UTC.
 	configureDailyScheduleForTest(t, store, domain.KindleSchedule{Hour: 9, Minute: 0, Timezone: "Asia/Shanghai"}, may2024(1, 0, 0))
-	requireNextSendAt(t, store, ptrTime(may2024(1, 1, 0)))
+	requireNextSendAt(t, store, new(may2024(1, 1, 0)))
 
 	early, err := repo.ClaimDueSend(ctx, domain.NewID(), may2024(1, 0, 59))
 	if err != nil || early.Claimed {
@@ -173,7 +173,7 @@ func TestKindleSendRepoClaimDueSendUsesStoredTimezone(t *testing.T) {
 		t.Fatalf("scheduled for = %v, want 01:00 UTC", due.ScheduledFor)
 	}
 
-	requireNextSendAt(t, store, ptrTime(may2024(2, 1, 0)))
+	requireNextSendAt(t, store, new(may2024(2, 1, 0)))
 }
 
 func TestKindleSendRepoClaimDueSendSkipsUnusableSettings(t *testing.T) {
@@ -193,7 +193,7 @@ func TestKindleSendRepoClaimDueSendSkipsUnusableSettings(t *testing.T) {
 			if err := store.Settings().DeleteSMTP(context.Background()); err != nil {
 				t.Fatalf("delete smtp: %v", err)
 			}
-		}, ptrTime(may2024(1, 9, 0))},
+		}, new(may2024(1, 9, 0))},
 	}
 
 	for _, tc := range tests {

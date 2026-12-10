@@ -7,7 +7,7 @@ import (
 	"image/gif"
 )
 
-func (b *Builder) validateGIFImage(ctx context.Context, data []byte, fmtInfo imageFormat, cfg image.Config, budget *decodeBudget) preparedImage {
+func (b *Builder) validateGIFImage(ctx context.Context, data []byte, cfg image.Config, budget *decodeBudget) preparedImage {
 	frames, totalPixels, ok := inspectGIF(data, cfg.Width, cfg.Height)
 	if !ok {
 		return preparedImage{}
@@ -25,7 +25,7 @@ func (b *Builder) validateGIFImage(ctx context.Context, data []byte, fmtInfo ima
 		return preparedImage{}
 	}
 
-	return b.acceptIfWithinBookLimit(preparedImage{format: fmtInfo, data: data})
+	return b.acceptIfWithinBookLimit(preparedImage{format: gifFormat, data: data})
 }
 
 func estimateGIFDecodeBytes(frames int, totalPixels int64) int64 {

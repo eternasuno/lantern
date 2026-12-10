@@ -3,6 +3,7 @@ package domain
 import (
 	"testing"
 	"time"
+	_ "time/tzdata"
 )
 
 func mustLoadLocation(t *testing.T, name string) *time.Location {

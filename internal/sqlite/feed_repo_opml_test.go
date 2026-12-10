@@ -73,11 +73,11 @@ func TestStoreImportOPML(t *testing.T) {
 	doc := domain.OPMLDocument{
 		Folders: []string{"News", "Tech"},
 		Feeds: []domain.OPMLFeedInput{
-			{URL: mustURL(t, "https://example.com/news-1"), Title: "News 1", FolderName: ptr("News")},
-			{URL: mustURL(t, "https://example.com/news-2"), Title: "News 2", FolderName: ptr("News")},
+			{URL: mustURL(t, "https://example.com/news-1"), Title: "News 1", FolderName: new("News")},
+			{URL: mustURL(t, "https://example.com/news-2"), Title: "News 2", FolderName: new("News")},
 			{URL: mustURL(t, "https://example.com/top"), Title: "Top"},
 			{URL: existing.URL, Title: "Existing"},
-			{URL: mustURL(t, "https://example.com/tech-1"), Title: "Tech 1", FolderName: ptr("Tech")},
+			{URL: mustURL(t, "https://example.com/tech-1"), Title: "Tech 1", FolderName: new("Tech")},
 		},
 		SkippedInvalid: 2,
 	}
@@ -189,7 +189,7 @@ func TestImportOPMLAtBudgetCapacity(t *testing.T) {
 		Folders: []string{"Over budget"},
 		Feeds: []domain.OPMLFeedInput{
 			duplicate,
-			{URL: mustURL(t, "https://example.com/new"), Title: "New", FolderName: ptr("Over budget")},
+			{URL: mustURL(t, "https://example.com/new"), Title: "New", FolderName: new("Over budget")},
 		},
 	}, refreshAt(1))
 	requireCode(t, err, domain.ErrFeedItemBudgetExceeded)
@@ -223,8 +223,8 @@ func TestImportOPMLIsAtomic(t *testing.T) {
 	doc := domain.OPMLDocument{
 		Folders: []string{"Atomic"},
 		Feeds: []domain.OPMLFeedInput{
-			{URL: mustURL(t, "https://example.com/atomic-1"), Title: "Atomic 1", FolderName: ptr("Atomic")},
-			{URL: mustURL(t, "https://example.com/atomic-2"), Title: "Atomic 2", FolderName: ptr("Atomic")},
+			{URL: mustURL(t, "https://example.com/atomic-1"), Title: "Atomic 1", FolderName: new("Atomic")},
+			{URL: mustURL(t, "https://example.com/atomic-2"), Title: "Atomic 2", FolderName: new("Atomic")},
 		},
 	}
 

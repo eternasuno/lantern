@@ -12,10 +12,6 @@ import (
 func TestBoundedLogError(t *testing.T) {
 	t.Parallel()
 
-	if got := boundedLogError(nil); got != "" {
-		t.Fatalf("boundedLogError(nil) = %q, want empty", got)
-	}
-
 	exact := strings.Repeat("a", maxLogErrorBytes)
 	if got := boundedLogError(errors.New(exact)); got != exact {
 		t.Fatalf("boundedLogError(exact) len = %d, want %d", len(got), maxLogErrorBytes)

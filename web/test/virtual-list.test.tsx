@@ -10,15 +10,12 @@ let disposers: Array<() => void> = [];
 interface ViewportMetrics {
   clientHeight: number;
   scrollHeight: number;
-  scrollTop?: number;
 }
 
 const applyViewportMetrics = (
   scroller: HTMLDivElement,
   metrics: ViewportMetrics
-): { setScrollTop: (next: number) => void } => {
-  let scrollTop = metrics.scrollTop ?? 0;
-
+): void => {
   Object.defineProperty(scroller, 'clientHeight', {
     configurable: true,
     get: () => metrics.clientHeight,
@@ -26,13 +23,6 @@ const applyViewportMetrics = (
   Object.defineProperty(scroller, 'scrollHeight', {
     configurable: true,
     get: () => metrics.scrollHeight,
-  });
-  Object.defineProperty(scroller, 'scrollTop', {
-    configurable: true,
-    get: () => scrollTop,
-    set: (value: number) => {
-      scrollTop = value;
-    },
   });
   Object.defineProperty(scroller, 'getBoundingClientRect', {
     configurable: true,
@@ -49,12 +39,6 @@ const applyViewportMetrics = (
         toJSON: () => ({}),
       }) as DOMRect,
   });
-
-  return {
-    setScrollTop: (next: number) => {
-      scrollTop = next;
-    },
-  };
 };
 
 const mountList = (options: {
@@ -88,10 +72,10 @@ const mountList = (options: {
     '.overflow-y-auto'
   ) as HTMLDivElement | null;
   if (scroller === null) throw new Error('missing scroller');
-  const controls = applyViewportMetrics(scroller, options.metrics);
+  applyViewportMetrics(scroller, options.metrics);
   const scrollTo = vi.fn((opts?: ScrollToOptions | number) => {
     if (typeof opts === 'object' && opts !== null && opts.top !== undefined) {
-      controls.setScrollTop(opts.top);
+      scroller.scrollTop = opts.top;
     }
   });
   Object.defineProperty(scroller, 'scrollTo', {
@@ -101,7 +85,7 @@ const mountList = (options: {
   notifyResize(scroller, options.metrics.clientHeight);
   flush();
 
-  return { wrapper, scroller, scrollTo, notifyResize, ...controls };
+  return { scroller, scrollTo, notifyResize };
 };
 
 afterEach(() => {
@@ -153,7 +137,7 @@ it('reports null visibility for a zero-height viewport', () => {
 
 it('reports strict viewport intersections even when overscan range stays the same', () => {
   const onRangeChange = vi.fn();
-  const { scroller, setScrollTop } = mountList({
+  const { scroller } = mountList({
     items: () => ['first', 'second', 'third'],
     estimateSize: 100,
     metrics: { clientHeight: 100, scrollHeight: 300 },
@@ -163,14 +147,14 @@ it('reports strict viewport intersections even when overscan range stays the sam
     { start: 0, end: 2 },
     { first: 0, last: 0 }
   );
-  setScrollTop(2);
+  scroller.scrollTop = 2;
   scroller.dispatchEvent(new Event('scroll'));
   flush();
   expect(onRangeChange).toHaveBeenLastCalledWith(
     { start: 0, end: 2 },
     { first: 0, last: 1 }
   );
-  setScrollTop(100);
+  scroller.scrollTop = 100;
   scroller.dispatchEvent(new Event('scroll'));
   flush();
   expect(onRangeChange).toHaveBeenLastCalledWith(
@@ -216,7 +200,7 @@ it.each([
 ])(
   'handles upward-scroll remeasurement $position',
   async ({ row, offset, expected }) => {
-    const { scroller, setScrollTop, scrollTo, notifyResize } = mountList({
+    const { scroller, scrollTo, notifyResize } = mountList({
       items: () => Array.from({ length: 15 }, (_, index) => `Row ${index}`),
       metrics: { clientHeight: 272, scrollHeight: 2040 },
     });
@@ -232,10 +216,10 @@ it.each([
 
     await Promise.resolve();
     notifyResize(measured, 136);
-    setScrollTop(360);
+    scroller.scrollTop = 360;
     scroller.dispatchEvent(new Event('scroll'));
     flush();
-    setScrollTop(offset);
+    scroller.scrollTop = offset;
     scroller.dispatchEvent(new Event('scroll'));
     flush();
     scrollTo.mockClear();
@@ -255,7 +239,7 @@ it('VirtualList keeps the viewport stable when appending rows while scrolled awa
   );
   const [activeId, setActiveId] = createSignal<string | null>('Row 2');
 
-  const { scroller, scrollTo, setScrollTop } = mountList({
+  const { scroller, scrollTo } = mountList({
     items,
     estimateSize: 100,
     metrics: { clientHeight: 500, scrollHeight: 3000 },
@@ -263,7 +247,7 @@ it('VirtualList keeps the viewport stable when appending rows while scrolled awa
   });
 
   scrollTo.mockClear();
-  setScrollTop(2000);
+  scroller.scrollTop = 2000;
   scroller.dispatchEvent(new Event('scroll'));
   flush();
 
@@ -284,7 +268,7 @@ it('VirtualList scrolls once when the active key first becomes available after l
   const [items, setItems] = createSignal<Array<string>>([]);
   const [activeId] = createSignal<string | null>('Row 25');
 
-  const { scroller, scrollTo, setScrollTop } = mountList({
+  const { scroller, scrollTo } = mountList({
     items,
     estimateSize: 100,
     metrics: { clientHeight: 500, scrollHeight: 3000 },
@@ -300,7 +284,7 @@ it('VirtualList scrolls once when the active key first becomes available after l
   expect(scrollTo).toHaveBeenCalledTimes(1);
 
   scrollTo.mockClear();
-  setScrollTop(0);
+  scroller.scrollTop = 0;
   scroller.dispatchEvent(new Event('scroll'));
   flush();
 

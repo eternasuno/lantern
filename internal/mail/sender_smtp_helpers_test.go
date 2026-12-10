@@ -20,7 +20,6 @@ type smtpServer struct {
 	authUser          string
 	authPass          string
 	omitAuthExt       bool
-	rejectAuth        bool
 	echoRawAuth       bool
 	authRejectCode    int
 	rejectDataCode    int
@@ -167,7 +166,7 @@ func (s *smtpSession) replyEHLO() error {
 	if !s.server.omitAuthExt {
 		lines = append(lines, "AUTH PLAIN")
 	}
-	if !s.encrypted && s.server.tlsConfig != nil {
+	if !s.encrypted {
 		lines = append(lines, "STARTTLS")
 	}
 
@@ -175,10 +174,6 @@ func (s *smtpSession) replyEHLO() error {
 }
 
 func (s *smtpSession) startTLS() error {
-	if s.server.tlsConfig == nil {
-		return s.reply(454, "TLS not available")
-	}
-
 	if err := s.reply(220, "Ready to start TLS"); err != nil {
 		return err
 	}
@@ -214,7 +209,7 @@ func (s *smtpSession) authenticate(line string) error {
 		details = parts[1] + ":" + parts[2]
 	}
 
-	if s.server.rejectAuth || len(parts) != 3 || parts[1] != s.server.authUser || parts[2] != s.server.authPass {
+	if s.server.authRejectCode != 0 || len(parts) != 3 || parts[1] != s.server.authUser || parts[2] != s.server.authPass {
 		code := s.server.authRejectCode
 		if code == 0 {
 			code = 535

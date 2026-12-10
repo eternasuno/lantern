@@ -9,10 +9,6 @@ import (
 
 type slotSemaphore chan struct{}
 
-func newSlotSemaphore(capacity int) slotSemaphore {
-	return make(slotSemaphore, capacity)
-}
-
 func (s slotSemaphore) tryAcquire() bool {
 	select {
 	case s <- struct{}{}:

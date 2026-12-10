@@ -1,4 +1,5 @@
 import { expect, vi } from 'vitest';
+import type { SavedPage } from '../../src/api';
 import { queueFeedBatches } from './library-api-mocks';
 import {
   type createStateTestContext,
@@ -9,6 +10,18 @@ import {
 } from './state-fixture';
 
 type StateTestContext = ReturnType<typeof createStateTestContext>;
+
+export const loadPages = async (
+  ctx: StateTestContext,
+  items: Array<SavedPage>
+): Promise<void> => {
+  await ctx.queueLoadedLibrary({
+    scope: { kind: 'later' },
+    items,
+    feeds: [],
+    saved: items.filter((item) => !item.read).length,
+  });
+};
 
 export const openReadFeedItem = async (
   ctx: StateTestContext

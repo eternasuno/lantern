@@ -200,9 +200,6 @@ export const commitServiceCall = async (
   }
 };
 
-export const optionalText = (value: string): string | undefined =>
-  value.trim().length > 0 ? value.trim() : undefined;
-
 /** `settings.md:25`: only one save runs at a time; the guard never blocks Kindle sends. */
 export const runSave = async (
   action: string,

@@ -4,7 +4,7 @@ import { t } from '../i18n';
 
 interface EmbeddedWebpageFrameProps {
   url: string;
-  title?: string;
+  title: string;
 }
 
 type EmbedNoticeKey = 'reader.embeddedInvalidUrl' | 'reader.embeddedUnsafeUrl';
@@ -40,7 +40,7 @@ export function EmbeddedWebpageFrame(
         fallback={
           <iframe
             src={props.url}
-            title={props.title ?? t('reader.embeddedWebpageView')}
+            title={props.title}
             sandbox="allow-scripts allow-forms allow-popups allow-same-origin"
             referrerpolicy="no-referrer"
             class="h-full w-full flex-1 border-0 bg-base-100"

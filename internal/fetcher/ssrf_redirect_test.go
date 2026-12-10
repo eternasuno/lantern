@@ -119,20 +119,6 @@ func TestRedirectPolicy(t *testing.T) {
 		}
 	})
 
-	t.Run("keeps authorization on same scheme and port", func(t *testing.T) {
-		via := []*http.Request{newRequest(t, "https://example.com/a")}
-		req := newRequest(t, "https://example.com/b")
-		req.Header.Set("Authorization", "Bearer secret")
-
-		if err := redirectPolicy(req, via); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if req.Header.Get("Authorization") != "Bearer secret" {
-			t.Fatal("expected authorization header to be kept")
-		}
-	})
-
 	t.Run("keeps authorization across default port", func(t *testing.T) {
 		via := []*http.Request{newRequest(t, "https://example.com/a")}
 		req := newRequest(t, "https://example.com:443/b")

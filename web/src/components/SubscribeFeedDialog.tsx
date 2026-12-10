@@ -62,7 +62,7 @@ export function SubscribeFeedDialog(
               state.setPreview(null);
               state.setError(undefined);
             }}
-            onSubmit={() => void subscribeToPreviewed(props, state)}
+            onSubmit={() => void subscribeToPreviewed(props, state, current())}
           />
         )}
       </Show>

@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { browserHref } from '../api/url';
-import { formatDateTime, locale, t } from '../i18n';
+import { formatDateTime, t } from '../i18n';
 import { articleSource, hostnameOf, type LibraryArticle } from '../state';
 import { ArticleBody } from './ArticleBody';
 import { bodyHtml } from './readerBody';
@@ -72,7 +72,7 @@ export function ReaderArticleHeader(props: {
         <Show when={article().publishedAt}>
           {(publishedAt) => (
             <time datetime={publishedAt()}>
-              {formatDateTime(publishedAt(), locale())}
+              {formatDateTime(publishedAt())}
             </time>
           )}
         </Show>

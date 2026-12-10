@@ -9,16 +9,11 @@ vi.mock('../src/state/browserTimezone', () => ({
 }));
 
 const harness = createAppHarness({ settleTimes: 1 });
-const { settle, mountApp } = harness;
+const { click, settle, mountApp } = harness;
 harness.installHarnessLifecycle();
 
 const inputValue = (root: ParentNode, selector: string): string =>
   must<HTMLInputElement>(root, selector).value;
-
-const click = (element: HTMLElement): void => {
-  element.click();
-  harness.modules.solid.flush();
-};
 
 const SENDS: Array<KindleSendRecord> = [
   {

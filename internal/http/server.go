@@ -90,7 +90,7 @@ func NewServer(cfg Config) *Server {
 	s := &server{
 		cfg:      cfg,
 		limiter:  newLoginLimiter(cfg.Now),
-		fetchSem: newSlotSemaphore(maxConcurrentForegroundFetches),
+		fetchSem: make(slotSemaphore, maxConcurrentForegroundFetches),
 	}
 
 	s.mux = s.routes()

@@ -104,10 +104,7 @@ func (s *server) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if settings.Kindle != nil {
-		kindle := toKindleSettingsJSON(*settings.Kindle)
-		response.Kindle = &kindle
-	}
+	response.Kindle = toPtr(settings.Kindle, toKindleSettingsJSON)
 
 	writeJSON(w, http.StatusOK, response)
 }

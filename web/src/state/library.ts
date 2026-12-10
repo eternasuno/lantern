@@ -26,6 +26,7 @@ import {
 } from './library-first-refresh';
 import { changeRows } from './library-motion';
 import { feedMoveTracker, LatestTokenMap } from './library-mutations';
+import { isCurrent } from './library-snapshot';
 import type { LibraryArticle } from './library-store';
 import * as store from './library-store';
 import { resetWindow, retryWindow, startWindow } from './library-window';
@@ -142,9 +143,6 @@ export const fetchSnapshot = async (
   });
   return { boundary, ids, feedIds, keep };
 };
-
-const isCurrent = (generation: number): boolean =>
-  store.requestState.generation === generation;
 
 /** `LIB-RELOAD-1`: loads a fresh snapshot and discards earlier in-flight responses. */
 export const loadScopeFirstPage = async (

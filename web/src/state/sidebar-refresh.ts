@@ -40,13 +40,12 @@ let activeRefresh: ActiveRefresh | null = null;
 let revision = 0;
 let refreshOnDrain = false;
 
-type LibraryTickListener = (reason: 'periodic' | 'visible') => void;
+type LibraryTickListener = () => void;
 
 const libraryTickListeners = new Set<LibraryTickListener>();
 const activeMounts = new Set<symbol>();
 let pollingTimer: ReturnType<typeof setTimeout> | null = null;
 let stopDrainListener: (() => void) | null = null;
-let visibilityBound = false;
 
 export const onLibraryTick = (listener: LibraryTickListener): (() => void) => {
   libraryTickListeners.add(listener);
@@ -75,7 +74,7 @@ function onPollingTick(): void {
   schedulePollingTimer();
   if (!queueIdle()) return;
 
-  for (const listener of libraryTickListeners) listener('periodic');
+  for (const listener of libraryTickListeners) listener();
   void startOrJoinRefresh();
 }
 
@@ -86,7 +85,7 @@ const onVisibilityChange = (): void => {
     return;
   }
   schedulePollingTimer();
-  for (const listener of libraryTickListeners) listener('visible');
+  for (const listener of libraryTickListeners) listener();
   void startOrJoinRefresh();
 };
 
@@ -187,10 +186,7 @@ export const createSidebarRefresh = (
 
 const stopPolling = (): void => {
   clearPollingTimer();
-  if (visibilityBound) {
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    visibilityBound = false;
-  }
+  document.removeEventListener('visibilitychange', onVisibilityChange);
 };
 
 const clearSidebarRefresh = (): void => {
@@ -209,7 +205,6 @@ export const mountSidebarRefresh = (): (() => void) => {
   if (wasEmpty) {
     stopDrainListener ??= onQueueDrained(onDrain);
     document.addEventListener('visibilitychange', onVisibilityChange);
-    visibilityBound = true;
     schedulePollingTimer();
   }
 

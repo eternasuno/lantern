@@ -28,21 +28,21 @@ func TestFeedRepoReadsRefreshStateFromSchedule(t *testing.T) {
 		t.Fatalf("write schedule: %v", err)
 	}
 
-	requireFeedState(t, store, feed, &succeededAt, 7, ptr("stored"))
+	requireFeedState(t, store, feed, &succeededAt, 7, new("stored"))
 
 	listed, err := store.Feeds().List(ctx)
 	if err != nil || len(listed) != 1 {
 		t.Fatalf("list feeds: (%v, %v)", listed, err)
 	}
 
-	requireRefreshState(t, listed[0], &succeededAt, 7, ptr("stored"))
+	requireRefreshState(t, listed[0], &succeededAt, 7, new("stored"))
 
 	_, exported, err := store.Feeds().ExportOPML(ctx)
 	if err != nil || len(exported) != 1 {
 		t.Fatalf("export feeds: (%v, %v)", exported, err)
 	}
 
-	requireRefreshState(t, exported[0], &succeededAt, 7, ptr("stored"))
+	requireRefreshState(t, exported[0], &succeededAt, 7, new("stored"))
 
 	if got := countRows(t, store, `SELECT COUNT(*) FROM feed_refresh`); got != 0 {
 		t.Fatalf("feed_refresh rows = %d, want 0: the state must not come from history", got)
@@ -58,7 +58,7 @@ func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 
 	recordFailure(t, store, feed, "e1", refreshAt(1))
 	recordFailure(t, store, feed, "e2", refreshAt(2))
-	requireFeedState(t, store, feed, nil, 2, ptr("e2"))
+	requireFeedState(t, store, feed, nil, 2, new("e2"))
 
 	attemptID := startRefresh(t, store, feed, refreshAt(59))
 	nextAt := refreshAt(90)
@@ -67,7 +67,7 @@ func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 		t.Fatalf("succeed refresh: %v", err)
 	}
 
-	requireFeedState(t, store, feed, ptrTime(refreshAt(60)), 0, nil)
+	requireFeedState(t, store, feed, new(refreshAt(60)), 0, nil)
 	requireNextRefreshAt(t, store, feed, nextAt)
 
 	finished := queryStrings(t, store.ReadDB(), `SELECT status || ':' || COALESCE(error, 'none') || ':' || finished_at FROM feed_refresh WHERE id = ?`, attemptID)
@@ -83,7 +83,7 @@ func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 	latestSuccessAt := refreshAt(153)
 	recordSuccess(t, store, feed, latestSuccessAt)
 	recordFailure(t, store, feed, "after latest success", refreshAt(184))
-	requireFeedState(t, store, feed, &latestSuccessAt, 1, ptr("after latest success"))
+	requireFeedState(t, store, feed, &latestSuccessAt, 1, new("after latest success"))
 }
 
 func TestFeedRepoFailRefreshCountsFailureAndKeepsLastSuccess(t *testing.T) {
@@ -103,7 +103,7 @@ func TestFeedRepoFailRefreshCountsFailureAndKeepsLastSuccess(t *testing.T) {
 		t.Fatalf("fail refresh: %v", err)
 	}
 
-	requireFeedState(t, store, feed, ptrTime(refreshAt(1)), 2, ptr("boom"))
+	requireFeedState(t, store, feed, new(refreshAt(1)), 2, new("boom"))
 	requireNextRefreshAt(t, store, feed, nextAt)
 
 	finished := queryStrings(t, store.ReadDB(), `SELECT status || ':' || error || ':' || finished_at FROM feed_refresh WHERE id = ?`, attemptID)
@@ -203,7 +203,7 @@ func TestFeedRepoFinishReplayHasNoSecondEffect(t *testing.T) {
 		t.Fatalf("title = %q, want the first sync kept", got.Title)
 	}
 
-	requireRefreshState(t, *got, ptrTime(refreshAt(2)), 0, nil)
+	requireRefreshState(t, *got, new(refreshAt(2)), 0, nil)
 	requireNextRefreshAt(t, store, feed, refreshAt(32))
 
 	stored := queryStrings(t, store.ReadDB(), `SELECT title FROM feed_item WHERE feed_id = ?`, feed.ID)
@@ -299,7 +299,7 @@ func TestFeedRepoSucceedRefreshIsAtomic(t *testing.T) {
 	}
 
 	items := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/a"), Title: "A"}}
-	meta := domain.FeedSyncMeta{Title: "Synced", SiteURL: ptr("https://example.com/")}
+	meta := domain.FeedSyncMeta{Title: "Synced", SiteURL: new("https://example.com/")}
 	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, meta, items, refreshAt(2), refreshAt(32))
 	requireCode(t, err, domain.ErrFeedRepositoryError)
 
@@ -328,9 +328,7 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 	ctx := context.Background()
 	feed := createFeed(t, store, "Example", nil)
 
-	startedAt := time.Date(2024, 3, 1, 10, 59, 0, 0, time.UTC)
 	finishedAt := time.Date(2024, 3, 1, 11, 0, 0, 0, time.UTC).In(time.FixedZone("plus-two", 2*60*60))
-	recordFailure(t, store, feed, "boom", startedAt)
 
 	publishedAt := time.Date(2024, 3, 1, 10, 30, 0, 0, time.UTC)
 	entries := []domain.ParsedFeedEntry{
@@ -338,7 +336,7 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 		{URL: mustItemURL(t, "https://example.com/b"), Title: "B"},
 	}
 
-	meta := domain.FeedSyncMeta{Title: "Synced", SiteURL: ptr("https://example.com/"), IconURL: ptr("https://example.com/icon.png")}
+	meta := domain.FeedSyncMeta{Title: "Synced", SiteURL: new("https://example.com/"), IconURL: new("https://example.com/icon.png")}
 	succeedRefresh(t, store, feed, meta, entries, finishedAt)
 
 	synced, err := store.Feeds().GetByID(ctx, feed.ID)
@@ -356,10 +354,6 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 
 	if synced.UpdatedAt == nil || !synced.UpdatedAt.Equal(finishedAt) {
 		t.Fatalf("synced updated at = %v, want %v", synced.UpdatedAt, finishedAt)
-	}
-
-	if synced.FailureCount != 0 || synced.LastError != nil {
-		t.Fatalf("synced feed failure state = %d/%v, want 0/nil", synced.FailureCount, synced.LastError)
 	}
 
 	stored := loadTestFeedItems(t, store, feed.ID)

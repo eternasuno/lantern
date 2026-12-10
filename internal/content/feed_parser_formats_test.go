@@ -275,7 +275,7 @@ func TestParseAtomSummaryTypeSlotsAlign(t *testing.T) {
 		name, payload          string
 		descriptions, contents []*string
 	}{
-		{name: "summary slots", payload: atomSummarySlotsFixture, descriptions: []*string{nil, atomText("<p>Rich</p>"), atomText("1 &lt; 2")}},
+		{name: "summary slots", payload: atomSummarySlotsFixture, descriptions: []*string{nil, new("<p>Rich</p>"), new("1 &lt; 2")}},
 		{name: "extension elements", payload: `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:ext="https://example.com/ext">
   <title>Ext Atom</title>
@@ -293,7 +293,7 @@ func TestParseAtomSummaryTypeSlotsAlign(t *testing.T) {
     <link href="https://example.com/2"/>
     <summary type="html">&lt;p&gt;Rich&lt;/p&gt;</summary>
   </entry>
-</feed>`, descriptions: []*string{atomText("1 &lt; 2"), atomText("<p>Rich</p>")}},
+</feed>`, descriptions: []*string{new("1 &lt; 2"), new("<p>Rich</p>")}},
 		{name: "namespaced type attributes", payload: `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:ext="https://example.com/ext">
   <title>Namespaced Type</title>
@@ -309,7 +309,7 @@ func TestParseAtomSummaryTypeSlotsAlign(t *testing.T) {
     <summary ext:type="text" type="html">&lt;p&gt;Summary&lt;/p&gt;</summary>
     <content ext:type="text" type="html">&lt;p&gt;Content&lt;/p&gt;</content>
   </entry>
-</feed>`, descriptions: []*string{atomText("&lt;b&gt;Summary&lt;/b&gt;"), atomText("<p>Summary</p>")}, contents: []*string{atomText("&lt;b&gt;Content&lt;/b&gt;"), atomText("<p>Content</p>")}},
+</feed>`, descriptions: []*string{new("&lt;b&gt;Summary&lt;/b&gt;"), new("<p>Summary</p>")}, contents: []*string{new("&lt;b&gt;Content&lt;/b&gt;"), new("<p>Content</p>")}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -375,8 +375,6 @@ func TestParseJSONFeedIDs(t *testing.T) {
 		}
 	}
 }
-
-func atomText(value string) *string { return &value }
 
 func TestParseJSONFeedEntries(t *testing.T) {
 	t.Parallel()

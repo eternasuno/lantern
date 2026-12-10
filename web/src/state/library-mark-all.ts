@@ -20,11 +20,10 @@ let pendingEpoch = 0;
 export const isMarkingScope = (scope: LibraryScope): boolean =>
   (pendingByScope()[scopeBasePath(scope)] ?? 0) > 0;
 
-/** Tracks one pending mark-all barrier for `scope`, returning an idempotent settle callback. */
+/** Tracks one pending mark-all barrier for `scope`, returning a settle callback. */
 export const beginScopeMark = (scope: LibraryScope): (() => void) => {
   const key = scopeBasePath(scope);
   const startEpoch = pendingEpoch;
-  let settled = false;
 
   setPendingByScope((prev) => ({
     ...prev,
@@ -33,11 +32,10 @@ export const beginScopeMark = (scope: LibraryScope): (() => void) => {
   flush();
 
   return () => {
-    if (settled || pendingEpoch !== startEpoch) return;
-    settled = true;
+    if (pendingEpoch !== startEpoch) return;
 
     setPendingByScope((prev) => {
-      const nextCount = (prev[key] ?? 0) - 1;
+      const nextCount = prev[key] - 1;
       if (nextCount > 0) return { ...prev, [key]: nextCount };
 
       const { [key]: _, ...rest } = prev;

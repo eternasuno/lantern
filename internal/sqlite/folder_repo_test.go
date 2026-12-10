@@ -59,15 +59,8 @@ func TestFolderRepoRename(t *testing.T) {
 	ctx := context.Background()
 	repo := store.Folders()
 
-	first, err := repo.Create(ctx, domain.NewID(), "News")
-	if err != nil {
-		t.Fatalf("create first folder: %v", err)
-	}
-
-	second, err := repo.Create(ctx, domain.NewID(), "Tech")
-	if err != nil {
-		t.Fatalf("create second folder: %v", err)
-	}
+	first := createFolder(t, store, "News")
+	second := createFolder(t, store, "Tech")
 
 	if err := repo.Rename(ctx, first.ID, "News"); err != nil {
 		t.Fatalf("rename to the current name: %v", err)

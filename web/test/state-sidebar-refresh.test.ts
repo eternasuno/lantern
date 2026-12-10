@@ -56,7 +56,7 @@ describe('sidebar periodic 60 s polling', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(feedCalls()).toBe(1);
     expect(ctx.state.savedUnreadCount()).toBe(2);
-    expect(onTick.mock.calls).toEqual([['periodic']]);
+    expect(onTick.mock.calls).toEqual([[]]);
 
     const pending = Promise.withResolvers<'ok'>();
     const barrier = readSync.enqueueBarrier({
@@ -70,7 +70,7 @@ describe('sidebar periodic 60 s polling', () => {
     pending.resolve('ok');
     await barrier;
     await vi.waitFor(() => expect(feedCalls()).toBe(2));
-    expect(onTick.mock.calls).toEqual([['periodic']]);
+    expect(onTick.mock.calls).toEqual([[]]);
   });
 });
 
@@ -96,7 +96,7 @@ describe('sidebar visibility polling pause and resume', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(ctx.state.savedUnreadCount()).toBe(3);
     expect(feedCalls()).toBe(1);
-    expect(onTick.mock.calls).toEqual([['visible']]);
+    expect(onTick.mock.calls).toEqual([[]]);
 
     await vi.advanceTimersByTimeAsync(59_999);
     expect(feedCalls()).toBe(1);

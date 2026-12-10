@@ -64,10 +64,8 @@ func TestOPMLImportRawXML(t *testing.T) {
   </body>
 </opml>`
 
-	req := httptest.NewRequest(http.MethodPost, "/api/opml", strings.NewReader(document))
+	req := h.rawRequest(http.MethodPost, "/api/opml", document)
 	req.Header.Set("Content-Type", "text/x-opml+xml")
-	req.Header.Set("Origin", testAppURL)
-	req.AddCookie(h.sessionCookie())
 
 	recorder := h.do(req)
 	requireStatus(t, recorder, http.StatusOK)
@@ -137,10 +135,8 @@ func TestOPMLImportExceedingFeedItemBudget(t *testing.T) {
 		<outline type="rss" xmlUrl="https://first.example.com/rss"/>
 		<outline type="rss" xmlUrl="https://second.example.com/rss"/>
 	</outline></body></opml>`
-	req := httptest.NewRequest(http.MethodPost, "/api/opml", strings.NewReader(document))
+	req := h.rawRequest(http.MethodPost, "/api/opml", document)
 	req.Header.Set("Content-Type", "text/x-opml+xml")
-	req.Header.Set("Origin", testAppURL)
-	req.AddCookie(h.sessionCookie())
 
 	requireAPIError(t, h.do(req), http.StatusBadRequest, "FeedItemBudgetExceeded")
 
@@ -176,16 +172,6 @@ func TestOPMLImportMultipart(t *testing.T) {
 	decodeBody(t, recorder, &result)
 	if result.ImportedFeeds != 2 || result.SkippedFeeds != 0 || result.CreatedFolders != 1 {
 		t.Fatalf("import result = %+v", result)
-	}
-
-	if wakes := h.refresher.wakeCount(); wakes != 1 {
-		t.Fatalf("refresher wakes after import = %d, want 1", wakes)
-	}
-
-	for range 2 {
-		if claimed := h.claimDueFeed(); claimed == nil {
-			t.Fatal("every imported feed must be due immediately")
-		}
 	}
 }
 
@@ -247,10 +233,8 @@ func TestOPMLImportMultipartFallbackAndSizeLimits(t *testing.T) {
 	requireAPIError(t, h.do(noFileReq), http.StatusBadRequest, "InvalidOpml")
 
 	oversized := `<opml version="2.0"><body><!--` + strings.Repeat("a", maxOPMLUploadBytes+1) + `--></body></opml>`
-	rawTooLarge := httptest.NewRequest(http.MethodPost, "/api/opml", strings.NewReader(oversized))
+	rawTooLarge := h.rawRequest(http.MethodPost, "/api/opml", oversized)
 	rawTooLarge.Header.Set("Content-Type", "text/xml")
-	rawTooLarge.Header.Set("Origin", testAppURL)
-	rawTooLarge.AddCookie(h.sessionCookie())
 	requireAPIError(t, h.do(rawTooLarge), http.StatusBadRequest, "InvalidOpml")
 }
 

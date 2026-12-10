@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
+import { loadPages } from './support/library-records';
 import { mockSidebar } from './support/mark-all-mocks';
 import {
   createStateTestContext,
@@ -17,20 +18,11 @@ beforeEach(async () => {
   readSync = await import('../src/state/read-sync');
 });
 
-const loadPages = async (items: Array<ReturnType<typeof makePage>>) => {
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'later' },
-    items,
-    feeds: [],
-    saved: items.filter((item) => !item.read).length,
-  });
-};
-
 const failure = () => new ctx.api.ApiError('SavedPageRepositoryError', 500);
 
 it('sends an uncached ID without changing the unread badge', async () => {
   const { state } = ctx;
-  await loadPages([makePage({ id: uuid(1018) })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018) })]);
   const write = deferResult(ctx.api.savedPagesApi.setRead);
   const id = uuid(1019);
 
@@ -49,7 +41,7 @@ it('sends an uncached ID without changing the unread badge', async () => {
 
 it('toasts on definite failure without patching or changing the badge, and can retry', async () => {
   const { state, ui } = ctx;
-  await loadPages([makePage({ id: uuid(1018) })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018) })]);
   const id = uuid(1019);
   const target = { id, kind: 'later' as const, feedId: null };
   const write = deferResult(ctx.api.savedPagesApi.setRead);
@@ -104,7 +96,7 @@ it('keeps the intent when content arrives mid-write and refreshes it on definite
 
 it('coalesces later toggles for an uncached ID without changing the badge', async () => {
   const { state } = ctx;
-  await loadPages([makePage({ id: uuid(1018) })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018) })]);
   const id = uuid(1019);
   const first = deferResult(ctx.api.savedPagesApi.setRead);
   const second = deferResult(ctx.api.savedPagesApi.setRead);
@@ -183,7 +175,7 @@ it('keeps at most two of five chunks in flight and orders mark-all after them', 
 
 it('mark read above: adjusts counts only for changed rows and avoids double-send', async () => {
   const { state, solid } = ctx;
-  await loadPages([
+  await loadPages(ctx, [
     makePage({ id: uuid(1018), read: false }),
     makePage({ id: uuid(1019), read: false }),
     makePage({ id: uuid(1020), read: true }),

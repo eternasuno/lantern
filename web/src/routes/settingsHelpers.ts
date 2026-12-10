@@ -1,13 +1,15 @@
 import type { StoreSetter } from 'solid-js';
 import type { KindleSendRecord } from '../api';
 import { locale, t } from '../i18n';
-import type { SettingsDrafts } from '../state';
+import { isSaving, isSettingsReady, type SettingsDrafts } from '../state';
 import { COMMON_TIMEZONES } from './kindleTimezones';
 
 export interface SettingsDraftProps {
   drafts: SettingsDrafts;
   setDrafts: StoreSetter<SettingsDrafts>;
 }
+
+export const controlsDisabled = (): boolean => isSaving() || !isSettingsReady();
 
 const STATUS_KEYS = {
   on: 'settings.statusConfigured',

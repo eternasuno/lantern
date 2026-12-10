@@ -14,6 +14,7 @@ import type {
   BarrierOutcome,
   EnqueueBarrierResult,
   ReadBarrier,
+  ReadEntry,
   ReadTarget,
   UnknownReadTarget,
 } from './read-sync-state';
@@ -57,20 +58,21 @@ type MarkReadChunk = {
 };
 
 /** Keeps the last intent per article and skips values already confirmed. */
-const popCoalescedSegment = (): Map<string, boolean> => {
-  const coalesced = new Map<string, boolean>();
+const popCoalescedSegment = () => {
+  const coalesced = new Map<string, { entry: ReadEntry; read: boolean }>();
   for (let item = queue[0]; item?.type === 'intent'; item = queue[0]) {
     queue.shift();
     const entry = entries.get(item.id);
-    if (entry !== undefined) entry.queuedCount -= 1;
-    coalesced.set(item.id, item.read);
+    if (entry === undefined) continue;
+
+    entry.queuedCount -= 1;
+    coalesced.set(item.id, { entry, read: item.read });
   }
-  for (const [id, read] of [...coalesced]) {
-    const entry = entries.get(id);
-    if (entry !== undefined && entry.confirmed !== read) continue;
+  for (const [id, { entry, read }] of coalesced) {
+    if (entry.confirmed !== read) continue;
 
     coalesced.delete(id);
-    if (entry !== undefined) resolveWaiters(id, entry);
+    resolveWaiters(id, entry);
   }
   return coalesced;
 };
@@ -143,9 +145,7 @@ const executeIntentSegment = async (sentEpoch: number): Promise<void> => {
   const laterReadIds: Array<string> = [];
   const feedReadIds: Array<string> = [];
   const unreadTargets: Array<{ id: string; kind: LibraryArticle['kind'] }> = [];
-  for (const [id, read] of pending) {
-    const entry = entries.get(id);
-    if (entry === undefined) continue;
+  for (const [id, { entry, read }] of pending) {
     entry.inflight = true;
     if (!read) unreadTargets.push({ id, kind: entry.kind });
     else if (entry.kind === 'later') laterReadIds.push(id);

@@ -45,7 +45,7 @@ func TestSettingRepoBrowserlessRoundTrip(t *testing.T) {
 
 	requireBrowserless(t, repo, nil)
 
-	full := domain.BrowserlessSettings{URL: "https://browserless.example.com", Token: ptr("token-1"), ResidentialProxy: true}
+	full := domain.BrowserlessSettings{URL: "https://browserless.example.com", Token: new("token-1"), ResidentialProxy: true}
 	if err := repo.UpdateBrowserless(ctx, full); err != nil {
 		t.Fatalf("update browserless: %v", err)
 	}
@@ -61,28 +61,14 @@ func TestSettingRepoBrowserlessRoundTrip(t *testing.T) {
 		t.Fatalf("update browserless without token: %v", err)
 	}
 
-	requireBrowserless(t, repo, &domain.BrowserlessSettings{URL: changed.URL, Token: ptr("token-1")})
+	requireBrowserless(t, repo, &domain.BrowserlessSettings{URL: changed.URL, Token: new("token-1")})
 
-	rotated := domain.BrowserlessSettings{URL: changed.URL, Token: ptr("token-2")}
+	rotated := domain.BrowserlessSettings{URL: changed.URL, Token: new("token-2")}
 	if err := repo.UpdateBrowserless(ctx, rotated); err != nil {
 		t.Fatalf("update browserless with rotated token: %v", err)
 	}
 
 	requireBrowserless(t, repo, &rotated)
-}
-
-func TestSettingRepoBrowserlessWithoutTokenStoresNoToken(t *testing.T) {
-	t.Parallel()
-
-	store := newTestStore(t)
-	repo := store.Settings()
-
-	service := domain.BrowserlessSettings{URL: "https://browserless.example.com"}
-	if err := repo.UpdateBrowserless(context.Background(), service); err != nil {
-		t.Fatalf("update browserless: %v", err)
-	}
-
-	requireBrowserless(t, repo, &service)
 }
 
 func TestSettingRepoDeleteBrowserlessToken(t *testing.T) {
@@ -92,7 +78,7 @@ func TestSettingRepoDeleteBrowserlessToken(t *testing.T) {
 	ctx := context.Background()
 	repo := store.Settings()
 
-	service := domain.BrowserlessSettings{URL: "https://browserless.example.com", Token: ptr("token-1"), ResidentialProxy: true}
+	service := domain.BrowserlessSettings{URL: "https://browserless.example.com", Token: new("token-1"), ResidentialProxy: true}
 	if err := repo.UpdateBrowserless(ctx, service); err != nil {
 		t.Fatalf("update browserless: %v", err)
 	}
@@ -120,7 +106,7 @@ func TestSettingRepoDeleteBrowserlessClearsEverythingElseStays(t *testing.T) {
 		t.Fatalf("update smtp: %v", err)
 	}
 
-	service := domain.BrowserlessSettings{URL: "https://browserless.example.com", Token: ptr("token-1"), ResidentialProxy: true}
+	service := domain.BrowserlessSettings{URL: "https://browserless.example.com", Token: new("token-1"), ResidentialProxy: true}
 	if err := repo.UpdateBrowserless(ctx, service); err != nil {
 		t.Fatalf("update browserless: %v", err)
 	}

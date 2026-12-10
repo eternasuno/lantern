@@ -26,9 +26,7 @@ export function ScopeActionMenu(props: ScopeActionMenuProps): JSX.Element {
     <Menu
       label={t('library.moreActions')}
       triggerClass={props.triggerClass}
-      onOpenChange={(open) => {
-        if (!open) back();
-      }}
+      onClose={back}
     >
       <Switch
         fallback={

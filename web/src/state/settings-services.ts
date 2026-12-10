@@ -16,7 +16,6 @@ import type { SettingsDrafts } from './settings-store';
 import {
   browserlessDraftsOf,
   commitServiceCall,
-  optionalText,
   runSave,
   setSettings,
   settings,
@@ -114,7 +113,7 @@ const smtpInputOf = (drafts: SettingsDrafts): SmtpSettingsInput => ({
   host: drafts.smtpHost.trim(),
   port: drafts.smtpPort,
   security: drafts.smtpSecurity,
-  user: optionalText(drafts.smtpUser),
+  user: drafts.smtpUser.trim() || undefined,
   password:
     drafts.smtpPassword.trim().length > 0 ? drafts.smtpPassword : undefined,
 });

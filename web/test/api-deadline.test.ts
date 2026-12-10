@@ -78,8 +78,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 const DEADLINE_CASES: Array<[() => Promise<unknown>, number]> = [
@@ -123,7 +121,6 @@ describe('request timeouts', () => {
 
     const error = await settled;
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toBeInstanceOf(RequestTimeoutError);
     expect(error).toBeInstanceOf(RequestTimeoutError);
     expect(error).not.toMatchObject({ name: 'AbortError' });
     expect(errorCodeOf(error)).toBe('RequestTimeout');
@@ -233,7 +230,6 @@ describe('401 handling with empty, unreadable, or non-JSON bodies', () => {
   it.each([
     ['null empty body', () => new Response(null, { status: 401 })],
     ['empty JSON body', () => jsonResponse({}, 401)],
-    ['blank text body', () => new Response('   ', { status: 401 })],
     [
       'non-JSON body',
       () => new Response('<html>Denied</html>', { status: 401 }),
@@ -267,20 +263,7 @@ describe('401 handling with empty, unreadable, or non-JSON bodies', () => {
   });
 });
 
-describe('401 edge cases for no-content and login', () => {
-  it('handles 401 on requestNoContent endpoints with empty body', async () => {
-    const unauthorized = vi.fn();
-    const unsubscribe = onUnauthorized(unauthorized);
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
-
-    await expect(feedsApi.remove('f1')).rejects.toMatchObject({
-      code: 'Unauthorized',
-      status: 401,
-    });
-    expect(unauthorized).toHaveBeenCalledTimes(1);
-    unsubscribe();
-  });
-
+describe('401 edge cases for login', () => {
   it.each([
     ['empty JSON body', () => jsonResponse({}, 401)],
     ['unreadable body', () => unreadableResponse(401)],

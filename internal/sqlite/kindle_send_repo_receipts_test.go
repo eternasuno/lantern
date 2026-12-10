@@ -63,8 +63,8 @@ func TestKindleSendRepoRecordBookAcceptedRequiresRunningSend(t *testing.T) {
 	repo := f.store.KindleSends()
 	pageIDs, itemIDs := []string{f.page.ID}, []string{f.item.ID}
 
-	if err := repo.RecordBookAccepted(ctx, domain.NewID(), 0, pageIDs, itemIDs, 1); err == nil {
-		t.Fatal("expected an error for a missing send")
+	if err := repo.RecordBookAccepted(ctx, domain.NewID(), 0, pageIDs, itemIDs, 1); !errors.Is(err, domain.ErrKindleSendNotFound) {
+		t.Fatalf("recording book on missing send: got %v, want ErrKindleSendNotFound", err)
 	}
 
 	f.requireArticlesRead(t, "missing send", false)
@@ -73,8 +73,8 @@ func TestKindleSendRepoRecordBookAcceptedRequiresRunningSend(t *testing.T) {
 		t.Fatalf("complete send: %v", err)
 	}
 
-	if err := repo.RecordBookAccepted(ctx, f.sendID, 0, pageIDs, itemIDs, 1); err == nil {
-		t.Fatal("expected an error for a completed send")
+	if err := repo.RecordBookAccepted(ctx, f.sendID, 0, pageIDs, itemIDs, 1); !errors.Is(err, domain.ErrKindleSendNotFound) {
+		t.Fatalf("recording book on completed send: got %v, want ErrKindleSendNotFound", err)
 	}
 
 	f.requireArticlesRead(t, "completed send", false)

@@ -1,31 +1,15 @@
-import { type Accessor, createSignal, type Setter } from 'solid-js';
+import { createSignal } from 'solid-js';
 import type { FeedPreview } from '../api';
 import { createOpenReset } from './createOpenReset';
 
-export interface SubscribeState {
-  url: Accessor<string>;
-  preview: Accessor<FeedPreview | null>;
-  folderId: Accessor<string>;
-  previewing: Accessor<boolean>;
-  submitting: Accessor<boolean>;
-  error: Accessor<string | undefined>;
-  busy: Accessor<boolean>;
-  setUrl: Setter<string>;
-  setPreview: Setter<FeedPreview | null>;
-  setFolderId: Setter<string>;
-  setPreviewing: Setter<boolean>;
-  setSubmitting: Setter<boolean>;
-  setError: Setter<string | undefined>;
-}
+export type SubscribeState = ReturnType<typeof createSubscribeState>;
 
 interface SubscribeStateProps {
   open: boolean;
 }
 
 /** Signals for the two-step subscribe dialog, reset on every open. */
-export const createSubscribeState = (
-  props: SubscribeStateProps
-): SubscribeState => {
+export const createSubscribeState = (props: SubscribeStateProps) => {
   const [url, setUrl] = createSignal('');
   const [preview, setPreview] = createSignal<FeedPreview | null>(null);
   const [folderId, setFolderId] = createSignal('');

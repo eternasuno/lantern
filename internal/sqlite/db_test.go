@@ -13,15 +13,6 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
-var (
-	_ domain.FolderRepository     = (*FolderRepo)(nil)
-	_ domain.FeedRepository       = (*FeedRepo)(nil)
-	_ domain.FeedItemRepository   = (*FeedItemRepo)(nil)
-	_ domain.SavedPageRepository  = (*SavedPageRepo)(nil)
-	_ domain.SettingRepository    = (*SettingRepo)(nil)
-	_ domain.KindleSendRepository = (*KindleSendRepo)(nil)
-)
-
 func TestWithTxRollsBackOnPanic(t *testing.T) {
 	t.Parallel()
 

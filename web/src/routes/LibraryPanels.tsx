@@ -64,7 +64,6 @@ interface PanelFrameProps {
   visible: string;
   childWidth?: string;
   inert?: boolean;
-  ariaHidden?: 'true';
   panelRef: (element: HTMLDivElement) => void;
   children: JSX.Element;
 }
@@ -77,7 +76,7 @@ function PanelFrame(props: PanelFrameProps): JSX.Element {
       data-panel={props.name}
       tabindex={-1}
       inert={props.inert}
-      aria-hidden={props.ariaHidden}
+      aria-hidden={props.inert ? 'true' : undefined}
       class={[
         'min-h-0 min-w-0 overflow-hidden outline-none *:flex-1',
         props.childWidth ?? '*:min-w-0',
@@ -90,16 +89,13 @@ function PanelFrame(props: PanelFrameProps): JSX.Element {
 }
 
 function SidebarPanel(props: LibraryViewProps): JSX.Element {
-  const inert = (): boolean => sidebarInert(props);
-
   return (
     <PanelFrame
       name="sidebar"
       panelRef={(element) => props.panelRef('sidebar', element)}
       visible={sidebarClasses(isFullscreen(props), props.ctl.drawerOpen())}
       childWidth="*:min-w-0 *:md:min-w-[15rem] *:lg:min-w-[14rem] *:xl:min-w-[16rem]"
-      inert={inert()}
-      ariaHidden={inert() ? 'true' : undefined}
+      inert={sidebarInert(props)}
     >
       <Sidebar
         scope={props.ctl.scope()}
@@ -207,18 +203,27 @@ function AddDialogs(props: Pick<LibraryViewProps, 'ctl'>): JSX.Element {
 function ManageDialogs(props: Pick<LibraryViewProps, 'ctl'>): JSX.Element {
   return (
     <Show when={props.ctl.folderDialog()} keyed>
-      {(dialog) => (
-        <FolderNameDialog
-          mode={dialog.mode}
-          opener={dialog.opener}
-          initialName={dialog.folder?.name}
-          folderId={dialog.folder?.id}
-          onClose={props.ctl.closeFolderDialog}
-          onSaved={(folder) =>
-            props.ctl.handleFolderSaved(folder, dialog.moveFeed)
-          }
-        />
-      )}
+      {(dialog) =>
+        dialog.mode === 'create' ? (
+          <FolderNameDialog
+            mode="create"
+            opener={dialog.opener}
+            onClose={props.ctl.closeFolderDialog}
+            onSaved={(folder) =>
+              props.ctl.handleFolderSaved(folder, dialog.moveFeed)
+            }
+          />
+        ) : (
+          <FolderNameDialog
+            mode="rename"
+            opener={dialog.opener}
+            initialName={dialog.folder.name}
+            folderId={dialog.folder.id}
+            onClose={props.ctl.closeFolderDialog}
+            onSaved={props.ctl.handleFolderSaved}
+          />
+        )
+      }
     </Show>
   );
 }

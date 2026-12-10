@@ -42,7 +42,6 @@ func assertEPUBDelivery(
 	message capturedMail,
 	delivery domain.KindleDelivery,
 	book domain.EPUBBook,
-	subject string,
 ) {
 	t.Helper()
 
@@ -55,8 +54,8 @@ func assertEPUBDelivery(
 	}
 
 	parsed := parseMail(t, message.data)
-	if parsed.subject != subject {
-		t.Errorf("Subject = %q, want %q", parsed.subject, subject)
+	if parsed.subject != book.Title {
+		t.Errorf("Subject = %q, want %q", parsed.subject, book.Title)
 	}
 
 	if parsed.from != delivery.SMTP.SenderEmail {

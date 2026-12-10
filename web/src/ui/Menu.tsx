@@ -29,23 +29,20 @@ export interface MenuProps {
   icon?: IconName;
   label: string;
   triggerClass?: string;
-  onOpenChange?: (open: boolean) => void;
+  onClose?: () => void;
 }
 
 const useMenuState = (props: MenuProps, refs: MenuRefs) => {
   const [open, setOpen] = createSignal(false);
-  const setOpenState = (next: boolean) => {
-    setOpen(next);
-    props.onOpenChange?.(next);
-  };
   const dismiss = (restoreFocus = false) => {
     if (!open()) return;
 
-    setOpenState(false);
+    setOpen(false);
+    props.onClose?.();
     if (restoreFocus) refs.trigger?.focus();
   };
   const toggle = () => {
-    open() ? dismiss() : setOpenState(true);
+    open() ? dismiss() : setOpen(true);
   };
 
   useMenuDismiss(open, () => refs.container, dismiss);
@@ -188,7 +185,7 @@ export interface MenuCheckboxProps {
   icon?: IconName;
   checked?: boolean;
   disabled?: boolean;
-  onSelect?: (checked: boolean) => void;
+  onSelect?: () => void;
 }
 
 /** Toggleable checkbox item inside a {@link Menu}. */
@@ -200,7 +197,7 @@ export const MenuCheckbox = (props: MenuCheckboxProps): JSX.Element => (
     disabled={props.disabled}
     aria-checked={props.checked ? 'true' : 'false'}
     class={ITEM_CLASSES}
-    onClick={() => props.onSelect?.(!props.checked)}
+    onClick={() => props.onSelect?.()}
   >
     <MenuItemBody
       lead={props.checked ? 'checkbox-checked' : 'checkbox'}

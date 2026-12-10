@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   authApi,
   feedItemsApi,
@@ -94,11 +94,6 @@ beforeEach(() => {
       : noContentResponse();
   });
   vi.stubGlobal('fetch', fetchMock);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 const SHAPES: Array<Shape> = [

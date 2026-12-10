@@ -77,21 +77,18 @@ func (s *KindleSender) Wait() {
 
 func (s *KindleSender) EnqueueManual(ctx context.Context) (domain.KindleSendRecord, error) {
 	s.mu.Lock()
-	if s.running {
-		s.mu.Unlock()
+	defer s.mu.Unlock()
 
+	if s.running {
 		return domain.KindleSendRecord{}, domain.NewError(domain.ErrKindleSendInProgress, nil)
 	}
 
 	claimed, err := s.kindleSends.ClaimManualSend(ctx, domain.NewID(), s.now().UTC())
 	if err != nil {
-		s.mu.Unlock()
-
 		return domain.KindleSendRecord{}, err
 	}
 
 	s.startClaimedLocked(claimed)
-	s.mu.Unlock()
 
 	return claimed.Record, nil
 }
@@ -147,7 +144,8 @@ func (s *KindleSender) checkScheduleLogged(ctx context.Context) {
 
 	logFailure(slog.LevelError, "check kindle schedule failed", err)
 
-	if !isDatabaseError(err) {
+	var domainErr *domain.DomainError
+	if !errors.As(err, &domainErr) || domainErr.Code != domain.ErrSettingRepositoryError {
 		return
 	}
 

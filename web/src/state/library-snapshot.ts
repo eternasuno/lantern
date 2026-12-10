@@ -58,6 +58,9 @@ export {
 
 export const requestState = { generation: 0 };
 
+export const isCurrent = (generation: number): boolean =>
+  requestState.generation === generation;
+
 export const listBoundary = (): string | null => list().boundary;
 
 export const feedIdOf = (id: string): string | null =>

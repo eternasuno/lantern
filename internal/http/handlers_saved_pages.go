@@ -176,15 +176,9 @@ func (s *server) handleSavedPageDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleFeedItemSave(w http.ResponseWriter, r *http.Request) {
-	item, err := s.cfg.FeedItems.GetByID(r.Context(), r.PathValue("id"))
+	item, err := s.loadFeedItemWithURL(r.Context(), r.PathValue("id"))
 	if err != nil {
 		writeError(w, err)
-
-		return
-	}
-
-	if item == nil {
-		writeError(w, domain.NewError(domain.ErrFeedItemNotFound, nil))
 
 		return
 	}
@@ -202,10 +196,6 @@ func (s *server) handleFeedItemSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) saveFeedItem(ctx context.Context, item *domain.FeedItem) (domain.SavedPage, error) {
-	if item.URL == nil {
-		return domain.SavedPage{}, domain.NewError(domain.ErrFeedItemUrlMissing, nil)
-	}
-
 	if err := s.ensureSavedPageAbsent(ctx, *item.URL); err != nil {
 		return domain.SavedPage{}, err
 	}

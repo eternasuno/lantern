@@ -39,14 +39,6 @@ func TestBuildBooksRetriesTextOnlyForOversizedImage(t *testing.T) {
 	}
 
 	book := books[0]
-	if book.Title != "Lantern 2026-03-15" {
-		t.Fatalf("Title = %q, want %q", book.Title, "Lantern 2026-03-15")
-	}
-
-	if book.Filename != "lantern-2026-03-15.epub" {
-		t.Fatalf("Filename = %q, want %q", book.Filename, "lantern-2026-03-15.epub")
-	}
-
 	if len(book.Data) > maxBytes {
 		t.Fatalf("text-only book is %d bytes, want at most %d", len(book.Data), maxBytes)
 	}

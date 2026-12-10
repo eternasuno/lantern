@@ -148,17 +148,10 @@ const loadOpeningArticle = async (
   }
 };
 
-export const toggleOpenArticleRead = async (
-  article: library.LibraryArticle,
-  nextRead: boolean
-): Promise<void> => {
-  await library.toggleArticleRead(article, nextRead);
-};
-
 const markOpenedRead = async (
   article: library.LibraryArticle
 ): Promise<void> => {
-  if (!article.read) await toggleOpenArticleRead(article, true);
+  if (!article.read) await library.toggleArticleRead(article, true);
 };
 
 const resolveInitialMode = async (

@@ -23,12 +23,10 @@ import {
 import { useOpmlImport } from './importOpml';
 import { historyStep } from './libraryHistory';
 
-interface FolderDialogState {
-  mode: 'create' | 'rename';
-  folder: Folder | null;
-  moveFeed?: Feed;
-  opener?: HTMLElement;
-}
+type FolderDialogState = { opener?: HTMLElement } & (
+  | { mode: 'create'; moveFeed: Feed }
+  | { mode: 'rename'; folder: Folder }
+);
 
 export type LibraryController = ReturnType<typeof createLibraryController>;
 
@@ -98,7 +96,7 @@ const useDialogs = () => {
       }),
     requestAddFeed: () => setAddFeedOpen(true),
     requestNewFolder: (moveFeed: Feed, opener?: HTMLElement) =>
-      setFolderDialog({ mode: 'create', folder: null, moveFeed, opener }),
+      setFolderDialog({ mode: 'create', moveFeed, opener }),
     requestRenameFolder: (folder: Folder, opener?: HTMLElement) =>
       setFolderDialog({ mode: 'rename', folder, opener }),
     closeAddLink: () => setAddLinkDialog(undefined),

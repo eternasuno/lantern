@@ -340,12 +340,7 @@ func decodeJSONFeedString(decoder *json.Decoder, target *string) error {
 	case string:
 		*target = value
 	case json.Delim:
-		depth := 0
-		if _, err := advanceJSONSkipDepth(tok, &depth); err != nil {
-			return err
-		}
-
-		return skipJSONValue(decoder, depth)
+		return skipJSONValue(decoder, 1)
 	}
 
 	return nil

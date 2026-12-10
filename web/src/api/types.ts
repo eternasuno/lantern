@@ -141,7 +141,7 @@ export interface BrowserlessSettingsInput {
   residentialProxy: boolean;
 }
 
-export interface KindleSchedule {
+interface KindleSchedule {
   hour: number;
   minute: number;
   timezone: string;

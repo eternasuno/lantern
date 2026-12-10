@@ -115,10 +115,6 @@ func (s *Sender) SendEPUB(ctx context.Context, delivery domain.KindleDelivery, b
 		return sanitizedError(sendStep, resolveSendFailure(msgCtx, tracker, sendErr))
 	}
 
-	if err := message.SendError(); err != nil {
-		return sanitizedError(sendStep, resolveSendFailure(msgCtx, tracker, err))
-	}
-
 	return nil
 }
 
@@ -147,10 +143,10 @@ func (s *Sender) newClient(smtp domain.SMTPSettings, tracker *connTracker) (*gom
 		options = append(options, gomail.WithTLSPolicy(gomail.TLSMandatory))
 	}
 
-	if username := smtpUsername(smtp); username != "" {
+	if username := stringOrEmpty(smtp.User); username != "" {
 		options = append(options,
 			gomail.WithUsername(username),
-			gomail.WithPassword(smtpPassword(smtp)),
+			gomail.WithPassword(stringOrEmpty(smtp.Password)),
 			// Explicit encrypted preference order avoids go-mail's DialContextFunc
 			// implicit-TLS flag quirk where AutoDiscover drops PLAIN/LOGIN.
 			gomail.WithOpportunisticSMTPAuth(preferredTLSAuthOrder...),
@@ -315,18 +311,10 @@ func (c *readLimitConn) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func smtpUsername(smtp domain.SMTPSettings) string {
-	if smtp.User == nil {
+func stringOrEmpty(value *string) string {
+	if value == nil {
 		return ""
 	}
 
-	return *smtp.User
-}
-
-func smtpPassword(smtp domain.SMTPSettings) string {
-	if smtp.Password == nil {
-		return ""
-	}
-
-	return *smtp.Password
+	return *value
 }

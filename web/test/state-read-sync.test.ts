@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { BarrierTarget, ReadBarrier } from '../src/state/read-sync';
 import { deferResult } from './support/d-state-mocks';
+import { loadPages } from './support/library-records';
 import { mockSidebar } from './support/mark-all-mocks';
 import {
   createStateTestContext,
@@ -18,17 +19,6 @@ beforeEach(async () => {
   readSync = await import('../src/state/read-sync');
 });
 
-const loadPages = async (
-  items: Array<ReturnType<typeof makePage>>
-): Promise<void> => {
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'later' },
-    items,
-    feeds: [],
-    saved: items.filter((item) => !item.read).length,
-  });
-};
-
 const failure = () => new ctx.api.ApiError('SavedPageRepositoryError', 500);
 const deferredBarrier = (affects: (entry: BarrierTarget) => boolean) => {
   const { promise, resolve } = Promise.withResolvers<
@@ -42,7 +32,7 @@ const deferredBarrier = (affects: (entry: BarrierTarget) => boolean) => {
 
 it('read sync: never runs concurrent writes per article and sends explicit values', async () => {
   const { state, solid } = ctx;
-  await loadPages([makePage({ id: uuid(1018), read: false })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018), read: false })]);
   const first = deferResult(ctx.api.savedPagesApi.setRead);
   const second = deferResult(ctx.api.savedPagesApi.setRead);
 
@@ -79,7 +69,7 @@ it('read sync: never runs concurrent writes per article and sends explicit value
 
 it('read sync: coalesces rapid toggles into the next segment', async () => {
   const { state, solid } = ctx;
-  await loadPages([makePage({ id: uuid(1018), read: false })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018), read: false })]);
   const first = deferResult(ctx.api.savedPagesApi.setRead);
   const second = deferResult(ctx.api.savedPagesApi.setRead);
 
@@ -115,7 +105,7 @@ it('read sync: coalesces rapid toggles into the next segment', async () => {
 
 it('read sync: orders toggles around barriers without coalescing across them', async () => {
   const { state } = ctx;
-  await loadPages([makePage({ id: uuid(1018), read: false })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018), read: false })]);
   const first = deferResult(ctx.api.savedPagesApi.setRead);
   const afterReq = deferResult(ctx.api.savedPagesApi.setRead);
   const gate = deferredBarrier((e) => e.kind === 'later');
@@ -146,7 +136,7 @@ it('read sync: orders toggles around barriers without coalescing across them', a
 
 it('is silent and changes nothing when superseded by a later intent', async () => {
   const { state, solid, ui } = ctx;
-  await loadPages([makePage({ id: uuid(1018), read: false })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018), read: false })]);
   const first = deferResult(ctx.api.savedPagesApi.setRead);
 
   const markRead = state.toggleArticleRead(
@@ -168,7 +158,7 @@ it('is silent and changes nothing when superseded by a later intent', async () =
 
 it('sends a queued unread intent after an ambiguous failure even when it equals the old confirmed value', async () => {
   const { state, solid, api } = ctx;
-  await loadPages([makePage({ id: uuid(1018), read: false })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018), read: false })]);
   const { byIds, setRead, unreadCount } = api.savedPagesApi;
   const first = deferResult(setRead);
   const second = deferResult(setRead);
@@ -208,7 +198,7 @@ it('sends a queued unread intent after an ambiguous failure even when it equals 
 
 it('read sync: rolls back a failed toggle after a successful barrier to true', async () => {
   const { state, solid, ui } = ctx;
-  await loadPages([makePage({ id: uuid(1018), read: false })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018), read: false })]);
   const gate = deferredBarrier((e) => e.kind === 'later');
   const afterReq = deferResult(ctx.api.savedPagesApi.setRead);
 
@@ -232,7 +222,7 @@ it('read sync: rolls back a failed toggle after a successful barrier to true', a
 it('keeps a cached read bit for a late window GET and accepts the next GET', async () => {
   const { state } = ctx;
   const page = makePage({ id: uuid(1018), read: false });
-  await loadPages([page]);
+  await loadPages(ctx, [page]);
   const { byIds, setRead } = ctx.api.savedPagesApi;
   const stale = deferResult(byIds);
   state.refreshWindow();
@@ -279,7 +269,7 @@ it('chunks bulk read requests by 200 IDs', async () => {
 
 it('read sync: drops queued work and suppresses toasts when session clears', async () => {
   const { state, solid, ui } = ctx;
-  await loadPages([makePage({ id: uuid(1018), read: false })]);
+  await loadPages(ctx, [makePage({ id: uuid(1018), read: false })]);
   const first = deferResult(ctx.api.savedPagesApi.setRead);
   const execute = vi.fn<ReadBarrier['execute']>().mockResolvedValue('ok');
 

@@ -211,7 +211,6 @@ export const loadSettings = async (
   const sends = await kindleApi.listSends();
   if (
     sessionGeneration() !== startSession ||
-    loadGeneration !== startLoad ||
     !isCurrentKindleSendsGeneration(startSendsGeneration)
   ) {
     return;

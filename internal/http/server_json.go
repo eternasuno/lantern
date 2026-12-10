@@ -72,10 +72,7 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 
 	if status >= http.StatusInternalServerError {
-		var clean string
-		if err != nil {
-			clean = strings.NewReplacer("\r", " ", "\n", " ").Replace(domain.SanitizeErrorText(err.Error()))
-		}
+		clean := strings.NewReplacer("\r", " ", "\n", " ").Replace(domain.SanitizeErrorText(err.Error()))
 
 		text := fmt.Sprintf("%.512s", clean)
 		if len(text) < len(clean) {
@@ -167,13 +164,7 @@ func formatTimestamp(value time.Time) string {
 }
 
 func formatTimestampPtr(value *time.Time) *string {
-	if value == nil {
-		return nil
-	}
-
-	formatted := formatTimestamp(*value)
-
-	return &formatted
+	return toPtr(value, formatTimestamp)
 }
 
 type listResponse[T any] struct {

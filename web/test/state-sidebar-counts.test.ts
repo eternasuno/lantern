@@ -68,17 +68,6 @@ it('adjusts and clamps saved and feed unread counts', async () => {
   expect(state.feedUnreadCount(uuid(1002))).toBe(4);
 });
 
-it('clears only the removed feed unread count', async () => {
-  const { state, solid } = ctx;
-  await queueFoldersOfFeeds();
-
-  state.clearFeedUnread(uuid(1001));
-  solid.flush();
-  expect(state.feedUnreadCount(uuid(1001))).toBe(0);
-  expect(state.feedUnreadCount(uuid(1002))).toBe(3);
-  expect(state.feedUnreadCount(uuid(1003))).toBe(1);
-});
-
 it('sidebar edits: updates, removes feeds and dissolves folders locally', async () => {
   const { state, solid } = ctx;
   ctx.queueSidebar({

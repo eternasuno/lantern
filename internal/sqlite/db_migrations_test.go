@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -144,10 +145,9 @@ func TestOpenFreshDatabaseCreatesSchema(t *testing.T) {
 	}
 }
 
-func TestFeedItemGUIDMigrationPreservesExistingItems(t *testing.T) {
-	t.Parallel()
+func openMemoryAtVersion(ctx context.Context, t *testing.T, version int) (string, *sql.DB) {
+	t.Helper()
 
-	ctx := context.Background()
 	name := testDatabaseName(t)
 	db := openRawMemoryDB(t, name)
 	provider, err := goose.NewProvider(
@@ -155,17 +155,26 @@ func TestFeedItemGUIDMigrationPreservesExistingItems(t *testing.T) {
 		db,
 		nil,
 		goose.WithDisableGlobalRegistry(true),
-		goose.WithGoMigrations(migrations.All()[:1]...),
+		goose.WithGoMigrations(migrations.All()[:version]...),
 	)
 	if err != nil {
-		t.Fatalf("create version 1 migration provider: %v", err)
+		t.Fatalf("create version %d migration provider: %v", version, err)
 	}
 
 	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("apply migration 1: %v", err)
+		t.Fatalf("apply migrations through version %d: %v", version, err)
 	}
 
-	_, err = db.ExecContext(ctx, `
+	return name, db
+}
+
+func TestFeedItemGUIDMigrationPreservesExistingItems(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	name, db := openMemoryAtVersion(ctx, t, 1)
+
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO feed (id, url, title) VALUES ('feed', 'https://example.com/feed', 'Feed');
 		INSERT INTO feed_item (id, feed_id, url, title, description, content, extracted_content, published_at, read)
 		VALUES ('legacy', 'feed', 'https://example.com/item', 'Legacy', '<p>Summary</p>', '<p>Body</p>', '<p>Cached</p>', 123, 1);`)
@@ -216,26 +225,11 @@ func TestFeedItemOptionalURLMigrationPreservesExistingItems(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	name := testDatabaseName(t)
-	db := openRawMemoryDB(t, name)
-	provider, err := goose.NewProvider(
-		goose.DialectSQLite3,
-		db,
-		nil,
-		goose.WithDisableGlobalRegistry(true),
-		goose.WithGoMigrations(migrations.All()[:2]...),
-	)
-	if err != nil {
-		t.Fatalf("create version 2 migration provider: %v", err)
-	}
-
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("apply migrations through version 2: %v", err)
-	}
+	name, db := openMemoryAtVersion(ctx, t, 2)
 
 	requireGooseVersions(t, db, 0, 1, 2)
 
-	_, err = db.ExecContext(ctx, `
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO feed (id, url, title) VALUES ('feed', 'https://example.com/feed', 'Feed');
 		INSERT INTO feed_item (id, feed_id, guid, url, title, description, content, extracted_content, published_at, read)
 		VALUES ('linked', 'feed', 'g1', 'https://example.com/item', 'Linked', '<p>Summary</p>', '<p>Body</p>', '<p>Cached</p>', 123, 1);`)

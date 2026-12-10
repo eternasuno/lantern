@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, onSettled } from 'solid-js';
 import { t } from '../i18n';
 import { Input } from '../ui';
 import { DialogActions } from './DialogActions';
+import { useSubscribeFieldFocus } from './useSubscribeFieldFocus';
 
 interface SubscribeUrlFormProps {
   url: string;
@@ -16,18 +16,7 @@ interface SubscribeUrlFormProps {
 
 /** `FD-PREVIEW-1`: step one asks for the feed URL and previews it. */
 export function SubscribeUrlForm(props: SubscribeUrlFormProps): JSX.Element {
-  let inputEl: HTMLInputElement | undefined;
-
-  onSettled(() => {
-    queueMicrotask(() => inputEl?.focus());
-  });
-
-  createEffect(
-    () => ({ error: props.error, busy: props.busy }),
-    ({ error, busy }) => {
-      if (error && !busy) queueMicrotask(() => inputEl?.focus());
-    }
-  );
+  const fieldRef = useSubscribeFieldFocus(props);
 
   return (
     <form
@@ -38,9 +27,7 @@ export function SubscribeUrlForm(props: SubscribeUrlFormProps): JSX.Element {
       }}
     >
       <Input
-        ref={(el) => {
-          inputEl = el;
-        }}
+        ref={fieldRef}
         type="url"
         required
         label={t('feeds.feedUrlLabel')}

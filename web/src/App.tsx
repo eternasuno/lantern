@@ -4,7 +4,7 @@ import type { AppRouter } from './routes';
 import { createAppRouter } from './routes';
 import { ToastViewport } from './ui';
 
-export interface AppProps {
+interface AppProps {
   /** Optional router instance (tests use a memory history adapter). */
   router?: AppRouter;
 }

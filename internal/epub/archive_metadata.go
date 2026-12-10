@@ -85,12 +85,11 @@ func writeNav(w io.Writer, meta archiveMeta) error {
 			break
 		}
 
-		startsSection := opensSection(meta.chapters, i)
-		if startsSection && i > 0 {
+		if ch.sectionNumber == 1 && i > 0 {
 			sw.writeString(navSectionClose)
 		}
 
-		writeNavChapter(sw, i, ch, startsSection)
+		writeNavChapter(sw, i, ch)
 	}
 
 	if len(meta.chapters) > 0 {
@@ -104,9 +103,9 @@ func writeNav(w io.Writer, meta archiveMeta) error {
 	return sw.flush()
 }
 
-func writeNavChapter(sw *stickyXMLWriter, i int, ch chapterMeta, startsSection bool) {
+func writeNavChapter(sw *stickyXMLWriter, i int, ch chapterMeta) {
 	href := chapterHref(i)
-	if startsSection {
+	if ch.sectionNumber == 1 {
 		sw.printf("<li><a href=\"%s\">", href)
 		writeEscapedText(sw, ch.section)
 		sw.writeString("</a>\n<ol>\n")
@@ -143,12 +142,11 @@ func writeNCX(w io.Writer, meta archiveMeta) error {
 			break
 		}
 
-		startsSection := opensSection(meta.chapters, i)
-		if startsSection && i > 0 {
+		if ch.sectionNumber == 1 && i > 0 {
 			sw.writeString(ncxNavPointClose)
 		}
 
-		writeNCXChapter(sw, i, ch, startsSection)
+		writeNCXChapter(sw, i, ch)
 	}
 
 	if len(meta.chapters) > 0 {
@@ -160,10 +158,10 @@ func writeNCX(w io.Writer, meta archiveMeta) error {
 	return sw.flush()
 }
 
-func writeNCXChapter(sw *stickyXMLWriter, i int, ch chapterMeta, startsSection bool) {
+func writeNCXChapter(sw *stickyXMLWriter, i int, ch chapterMeta) {
 	href := chapterHref(i)
 	// A section shares its first chapter's target, so it shares that playOrder.
-	if startsSection {
+	if ch.sectionNumber == 1 {
 		sw.printf("<navPoint id=\"section-%04d\" playOrder=\"%d\">\n<navLabel><text>", i+1, i+1)
 		writeEscapedText(sw, ch.section)
 		sw.printf("</text></navLabel>\n<content src=\"%s\"/>\n", href)
@@ -185,7 +183,7 @@ func writeOPF(w io.Writer, meta archiveMeta) error {
 	writeEscapedText(sw, meta.title)
 	sw.writeString("</dc:title>\n<dc:language>" + string(meta.locale.language) + "</dc:language>\n<dc:creator>")
 	writeEscapedText(sw, bookCreator)
-	sw.writeString("</dc:creator>\n<meta property=\"dcterms:modified\">" + meta.identity.modifiedAt.UTC().Format("2006-01-02T15:04:05Z") + "</meta>\n")
+	sw.writeString("</dc:creator>\n<meta property=\"dcterms:modified\">" + meta.identity.modifiedAt.Format("2006-01-02T15:04:05Z") + "</meta>\n")
 	sw.writeString("<meta name=\"cover\" content=\"cover-image\"/>\n")
 	sw.writeString("</metadata>\n<manifest>\n")
 	sw.writeString("<item id=\"nav\" href=\"" + navHref + "\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n")
@@ -254,12 +252,6 @@ func writeOPFSpine(sw *stickyXMLWriter, chapters []chapterMeta) {
 
 func writeOPFChapterRef(sw *stickyXMLWriter, i int) {
 	sw.printf("<itemref idref=\"chapter-%04d\"/>\n", i+1)
-}
-
-// opensSection reports whether chapter i starts a new TOC section; the packer
-// keeps each section's chapters contiguous.
-func opensSection(chapters []chapterMeta, i int) bool {
-	return i == 0 || chapters[i-1].section != chapters[i].section
 }
 
 func chapterHref(index int) string {

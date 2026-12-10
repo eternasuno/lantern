@@ -43,16 +43,15 @@ const (
 )
 
 type imageFormat struct {
-	mediaType   string
-	ext         string
-	decodeName  string
-	optimizable bool
+	mediaType  string
+	ext        string
+	decodeName string
 }
 
 var (
-	jpegFormat = imageFormat{mediaType: "image/jpeg", ext: ".jpg", decodeName: "jpeg", optimizable: true}
-	pngFormat  = imageFormat{mediaType: "image/png", ext: ".png", decodeName: "png", optimizable: true}
-	gifFormat  = imageFormat{mediaType: "image/gif", ext: ".gif", decodeName: "gif", optimizable: false}
+	jpegFormat = imageFormat{mediaType: "image/jpeg", ext: ".jpg", decodeName: "jpeg"}
+	pngFormat  = imageFormat{mediaType: "image/png", ext: ".png", decodeName: "png"}
+	gifFormat  = imageFormat{mediaType: "image/gif", ext: ".gif", decodeName: "gif"}
 )
 
 func validateImageConfig(data []byte, fmtInfo imageFormat) (image.Config, bool) {
@@ -84,8 +83,8 @@ func (b *Builder) optimizeOrKeepImage(
 	budget *decodeBudget,
 	encode func(image.Image, int, int) ([]byte, bool),
 ) preparedImage {
-	if !fmtInfo.optimizable {
-		return b.validateGIFImage(ctx, data, fmtInfo, cfg, budget)
+	if fmtInfo == gifFormat {
+		return b.validateGIFImage(ctx, data, cfg, budget)
 	}
 
 	optimize := needsOptimization(cfg, len(data))

@@ -19,7 +19,7 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 	}{
 		{name: "missing", missing: true},
 		{name: "null"},
-		{name: "text", existing: ptr("<p>first</p>")},
+		{name: "text", existing: new("<p>first</p>")},
 	}
 
 	for _, tc := range cases {

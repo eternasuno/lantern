@@ -71,13 +71,13 @@ func seedSecretSettings(t *testing.T, store *Store) {
 		Host:        "smtp.example.com",
 		Port:        587,
 		Security:    domain.SMTPSecuritySTARTTLS,
-		Password:    ptr(testSMTPPassword),
+		Password:    new(testSMTPPassword),
 	}
 	if err := store.Settings().UpdateSMTP(ctx, smtp); err != nil {
 		t.Fatalf("update smtp: %v", err)
 	}
 
-	browserless := domain.BrowserlessSettings{URL: "https://browserless.example.com", Token: ptr(testBrowserlessToken)}
+	browserless := domain.BrowserlessSettings{URL: "https://browserless.example.com", Token: new(testBrowserlessToken)}
 	if err := store.Settings().UpdateBrowserless(ctx, browserless); err != nil {
 		t.Fatalf("update browserless: %v", err)
 	}

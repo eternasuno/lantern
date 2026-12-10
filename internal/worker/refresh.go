@@ -208,17 +208,3 @@ func (q *RefreshQueue) recordDBFailure(msg string, err error, attrs ...any) {
 func isCanceled(ctx context.Context, err error) bool {
 	return ctx.Err() != nil || errors.Is(err, context.Canceled)
 }
-
-func isDatabaseError(err error) bool {
-	var domainErr *domain.DomainError
-	if !errors.As(err, &domainErr) {
-		return false
-	}
-
-	switch domainErr.Code {
-	case domain.ErrFeedRepositoryError, domain.ErrSettingRepositoryError, domain.ErrFeedItemRepositoryError:
-		return true
-	default:
-		return false
-	}
-}

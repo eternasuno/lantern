@@ -1,58 +1,21 @@
-import { render } from '@solidjs/web';
-import { createSignal, flush, Show } from 'solid-js';
-import { expect, it, onTestFinished, vi } from 'vitest';
-import { VirtualList, type VirtualListProps } from '../src/ui/VirtualList';
+import { flush } from 'solid-js';
+import { expect, it, vi } from 'vitest';
 import {
   createRestoreState,
-  installRestoreMetrics,
-  ROW_HEIGHT,
   requireScroller,
-  SCROLLER_CLASS,
   settleCommit,
   settleLayout,
   visibleRows,
 } from './support/restore-helpers';
-
-const KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-
-const mountList = async (restore?: VirtualListProps['restore']) => {
-  const metrics = installRestoreMetrics(() => ROW_HEIGHT);
-  const report = vi.fn<NonNullable<VirtualListProps['onRangeChange']>>();
-  const [shown, setShown] = createSignal(true);
-  const [keys, setKeys] = createSignal<ReadonlyArray<string>>(KEYS);
-  const host = document.createElement('div');
-  document.body.append(host);
-  const dispose = render(
-    () => (
-      <Show when={shown()}>
-        <VirtualList
-          class={SCROLLER_CLASS}
-          keys={keys()}
-          estimateSize={() => ROW_HEIGHT}
-          restore={restore}
-          onRangeChange={report}
-          renderItem={(key) => <span>{key}</span>}
-        />
-      </Show>
-    ),
-    host
-  );
-  onTestFinished(() => {
-    dispose();
-    host.remove();
-  });
-  await settleLayout();
-
-  return { host, metrics, report, setShown, setKeys };
-};
+import { KEYS, mountRestoreList } from './support/virtual-list-restore-fixture';
 
 it('does not publish an empty range on disposal without restore', async () => {
-  const list = await mountList();
-  expect(list.report).toHaveBeenLastCalledWith(
+  const list = await mountRestoreList();
+  expect(list.reportRange).toHaveBeenLastCalledWith(
     { start: 0, end: KEYS.length - 1 },
     { first: 0, last: 1 }
   );
-  list.report.mockClear();
+  list.reportRange.mockClear();
   const scroller = requireScroller(list.host);
 
   list.setShown(false);
@@ -60,7 +23,7 @@ it('does not publish an empty range on disposal without restore', async () => {
   await settleCommit();
 
   expect(scroller.isConnected).toBe(false);
-  expect(list.report).not.toHaveBeenCalled();
+  expect(list.reportRange).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -88,12 +51,12 @@ it.each([
   'first publishes the restored viewport $movement before any scroll event',
   async ({ from, to, first, rows }) => {
     const { restore } = createRestoreState();
-    const list = await mountList(restore);
+    const list = await mountRestoreList(restore);
     list.metrics.setScrollTop(requireScroller(list.host), from);
     await settleLayout();
     list.setShown(false);
     flush();
-    list.report.mockClear();
+    list.reportRange.mockClear();
 
     list.setKeys(['x', 'y', ...KEYS]);
     list.metrics.scrollTo.mockClear();
@@ -110,7 +73,7 @@ it.each([
     expect(onScroll).not.toHaveBeenCalled();
     expect(scroller.scrollTop).toBe(to);
     expect(visibleRows(scroller)).toEqual(rows);
-    const firstNonEmpty = list.report.mock.calls.find(
+    const firstNonEmpty = list.reportRange.mock.calls.find(
       ([range]) => range.end >= range.start
     );
     expect(firstNonEmpty).toEqual([

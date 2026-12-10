@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { Show } from 'solid-js';
+import { createUniqueId, Show } from 'solid-js';
 
 /**
  * Grouped settings card: small uppercase heading (with optional trailing status),
@@ -73,6 +73,34 @@ export function SettingsRow(props: {
         </div>
       </Show>
     </div>
+  );
+}
+
+/** A settings row whose control is a labelled toggle switch. */
+export function SettingsToggleRow(props: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}): JSX.Element {
+  const toggleId = createUniqueId();
+
+  return (
+    <SettingsRow
+      label={props.label}
+      labelFor={toggleId}
+      description={props.description}
+    >
+      <input
+        id={toggleId}
+        type="checkbox"
+        class="toggle toggle-sm toggle-primary disabled:border-base-content/30 disabled:opacity-100"
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange(event.currentTarget.checked)}
+      />
+    </SettingsRow>
   );
 }
 

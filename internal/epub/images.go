@@ -13,7 +13,7 @@ type preparedImage struct {
 }
 
 func (img preparedImage) valid() bool {
-	return len(img.data) > 0 && img.format.mediaType != ""
+	return len(img.data) > 0
 }
 
 func (b *Builder) prepareChapterImages(
@@ -75,11 +75,9 @@ func (b *Builder) fetchAndPrepareImages(ctx context.Context, urls []string, byte
 	budget := newDecodeBudget(b.decodeMemoryBudget)
 	var waitGroup sync.WaitGroup
 	for range min(b.imageConcurrency, len(urls)) {
-		waitGroup.Add(1)
-		go func() {
-			defer waitGroup.Done()
+		waitGroup.Go(func() {
 			b.prepareImageWorker(ctx, urls, results, attempted, &nextIdx, &collectedBytes, byteBudget, budget)
-		}()
+		})
 	}
 
 	waitGroup.Wait()
@@ -143,7 +141,7 @@ func (b *Builder) prepareOneImage(ctx context.Context, rawURL string, budget *de
 }
 
 func (b *Builder) acceptIfWithinBookLimit(img preparedImage) preparedImage {
-	if len(img.data) > b.maxEPUBBytes || (b.maxBookImageBytes > 0 && int64(len(img.data)) > b.maxBookImageBytes) {
+	if len(img.data) > b.maxEPUBBytes || int64(len(img.data)) > b.maxBookImageBytes {
 		return preparedImage{}
 	}
 

@@ -131,19 +131,14 @@ func listStoredRefsByFeed(ctx context.Context, querier rowsQuerier, feedID strin
 	refs := []domain.StoredRef{}
 	for rows.Next() {
 		var ref domain.StoredRef
-		var guid sql.NullString
 		var rawURL sql.NullString
-		if err := rows.Scan(&ref.ID, &guid, &rawURL); err != nil {
+		if err := rows.Scan(&ref.ID, &ref.GUID, &rawURL); err != nil {
 			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
 		}
 
 		parsedURL, err := parseStoredFeedItemURL(rawURL)
 		if err != nil {
 			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
-		}
-
-		if guid.Valid {
-			ref.GUID = &guid.String
 		}
 
 		ref.URL = parsedURL

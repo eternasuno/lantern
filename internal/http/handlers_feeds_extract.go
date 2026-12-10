@@ -9,19 +9,9 @@ import (
 
 func (s *server) handleFeedItemExtract(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	item, err := s.cfg.FeedItems.GetByID(ctx, r.PathValue("id"))
-	if err == nil && item == nil {
-		err = domain.NewError(domain.ErrFeedItemNotFound, nil)
-	}
-
+	item, err := s.loadFeedItemWithURL(ctx, r.PathValue("id"))
 	if err != nil {
 		writeError(w, err)
-
-		return
-	}
-
-	if item.URL == nil {
-		writeError(w, domain.NewError(domain.ErrFeedItemUrlMissing, nil))
 
 		return
 	}
@@ -38,6 +28,23 @@ func (s *server) handleFeedItemExtract(w http.ResponseWriter, r *http.Request) {
 	converted := toFeedItemJSON(*item)
 
 	writeJSON(w, http.StatusOK, itemResponse[feedItemJSON]{Item: &converted})
+}
+
+func (s *server) loadFeedItemWithURL(ctx context.Context, id string) (*domain.FeedItem, error) {
+	item, err := s.cfg.FeedItems.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if item == nil {
+		return nil, domain.NewError(domain.ErrFeedItemNotFound, nil)
+	}
+
+	if item.URL == nil {
+		return nil, domain.NewError(domain.ErrFeedItemUrlMissing, nil)
+	}
+
+	return item, nil
 }
 
 func (s *server) extractFeedItem(ctx context.Context, item *domain.FeedItem) (*domain.FeedItem, error) {

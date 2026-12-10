@@ -179,7 +179,7 @@ it('refreshes open article in scope without resetting mode, selection, or auto-m
   vi.mocked(savedPagesApi.setRead).mockResolvedValueOnce(undefined);
   const opened = state.openArticle();
   expect(opened).not.toBeNull();
-  if (opened !== null) await state.toggleOpenArticleRead(opened, false);
+  if (opened !== null) await state.toggleArticleRead(opened, false);
   solid.flush();
   expect(state.openArticle()?.read).toBe(false);
 

@@ -14,9 +14,7 @@ type unreadCountsSpyFeedItemRepo struct {
 
 func (r *unreadCountsSpyFeedItemRepo) UnreadCounts(ctx context.Context, boundary string) ([]domain.FeedUnreadCount, error) {
 	r.gotBoundary = boundary
-	if r.onUnread != nil {
-		r.onUnread(boundary)
-	}
+	r.onUnread(boundary)
 
 	return r.FeedItemRepository.UnreadCounts(ctx, boundary)
 }

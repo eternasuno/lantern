@@ -102,6 +102,13 @@ const mockHandlers = () => ({
 
 type Handlers = ReturnType<typeof mockHandlers>;
 
+type FolderNameInput =
+  | Pick<Extract<FolderNameDialogProps, { mode: 'create' }>, 'mode'>
+  | Pick<
+      Extract<FolderNameDialogProps, { mode: 'rename' }>,
+      'mode' | 'initialName' | 'folderId'
+    >;
+
 beforeEach(() => {
   dismissToast();
   setLocale('zh-CN');
@@ -136,8 +143,5 @@ export const subscribe = (url: string, feeds: ReadonlyArray<Feed>) =>
     url
   );
 
-export const folderName = (
-  mode: FolderNameDialogProps['mode'],
-  name: string,
-  extra: Partial<FolderNameDialogProps> = {}
-) => runDialog(FolderNameDialog, { mode, ...extra }, name);
+export const folderName = (props: FolderNameInput, name: string) =>
+  runDialog(FolderNameDialog, props, name);

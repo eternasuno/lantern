@@ -2,18 +2,10 @@ import type { JSX } from '@solidjs/web';
 import { createUniqueId } from 'solid-js';
 import { feedsApi } from '../api';
 import { t } from '../i18n';
-import {
-  isSaving,
-  isSettingsReady,
-  parseRetentionDraft,
-  saveRetention,
-  savingAction,
-} from '../state';
+import { parseRetentionDraft, saveRetention, savingAction } from '../state';
 import { Button, Icon, Input, SettingsGroup, SettingsRow } from '../ui';
 import { useOpmlImport } from './importOpml';
-import type { SettingsDraftProps } from './settingsHelpers';
-
-const controlsDisabled = (): boolean => isSaving() || !isSettingsReady();
+import { controlsDisabled, type SettingsDraftProps } from './settingsHelpers';
 
 function RetentionGroup(props: SettingsDraftProps): JSX.Element {
   const inputId = createUniqueId();

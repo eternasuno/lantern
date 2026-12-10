@@ -1,10 +1,8 @@
 import type { JSX } from '@solidjs/web';
-import { createUniqueId, Show, type StoreSetter } from 'solid-js';
+import { Show, type StoreSetter } from 'solid-js';
 import type { SMTPSecurity } from '../api';
 import { t } from '../i18n';
 import {
-  isSaving,
-  isSettingsReady,
   isSmtpConfigured,
   removeBrowserless,
   removeBrowserlessToken,
@@ -22,11 +20,14 @@ import {
   Select,
   SettingsGroup,
   SettingsRow,
+  SettingsToggleRow,
   StatusBadge,
 } from '../ui';
-import { type SettingsDraftProps, statusKey } from './settingsHelpers';
-
-const controlsDisabled = (): boolean => isSaving() || !isSettingsReady();
+import {
+  controlsDisabled,
+  type SettingsDraftProps,
+  statusKey,
+} from './settingsHelpers';
 
 const confirmClearBrowserless = (
   setDrafts: StoreSetter<SettingsDrafts>
@@ -79,29 +80,16 @@ const isBrowserlessConfigured = (): boolean =>
   settings()?.browserless !== undefined;
 
 function BrowserlessProxyRow(props: SettingsDraftProps): JSX.Element {
-  const toggleId = createUniqueId();
-
   return (
-    <SettingsRow
+    <SettingsToggleRow
       label={t('settings.browserlessResidentialProxyLabel')}
-      labelFor={toggleId}
       description={t('settings.browserlessResidentialProxyHint')}
-    >
-      <input
-        id={toggleId}
-        type="checkbox"
-        class="toggle toggle-sm toggle-primary disabled:border-base-content/30 disabled:opacity-100"
-        checked={props.drafts.browserlessResidentialProxy}
-        disabled={controlsDisabled()}
-        onChange={(event) => {
-          const browserlessResidentialProxy = event.currentTarget.checked;
-          props.setDrafts((draft) => ({
-            ...draft,
-            browserlessResidentialProxy,
-          }));
-        }}
-      />
-    </SettingsRow>
+      checked={props.drafts.browserlessResidentialProxy}
+      disabled={controlsDisabled()}
+      onChange={(browserlessResidentialProxy) => {
+        props.setDrafts((draft) => ({ ...draft, browserlessResidentialProxy }));
+      }}
+    />
   );
 }
 

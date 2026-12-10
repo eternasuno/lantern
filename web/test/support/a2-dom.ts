@@ -8,6 +8,18 @@ export const must = <T extends Element>(
   return found;
 };
 
+export const findButton = (
+  root: ParentNode,
+  text: string
+): HTMLButtonElement => {
+  const found = Array.from(root.querySelectorAll('button')).find((element) =>
+    element.textContent?.includes(text)
+  );
+  if (found === undefined) throw new Error(`missing button ${text}`);
+
+  return found;
+};
+
 export const typeInto = (
   root: ParentNode,
   selector: string,

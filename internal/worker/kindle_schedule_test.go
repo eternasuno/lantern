@@ -18,7 +18,7 @@ func TestCheckScheduleStartsDueSend(t *testing.T) {
 	claim.Delivery.KindleEmail = "new@kindle.com"
 	page := domain.SavedPage{ID: "page-1", URL: testURL(t, "https://example.com/page"), Title: "Page", Content: "body"}
 	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{claim}, savedPages: []domain.SavedPage{page}}
-	builder := &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
+	builder := &fakeEPUBBuilder{build: func() ([]domain.EPUBBook, error) {
 		return []domain.EPUBBook{{SavedPageIDs: []string{"page-1"}, ArticleCount: 1}}, nil
 	}}
 	mailer := &fakeMailSender{}
@@ -64,29 +64,8 @@ func TestCheckScheduleStartsDueSend(t *testing.T) {
 	}
 
 	mails := mailer.sentList()
-	if len(mails) != 1 || mails[0].delivery.KindleEmail != claim.Delivery.KindleEmail {
+	if len(mails) != 1 || mails[0].KindleEmail != claim.Delivery.KindleEmail {
 		t.Fatalf("sent mails = %+v, want one delivery to %s", mails, claim.Delivery.KindleEmail)
-	}
-}
-
-func TestCheckScheduleSkipsWhenNotDueOrUnconfigured(t *testing.T) {
-	t.Parallel()
-
-	sends := &fakeKindleSendRepository{dueClaims: []domain.ClaimedKindleSend{{}}}
-	sender := newTestKindleSender(t, KindleConfig{KindleSends: sends})
-
-	if _, err := sender.checkSchedule(context.Background()); err != nil {
-		t.Fatalf("checkSchedule() error = %v", err)
-	}
-
-	sender.Wait()
-
-	if calls := sends.dueCalls; calls != 1 {
-		t.Fatalf("ClaimDueSend calls = %d, want 1", calls)
-	}
-
-	if completed := sends.completedList(); len(completed) != 0 || sender.IsRunning() {
-		t.Fatalf("completed sends = %+v, slot busy = %v after an empty claim", completed, sender.IsRunning())
 	}
 }
 

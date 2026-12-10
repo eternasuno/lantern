@@ -224,7 +224,7 @@ func isValidEmail(raw string) bool {
 }
 
 func isValidEmailHost(host string) bool {
-	if host == "" || len(host) > 253 {
+	if len(host) > 253 {
 		return false
 	}
 

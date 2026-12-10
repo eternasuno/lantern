@@ -15,7 +15,12 @@ export {
   MenuItem,
   MenuRadio,
 } from './Menu';
-export { SettingsGroup, SettingsRow, StatusBadge } from './SettingsGroup';
+export {
+  SettingsGroup,
+  SettingsRow,
+  SettingsToggleRow,
+  StatusBadge,
+} from './SettingsGroup';
 export {
   currentToast,
   dismissToast,

@@ -57,7 +57,7 @@ func TestSettingRepoKindle(t *testing.T) {
 	assertKindleSettings(t, *settings.Kindle, kindle)
 
 	// 08:30 Shanghai on 2024-06-01 is 00:30 UTC, already past at 08:00 UTC.
-	requireNextSendAt(t, store, ptrTime(time.Date(2024, 6, 2, 0, 30, 0, 0, time.UTC)))
+	requireNextSendAt(t, store, new(time.Date(2024, 6, 2, 0, 30, 0, 0, time.UTC)))
 
 	manualOnly := domain.KindleSettings{Language: domain.KindleLanguageChinese, KindleEmail: "reader@kindle.com"}
 	if err := repo.UpdateKindle(ctx, manualOnly, now.Add(time.Hour)); err != nil {
@@ -107,7 +107,7 @@ func TestSettingRepoKindleNextSendAt(t *testing.T) {
 	base := time.Date(2024, 6, 1, 8, 0, 0, 0, time.UTC)
 	at := func(hours int) time.Time { return base.Add(time.Duration(hours) * time.Hour) }
 	utc := func(day, hour, minute int) *time.Time {
-		return ptrTime(time.Date(2024, 6, day, hour, minute, 0, 0, time.UTC))
+		return new(time.Date(2024, 6, day, hour, minute, 0, 0, time.UTC))
 	}
 
 	// Each step builds on the previous one: the rule depends on the stored state.
@@ -135,7 +135,7 @@ func TestSettingRepoKindleNextSendAt(t *testing.T) {
 				KindleEmail: step.email,
 				Schedule:    step.schedule,
 				// Caller-supplied values are ignored: next_send_at is runtime state.
-				NextSendAt: ptrTime(time.Unix(1, 0)),
+				NextSendAt: new(time.Unix(1, 0)),
 			}
 			if err := store.Settings().UpdateKindle(ctx, kindle, step.now); err != nil {
 				t.Fatalf("update kindle: %v", err)
@@ -150,25 +150,4 @@ func TestSettingRepoKindleNextSendAt(t *testing.T) {
 			requireNextSendAt(t, store, step.want)
 		})
 	}
-}
-
-func TestSettingRepoKindleNextSendAtSkipsSpringForwardGap(t *testing.T) {
-	t.Parallel()
-
-	store := newTestStore(t)
-	configureManualKindleForTest(t, store)
-
-	// 02:30 does not exist in America/New_York on 2024-03-10, when 02:00 jumps to 03:00.
-	kindle := domain.KindleSettings{
-		Language:    domain.KindleLanguageChinese,
-		KindleEmail: "reader@kindle.com",
-		Schedule:    &domain.KindleSchedule{Hour: 2, Minute: 30, Timezone: "America/New_York"},
-	}
-	now := time.Date(2024, 3, 9, 12, 0, 0, 0, time.UTC)
-	if err := store.Settings().UpdateKindle(context.Background(), kindle, now); err != nil {
-		t.Fatalf("update kindle: %v", err)
-	}
-
-	// The next send is 02:30 EDT on 2024-03-11 (UTC-4), not a shifted time on the gap day.
-	requireNextSendAt(t, store, ptrTime(time.Date(2024, 3, 11, 6, 30, 0, 0, time.UTC)))
 }

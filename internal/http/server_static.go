@@ -16,7 +16,7 @@ func (s *server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
-	if name == "" || name == "index.html" || path.Ext(name) == "" {
+	if name == "index.html" || path.Ext(name) == "" {
 		s.serveIndex(w, r)
 
 		return
@@ -46,6 +46,5 @@ func (s *server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", indexCacheControl)
 	w.Header().Set("Content-Security-Policy", indexCSP)
 	w.Header().Set("Referrer-Policy", indexReferrerPolicy)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeFileFS(w, r, s.cfg.StaticFS, "index.html")
 }

@@ -8,7 +8,6 @@ import {
   openArticleId,
   refreshSidebar,
   removeSavedPageLocal,
-  saveFeedItemToLater,
 } from '../state';
 import { showToast } from '../ui';
 import type { ReaderNav } from './readerNav';
@@ -19,15 +18,6 @@ export const goToAdjacentArticle = (
 ): void => {
   const target = adjacentArticleIds()[direction];
   if (target !== null) nav.onNavigate(nav.articleUrl(target));
-};
-
-/** `later.md:17` / `SP-ADD-1`: save the open feed item and stay on it. */
-export const saveOpenArticle = async (
-  article: LibraryArticle
-): Promise<void> => {
-  if (article.kind !== 'feed' || article.url === undefined) return;
-
-  await saveFeedItemToLater(article.id);
 };
 
 /** `later.md:18`: deleting a saved page returns to `/later`. */
