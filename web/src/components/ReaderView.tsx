@@ -1,14 +1,22 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show } from 'solid-js';
+import { t } from '../i18n';
 import {
+  adjacentArticleIds,
   displayMode,
+  isWide,
   type LibraryArticle,
   type ReaderLineWidth,
   readerAppearance,
+  readerFullscreen,
 } from '../state';
+import { Icon } from '../ui';
 import { EmbeddedWebpageFrame } from './EmbeddedWebpageFrame';
 import { ReaderArticleHeader, ReaderStoredBody } from './ReaderArticle';
 import { ReaderToolbar } from './ReaderToolbar';
+import { goToAdjacentArticle } from './readerActions';
+import { bindReaderGestures } from './readerGestureBinding';
+import { PULL } from './readerGestures';
 import type { ReaderNav } from './readerNav';
 
 interface ReaderViewProps {
@@ -80,21 +88,138 @@ export function ReaderSkeleton(props: { label: string }): JSX.Element {
   );
 }
 
-/** The open-article column: action bar above the scrollable article body. */
-export function ReaderView(props: ReaderViewProps): JSX.Element {
-  let scrollRef: HTMLDivElement | undefined;
-  const [scrolled, setScrolled] = createSignal(false);
+type ReaderGestureVisuals = {
+  swipeOffset: () => number;
+  swipeDragging: () => boolean;
+  pull: () => number;
+};
+
+function useReaderGestures(
+  props: ReaderViewProps,
+  scrollRef: () => HTMLDivElement | undefined,
+  embeddedUrl: () => string | false | undefined
+): ReaderGestureVisuals {
+  const [swipeOffset, setSwipeOffset] = createSignal(0, {
+    name: 'readerSwipeOffset',
+  });
+  const [swipeDragging, setSwipeDragging] = createSignal(false, {
+    name: 'readerSwipeDragging',
+  });
+  const [pull, setPull] = createSignal(0, { name: 'readerPull' });
 
   createEffect(
-    () => `${props.article.id}:${displayMode()}`,
-    () => {
-      if (scrollRef) scrollRef.scrollTop = 0;
+    () => ({
+      scroller: embeddedUrl() ? undefined : scrollRef(),
+      id: props.article.id,
+    }),
+    ({ scroller }) => {
+      setSwipeOffset(0);
+      setSwipeDragging(false);
+      setPull(0);
+      if (!scroller) return;
+
+      return bindReaderGestures(scroller, {
+        swipeEnabled: () => !isWide() || readerFullscreen(),
+        hasNext: () => adjacentArticleIds().nextId !== null,
+        onSwipe: (offset, dragging) => {
+          setSwipeOffset(offset);
+          setSwipeDragging(dragging);
+        },
+        onPull: setPull,
+        onBack: () => props.nav.onNavigate(props.nav.listUrl()),
+        onNext: () => goToAdjacentArticle(props.nav, 'nextId'),
+      });
+    },
+    { name: 'readerGestureBinding' }
+  );
+
+  return { swipeOffset, swipeDragging, pull };
+}
+
+function ReaderPullHint(props: { pull: number }): JSX.Element {
+  const ready = () => props.pull >= PULL.threshold;
+
+  return (
+    <Show when={props.pull > 0}>
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+        style={{ opacity: Math.min(1, props.pull / PULL.threshold) }}
+      >
+        <div
+          class={[
+            'mx-3 flex items-center gap-1.5 rounded-full bg-base-200 px-3 py-1.5 text-sm shadow',
+            ready() ? 'text-primary' : 'text-base-content/70',
+          ]}
+        >
+          <Icon name="chevron-up" size={16} />
+          {t(ready() ? 'reader.releaseForNext' : 'reader.pullForNext')}
+        </div>
+      </div>
+    </Show>
+  );
+}
+
+function ReaderGestureArticle(props: {
+  article: LibraryArticle;
+  gestures: ReaderGestureVisuals;
+}): JSX.Element {
+  const offset = () => props.gestures.swipeOffset();
+
+  return (
+    <Show when={props.article.id || null} keyed>
+      {(articleId) => (
+        <div class="flex min-h-full flex-col animate-fade-in">
+          <article
+            data-article-id={articleId}
+            class={[
+              'mx-auto flex w-full flex-1 flex-col gap-4 py-5',
+              LINE_WIDTH_CLASSES[readerAppearance().lineWidth],
+              {
+                'transition-transform duration-200 ease-standard':
+                  !props.gestures.swipeDragging(),
+              },
+            ]}
+            style={{
+              transform:
+                offset() === 0 ? undefined : `translate3d(${offset()}px, 0, 0)`,
+            }}
+          >
+            <ReaderArticleHeader article={props.article} />
+            <ReaderStoredBody article={props.article} />
+          </article>
+        </div>
+      )}
+    </Show>
+  );
+}
+
+/** The open-article column: action bar above the scrollable article body. */
+export function ReaderView(props: ReaderViewProps): JSX.Element {
+  const [scrollRef, setScrollRef] = createSignal<HTMLDivElement | undefined>(
+    undefined,
+    {
+      name: 'readerScroller',
+    }
+  );
+  const [scrolled, setScrolled] = createSignal(false);
+  const embeddedUrl = () => displayMode() === 'embedded' && props.article.url;
+  const gestures = useReaderGestures(props, scrollRef, embeddedUrl);
+
+  createEffect(
+    () => ({
+      scroller: embeddedUrl() ? undefined : scrollRef(),
+      id: props.article.id,
+      mode: displayMode(),
+    }),
+    ({ scroller }) => {
+      if (scroller) scroller.scrollTop = 0;
       setScrolled(false);
     }
   );
 
   return (
-    <div class="flex h-full min-h-0 w-full flex-col">
+    <div class="relative flex h-full min-h-0 w-full flex-col">
       <ReaderToolbar
         article={props.article}
         nav={props.nav}
@@ -102,28 +227,25 @@ export function ReaderView(props: ReaderViewProps): JSX.Element {
         onDelete={props.onDelete}
       />
       <Show
-        when={displayMode() === 'embedded' && props.article.url}
+        when={embeddedUrl()}
         fallback={
-          <div
-            ref={scrollRef}
-            class="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain"
-            onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 4)}
-          >
-            <Show when={props.article.id || null} keyed>
-              {(articleId) => (
-                <article
-                  data-article-id={articleId}
-                  class={[
-                    'mx-auto flex min-h-full w-full flex-col gap-4 py-5 animate-fade-in',
-                    LINE_WIDTH_CLASSES[readerAppearance().lineWidth],
-                  ]}
-                >
-                  <ReaderArticleHeader article={props.article} />
-                  <ReaderStoredBody article={props.article} />
-                </article>
-              )}
-            </Show>
-          </div>
+          <>
+            <div
+              ref={(element) => {
+                setScrollRef(element);
+              }}
+              class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+              onScroll={(event) =>
+                setScrolled(event.currentTarget.scrollTop > 4)
+              }
+            >
+              <ReaderGestureArticle
+                article={props.article}
+                gestures={gestures}
+              />
+            </div>
+            <ReaderPullHint pull={gestures.pull()} />
+          </>
         }
       >
         {(url) => (

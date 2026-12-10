@@ -5,6 +5,7 @@ import type { Feed, Folder, SavedPage } from '../api';
 import type { LibraryScope, RouteState } from '../state';
 import {
   buildLibraryUrl,
+  displayMode,
   insertSavedPageLocal,
   invalidateSidebar,
   isWide,
@@ -20,6 +21,7 @@ import {
   startFirstRefreshWait,
 } from '../state';
 import { useOpmlImport } from './importOpml';
+import { historyStep } from './libraryHistory';
 
 interface FolderDialogState {
   mode: 'create' | 'rename';
@@ -31,8 +33,7 @@ interface FolderDialogState {
 export type LibraryController = ReturnType<typeof createLibraryController>;
 
 /** The URL is the source of truth for scope, open article, and the `?unread` filter. */
-const useRouteScope = () => {
-  const location = useLocation();
+const useRouteScope = (location: ReturnType<typeof useLocation>) => {
   const routeState = createMemo<RouteState | null>(() =>
     parseLibraryLocation(location.pathname, location.search)
   );
@@ -203,16 +204,59 @@ const useArticleActions = (
   };
 };
 
-export const createLibraryController = () => {
+const useLibraryNavigate = (
+  location: ReturnType<typeof useLocation>,
+  routeState: Accessor<RouteState | null>,
+  dismissDrawer: () => void
+) => {
   const navigate = useNavigate();
-  const route = useRouteScope();
+  let framed = false;
+
+  createEffect(
+    () => ({ articleId: routeState()?.articleId, mode: displayMode() }),
+    ({ articleId, mode }) => {
+      if (articleId == null) framed = false;
+      else if (mode === 'embedded') framed = true;
+    },
+    { name: 'libraryEmbeddedHistory' }
+  );
+
+  return (url: string): void => {
+    dismissDrawer();
+    const { pathname, search } = new URL(url, window.location.origin);
+    const step = historyStep(
+      routeState(),
+      parseLibraryLocation(pathname, search),
+      location.state,
+      location.pathname + location.search,
+      framed
+    );
+    switch (step.kind) {
+      case 'replace':
+        navigate(url, { replace: true, state: step.state });
+        break;
+      case 'back':
+        navigate(-1);
+        break;
+      case 'push':
+        if (step.state) navigate(url, { state: step.state });
+        else navigate(url);
+        break;
+    }
+  };
+};
+
+export const createLibraryController = () => {
+  const location = useLocation();
+  const route = useRouteScope(location);
   const drawer = useDrawer();
   const dialogs = useDialogs();
   const opml = useOpmlImport();
-  const onNavigate = (url: string): void => {
-    drawer.dismissDrawer();
-    navigate(url);
-  };
+  const onNavigate = useLibraryNavigate(
+    location,
+    route.routeState,
+    drawer.dismissDrawer
+  );
   const articles = useArticleActions(route.scope, route.unreadOnly, onNavigate);
 
   useLibraryEffects(route.routeState);

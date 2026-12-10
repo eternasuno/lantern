@@ -9,7 +9,7 @@ import {
 } from '../state';
 import { Button, Icon } from '../ui';
 import { ReaderMoreMenu } from './ReaderMoreMenu';
-import { saveOpenArticle } from './readerActions';
+import { goToAdjacentArticle, saveOpenArticle } from './readerActions';
 import { extractIconClass, extractLabel } from './readerBody';
 import type { ReaderNav } from './readerNav';
 
@@ -41,11 +41,6 @@ export function ReaderToolbar(props: ReaderToolbarProps): JSX.Element {
     </div>
   );
 }
-
-const goAdjacent = (nav: ReaderNav, direction: 'prevId' | 'nextId'): void => {
-  const target = adjacentArticleIds()[direction];
-  if (target !== null) nav.onNavigate(nav.articleUrl(target));
-};
 
 function ToolbarButton(props: {
   label: string;
@@ -86,14 +81,14 @@ function ReaderNavButtons(props: { nav: ReaderNav }): JSX.Element {
       <ToolbarButton
         label={t('reader.prevArticle')}
         disabled={adjacentArticleIds().prevId === null}
-        onClick={() => goAdjacent(props.nav, 'prevId')}
+        onClick={() => goToAdjacentArticle(props.nav, 'prevId')}
       >
         <Icon name="chevron-up" size={18} />
       </ToolbarButton>
       <ToolbarButton
         label={t('reader.nextArticle')}
         disabled={adjacentArticleIds().nextId === null}
-        onClick={() => goAdjacent(props.nav, 'nextId')}
+        onClick={() => goToAdjacentArticle(props.nav, 'nextId')}
       >
         <Icon name="chevron-down" size={18} />
       </ToolbarButton>

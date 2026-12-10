@@ -143,6 +143,8 @@ export const enDict: Dict = {
     markUnread: 'Mark as unread',
     prevArticle: 'Previous article',
     nextArticle: 'Next article',
+    pullForNext: 'Pull up for the next article',
+    releaseForNext: 'Release for the next article',
     backToList: 'Back to article list',
     articleActions: 'Article actions',
     saveToLater: 'Save to Read Later',
