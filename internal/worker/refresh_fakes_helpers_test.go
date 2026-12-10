@@ -203,5 +203,5 @@ func (p *fakeFeedParser) ParseFeed(body []byte, baseURL string) (domain.ParsedFe
 func parsedEntry(t *testing.T, raw string, title string) domain.ParsedFeedEntry {
 	t.Helper()
 
-	return domain.ParsedFeedEntry{URL: testURL(t, raw), Title: title}
+	return domain.ParsedFeedEntry{URL: ptrTo(testURL(t, raw)), Title: title}
 }

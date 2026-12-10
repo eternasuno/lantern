@@ -19,10 +19,52 @@ import {
   mount,
   setupInteractions,
 } from './support/list-helpers';
-import { makePage, uuid } from './support/state-fixture';
+import { makeItem, makePage, uuid } from './support/state-fixture';
 import { installResizeObserver, sizeScroller } from './support/virtual-helpers';
 
 setupInteractions();
+
+it('only opens the reader on plain click for a feed item without a URL', () => {
+  const article = {
+    ...makeItem({ id: uuid(21), feedId: uuid(1001) }),
+    kind: 'feed' as const,
+    url: undefined,
+  };
+  const navigate = vi.fn();
+  const openTab = vi.spyOn(window, 'open').mockReturnValue(null);
+  const container = mount(() => (
+    <ArticleRow
+      row={article}
+      scope={{ kind: 'all' }}
+      unreadOnly={false}
+      active={false}
+      onNavigate={navigate}
+    />
+  ));
+  const link = container.querySelector('a');
+  if (link === null) throw new Error('Missing article row link');
+
+  for (const event of [
+    new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+    }),
+    new MouseEvent('auxclick', {
+      bubbles: true,
+      cancelable: true,
+      button: 1,
+    }),
+  ]) {
+    link.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  }
+  expect(openTab).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+
+  link.click();
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(`/all/${article.id}?all`);
+});
 
 const makeFeed = (overrides: Partial<Feed> = {}): Feed => ({
   id: 'f1',

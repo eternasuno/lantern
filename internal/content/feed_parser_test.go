@@ -1,6 +1,8 @@
 package content
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"testing"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -94,5 +96,27 @@ func TestParseFeedTitleFallsBackToHost(t *testing.T) {
 	untitled := parseFeed(t, body, "")
 	if untitled.Title != "Untitled" {
 		t.Fatalf("expected title %q, got %q", "Untitled", untitled.Title)
+	}
+}
+
+func TestParseFeedKeepsTitleOnlyEntryWithoutBaseURL(t *testing.T) {
+	t.Parallel()
+
+	const body = `<rss version="2.0"><channel><title>Feed</title>
+  <item><title>Title only</title></item>
+</channel></rss>`
+	feed := parseFeed(t, body, "")
+	if len(feed.Entries) != 1 {
+		t.Fatalf("entry count = %d, want 1", len(feed.Entries))
+	}
+
+	entry := feed.Entries[0]
+	if entry.Title != "Title only" || entry.URL != nil {
+		t.Fatalf("expected a title-only entry, got %+v", entry)
+	}
+
+	wantGUID := fmt.Sprintf("%x", sha256.Sum256([]byte("Title only\x00")))
+	if entry.GUID == nil || *entry.GUID != wantGUID {
+		t.Fatalf("expected entry GUID %q, got %+v", wantGUID, entry)
 	}
 }

@@ -57,7 +57,7 @@ export interface SavedPageUnreadCount {
 export interface FeedItem {
   id: string;
   feedId: string;
-  url: string;
+  url?: string;
   title: string;
   description?: string;
   content?: string;

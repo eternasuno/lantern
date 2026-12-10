@@ -58,6 +58,86 @@ it('starts a feed item in its feed reader mode and extracts automatically', asyn
   expect(state.extracting()).toBe(false);
 });
 
+it('keeps a feed item without a URL in default mode even in an extracted feed', async () => {
+  const { api, state } = ctx;
+  const feedId = uuid(1001);
+  const article = makeItem({
+    id: uuid(1007),
+    feedId,
+    read: true,
+    url: undefined,
+  });
+  const scope = { kind: 'feed', feedId } as const;
+  await ctx.queueLoadedLibrary({
+    scope,
+    items: [article],
+    feeds: [makeFeed({ id: feedId, readerMode: 'extracted' })],
+  });
+  vi.mocked(api.feedItemsApi.getById).mockResolvedValueOnce(article);
+
+  await state.openArticleByRoute(scope, article.id);
+  expect(state.displayMode()).toBe('default');
+  await state.toggleExtractedMode();
+  expect(state.displayMode()).toBe('default');
+  state.toggleEmbeddedMode();
+  expect(state.displayMode()).toBe('default');
+  expect(api.feedItemsApi.extract).not.toHaveBeenCalled();
+});
+
+it.each([
+  { mode: 'embedded', sameUrl: true },
+  { mode: 'embedded', sameUrl: false },
+  { mode: 'extracted', sameUrl: true },
+  { mode: 'extracted', sameUrl: false },
+] as const)(
+  'drops $mode mode after the open item loses its URL (restores original URL: $sameUrl)',
+  async ({ mode, sameUrl }) => {
+    const { api, state } = ctx;
+    const feedId = uuid(1001);
+    const scope = { kind: 'feed', feedId } as const;
+    const article = makeItem({ id: uuid(1007), feedId, read: true });
+    vi.mocked(api.feedItemsApi.getById).mockResolvedValueOnce(article);
+    await ctx.queueLoadedLibrary({
+      scope,
+      items: [article],
+      feeds: [makeFeed({ id: feedId })],
+    });
+    await state.openArticleByRoute(scope, article.id);
+
+    if (mode === 'embedded') {
+      state.toggleEmbeddedMode();
+    } else {
+      vi.mocked(api.feedItemsApi.extract).mockResolvedValueOnce({
+        ...article,
+        extractedContent: '<p>Extracted body</p>',
+      });
+      await state.toggleExtractedMode();
+    }
+
+    expect(state.displayMode()).toBe(mode);
+
+    vi.mocked(api.feedItemsApi.getById).mockResolvedValueOnce({
+      ...article,
+      url: undefined,
+    });
+    await state.refreshOpenArticle(() => true);
+    expect(state.openArticle()?.id).toBe(article.id);
+    expect(state.openArticle()?.url).toBeUndefined();
+    expect(state.displayMode()).toBe('default');
+
+    const url = sameUrl ? article.url : 'https://example.com/refreshed';
+    vi.mocked(api.feedItemsApi.getById).mockResolvedValueOnce({
+      ...article,
+      url,
+    });
+    await state.refreshOpenArticle(() => true);
+    expect(state.openArticle()?.id).toBe(article.id);
+    expect(state.openArticle()?.url).toBe(url);
+    expect(state.openArticle()).not.toHaveProperty('extractedContent');
+    expect(state.displayMode()).toBe('default');
+  }
+);
+
 it('renders article text immediately and commits feed readerMode once sidebar resolves', async () => {
   const { state, solid } = ctx;
   const sidebarPending = deferSidebar(ctx.api, {

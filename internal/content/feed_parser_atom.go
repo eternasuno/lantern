@@ -53,14 +53,12 @@ func (p *Parser) parseAtomEntries(
 		}
 
 		guid := entryGUID(entry.ID)
-		entryURL, ok := atomEntryURL(base, entry.Links, guid)
-		if !ok {
-			continue
-		}
+		entryURL := atomEntryURL(base, entry.Links, guid)
 
 		item, keep, err := p.buildBudgetedEntry(
 			guid,
 			entryURL,
+			base,
 			entry.Title,
 			utcOptional(entry.PublishedParsed),
 			atomTextHTML(entry.Summary, attrTypeAt(scan.summaryTypes, index)),
@@ -98,15 +96,15 @@ func atomContentHTML(content *atom.Content, contentType string) string {
 	return atomTextHTML(content.Value, contentType)
 }
 
-func atomEntryURL(base *url.URL, links []*atom.Link, guid *string) (domain.NormalizedURL, bool) {
+func atomEntryURL(base *url.URL, links []*atom.Link, guid *string) *domain.NormalizedURL {
 	for rank := atomHTMLAlternate; rank <= atomOtherAlternate; rank++ {
 		for _, link := range links {
 			if atomAlternateRank(link) != rank {
 				continue
 			}
 
-			if entryURL, ok := normalizedEntryURL(base, link.Href); ok {
-				return entryURL, true
+			if entryURL := normalizedEntryURL(base, link.Href); entryURL != nil {
+				return entryURL
 			}
 		}
 	}

@@ -7,7 +7,7 @@ Independent read-later pages added via URL, browser bookmarklet, or copied from 
 - `SP-ID-1`: Saved pages are unique per normalized URL (`CM-URL`). Saving a feed item copies its metadata/content into a new unread saved page; subsequent edits, retention pruning, or unsubscribing on the feed side never affect the saved page.
 - `SP-ADD-1`: Adding a URL checks duplicates by normalized URL before fetching (`CM-FETCH-1`). No save entry point navigates. On duplicate (`409 SavedPageAlreadyExists`), every entry point (dialog, `/save`, feed item) shows toast `该文章已在稍后阅读中` instead of an error and stays where it is.
 - `SP-ADD-2`: Stored `url` is the submitted normalized URL (not a redirect target). Fetch/extract failure or empty content saves nothing.
-- `SP-SAVE-1`: Saving a feed item reuses `extractedContent`, else feed `content`, and fetches (`CM-FETCH-1`) only when the item has neither. Missing item fails `404 FeedItemNotFound`.
+- `SP-SAVE-1`: Saving a feed item reuses `extractedContent`, else feed `content`, and fetches (`CM-FETCH-1`) only when the item has neither. Missing item fails `404 FeedItemNotFound`; an item without a URL fails `400 FeedItemUrlMissing` (saved pages require a URL).
 - `SP-LIST-1`: The saved-page snapshot is a flat list of IDs in `id DESC` order (`CM-PAGE-1`). In an active `稍后阅读` list, prepend the newly saved page’s ID, deduplicate by ID, and cache its record.
 - `SP-LIMIT-1`: At most `10000` saved pages. Creating a page beyond the cap fails with `400 SavedPageLimitExceeded` across all save entry points. A duplicate URL takes precedence (`SP-ADD-1`). Existing pages are never deleted automatically to make room.
 - `SP-READ-1`: Marking read/unread (`PATCH`, `POST /read`, `POST /read-all`) is idempotent; unknown IDs succeed with no change.
@@ -29,7 +29,7 @@ Independent read-later pages added via URL, browser bookmarklet, or copied from 
 | GET | `/api/saved-pages/unread-count` | — | `200 { count, boundary }` | `SavedPageRepositoryError` 500 |
 | GET | `/api/saved-pages/:id` | `id` | `200 { item \| null }` | `SavedPageRepositoryError` 500 |
 | POST | `/api/saved-pages` | `{ url }` | `201 { item }` | `InvalidPageUrl` 400, `SavedPageLimitExceeded` 400, `SavedPageAlreadyExists` 409 `{ id, url }`, `CM-FETCH` 422, `TooManyRequests` 429, 500 |
-| POST | `/api/feed-items/:id/save` | `id` | `201 { item }` | `FeedItemNotFound` 404, `SavedPageLimitExceeded` 400, `SavedPageAlreadyExists` 409 `{ id, url }`, `CM-FETCH` 422, `TooManyRequests` 429, 500 |
+| POST | `/api/feed-items/:id/save` | `id` | `201 { item }` | `FeedItemNotFound` 404, `FeedItemUrlMissing` 400, `SavedPageLimitExceeded` 400, `SavedPageAlreadyExists` 409 `{ id, url }`, `CM-FETCH` 422, `TooManyRequests` 429, 500 |
 | PATCH | `/api/saved-pages/:id` | `{ read }` | `204` | `SavedPageRepositoryError` 500 |
 | POST | `/api/saved-pages/read` | `{ ids }` | `204` | `SavedPageRepositoryError` 500 |
 | POST | `/api/saved-pages/read-all` | `{ before }` | `204` | `RequestFailed` 400, `SavedPageRepositoryError` 500 |

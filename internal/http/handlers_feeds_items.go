@@ -10,7 +10,7 @@ import (
 type feedItemJSON struct {
 	ID               string  `json:"id"`
 	FeedID           string  `json:"feedId"`
-	URL              string  `json:"url"`
+	URL              *string `json:"url,omitempty"`
 	Title            string  `json:"title"`
 	Description      *string `json:"description,omitempty"`
 	Content          *string `json:"content,omitempty"`
@@ -23,7 +23,7 @@ func toFeedItemJSON(item domain.FeedItem) feedItemJSON {
 	return feedItemJSON{
 		ID:               item.ID,
 		FeedID:           item.FeedID,
-		URL:              item.URL.RedactedString(),
+		URL:              toPtr(item.URL, domain.NormalizedURL.RedactedString),
 		Title:            item.Title,
 		Description:      item.Description,
 		Content:          item.Content,

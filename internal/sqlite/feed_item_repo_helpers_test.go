@@ -21,7 +21,7 @@ func addSnapshotItems(t *testing.T, store *Store, feed domain.Feed, seqs ...uint
 
 	items := make([]domain.FeedItem, len(seqs))
 	for i, id := range snapshotTestIDs(seqs...) {
-		items[i] = domain.FeedItem{ID: id, FeedID: feed.ID, URL: mustURL(t, "https://example.com/items/"+id), Title: feed.Title}
+		items[i] = domain.FeedItem{ID: id, FeedID: feed.ID, URL: mustItemURL(t, "https://example.com/items/"+id), Title: feed.Title}
 	}
 
 	seedFeedItems(t, store, feed, items)

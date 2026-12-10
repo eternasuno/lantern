@@ -12,6 +12,14 @@ func selectionTestID(value int) string {
 	return fmt.Sprintf("id-%03d", value)
 }
 
+func mustSelectionURL(t *testing.T, raw string) *NormalizedURL {
+	t.Helper()
+
+	parsed := mustURL(t, raw)
+
+	return &parsed
+}
+
 func selectionStoredRefs(t *testing.T, letters []string) []StoredRef {
 	t.Helper()
 
@@ -19,7 +27,7 @@ func selectionStoredRefs(t *testing.T, letters []string) []StoredRef {
 	for i, letter := range letters {
 		refs[i] = StoredRef{
 			ID:  selectionTestID(len(letters) - i),
-			URL: mustURL(t, "https://example.com/"+letter),
+			URL: mustSelectionURL(t, "https://example.com/"+letter),
 		}
 	}
 
@@ -32,7 +40,7 @@ func selectionEntries(t *testing.T, letters []string) []ParsedFeedEntry {
 	entries := make([]ParsedFeedEntry, len(letters))
 	for i, letter := range letters {
 		entries[i] = ParsedFeedEntry{
-			URL:   mustURL(t, "https://example.com/"+letter),
+			URL:   mustSelectionURL(t, "https://example.com/"+letter),
 			Title: letter,
 		}
 	}
@@ -104,9 +112,9 @@ func TestPlanFeedSyncAssignsNewestFirstLargestIDs(t *testing.T) {
 	description := "  keep me  "
 	blank := "   "
 	entries := []ParsedFeedEntry{
-		{URL: mustURL(t, "https://example.com/a"), Title: "  Alpha  ", Description: &description, Content: &blank, PublishedAt: &published},
-		{URL: mustURL(t, "https://example.com/b"), Title: "   ", Description: &blank},
-		{URL: mustURL(t, "https://example.com/c"), Title: "Gamma"},
+		{URL: mustSelectionURL(t, "https://example.com/a"), Title: "  Alpha  ", Description: &description, Content: &blank, PublishedAt: &published},
+		{URL: mustSelectionURL(t, "https://example.com/b"), Title: "   ", Description: &blank},
+		{URL: mustSelectionURL(t, "https://example.com/c"), Title: "Gamma"},
 	}
 
 	plan := PlanFeedSync("feed-7", entries, nil, 5, selectionCounter(500))
@@ -159,11 +167,11 @@ func TestPlanFeedSyncAssignsNewestFirstLargestIDs(t *testing.T) {
 
 func TestPlanFeedSyncKeepsFirstDuplicateSourceEntry(t *testing.T) {
 	entries := []ParsedFeedEntry{
-		{URL: mustURL(t, "https://example.com/d"), Title: "d-first"},
-		{URL: mustURL(t, "https://example.com/d"), Title: "d-second"},
-		{URL: mustURL(t, "https://example.com/c"), Title: "c"},
-		{URL: mustURL(t, "https://example.com/b"), Title: "b"},
-		{URL: mustURL(t, "https://example.com/a"), Title: "a"},
+		{URL: mustSelectionURL(t, "https://example.com/d"), Title: "d-first"},
+		{URL: mustSelectionURL(t, "https://example.com/d"), Title: "d-second"},
+		{URL: mustSelectionURL(t, "https://example.com/c"), Title: "c"},
+		{URL: mustSelectionURL(t, "https://example.com/b"), Title: "b"},
+		{URL: mustSelectionURL(t, "https://example.com/a"), Title: "a"},
 	}
 
 	plan := PlanFeedSync("feed-1", entries, nil, 3, selectionCounter(100))
@@ -200,8 +208,8 @@ func TestPlanFeedSyncPrunesUnlistedStoredItems(t *testing.T) {
 }
 
 func TestPlanFeedSyncMatchesGUIDAndNormalizesUpdates(t *testing.T) {
-	oldURL := mustURL(t, "https://example.com/old")
-	newURL := mustURL(t, "https://example.com/new")
+	oldURL := mustSelectionURL(t, "https://example.com/old")
+	newURL := mustSelectionURL(t, "https://example.com/new")
 	published := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 	stored := []StoredRef{{ID: "id-001", GUID: strPtr("g1"), URL: oldURL}}
 	entries := []ParsedFeedEntry{{
@@ -229,8 +237,8 @@ func TestPlanFeedSyncMatchesGUIDAndNormalizesUpdates(t *testing.T) {
 }
 
 func TestPlanFeedSyncDeduplicatesByIdentity(t *testing.T) {
-	sharedURL := mustURL(t, "https://example.com/shared")
-	otherURL := mustURL(t, "https://example.com/other")
+	sharedURL := mustSelectionURL(t, "https://example.com/shared")
+	otherURL := mustSelectionURL(t, "https://example.com/other")
 	entries := []ParsedFeedEntry{
 		{GUID: strPtr("g1"), URL: sharedURL, Title: "first g1"},
 		{GUID: strPtr("g1"), URL: otherURL, Title: "duplicate g1"},
@@ -248,7 +256,7 @@ func TestPlanFeedSyncDeduplicatesByIdentity(t *testing.T) {
 }
 
 func TestPlanFeedSyncMatchesGUIDOrUnclaimedLegacyURL(t *testing.T) {
-	url := mustURL(t, "https://example.com/shared")
+	url := mustSelectionURL(t, "https://example.com/shared")
 	legacy := StoredRef{ID: "id-003", URL: url}
 	olderLegacy := StoredRef{ID: "id-001", URL: url}
 	withGUID := StoredRef{ID: "id-002", GUID: strPtr("g1"), URL: url}
@@ -308,6 +316,44 @@ func TestPlanFeedSyncMatchesGUIDOrUnclaimedLegacyURL(t *testing.T) {
 				t.Fatalf("deleteIDs = %v, want %v", plan.DeleteIDs, tc.wantDelete)
 			}
 		})
+	}
+}
+
+func TestPlanFeedSyncMatchesURLLessEntryByGUID(t *testing.T) {
+	entry := ParsedFeedEntry{GUID: strPtr("g1"), Title: "one"}
+	for _, tc := range []struct {
+		name string
+		url  *NormalizedURL
+	}{
+		{name: "stored URL present", url: mustSelectionURL(t, "https://example.com/old")},
+		{name: "stored URL absent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := []StoredRef{{ID: "id-001", GUID: strPtr("g1"), URL: tc.url}}
+			plan := PlanFeedSync("feed-1", []ParsedFeedEntry{entry}, stored, 1, selectionCounter(100))
+			if len(plan.NewItems) != 0 || len(plan.DeleteIDs) != 0 || len(plan.Updates) != 1 {
+				t.Fatalf("plan = %+v, want only one update", plan)
+			}
+
+			update := plan.Updates[0]
+			if update.ID != stored[0].ID || !equalSelectionGUID(update.GUID, entry.GUID) || update.URL != nil {
+				t.Fatalf("update = %+v, want stored ID %q, GUID g1 and nil URL", update, stored[0].ID)
+			}
+		})
+	}
+}
+
+func TestPlanFeedSyncDoesNotMatchURLLessEntryToLegacyItem(t *testing.T) {
+	entry := ParsedFeedEntry{GUID: strPtr("g1"), Title: "one"}
+	stored := []StoredRef{{ID: "id-001", URL: mustSelectionURL(t, "https://example.com/old")}}
+	plan := PlanFeedSync("feed-1", []ParsedFeedEntry{entry}, stored, 2, selectionCounter(100))
+	if len(plan.Updates) != 0 || len(plan.DeleteIDs) != 0 || len(plan.NewItems) != 1 {
+		t.Fatalf("plan = %+v, want only one insertion", plan)
+	}
+
+	item := plan.NewItems[0]
+	if !equalSelectionGUID(item.GUID, entry.GUID) || item.URL != nil {
+		t.Fatalf("new item = %+v, want GUID g1 and nil URL", item)
 	}
 }
 

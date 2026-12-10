@@ -55,7 +55,7 @@ type FeedUnreadCount struct {
 type FeedItem struct {
 	ID               string
 	FeedID           string
-	URL              NormalizedURL
+	URL              *NormalizedURL
 	Title            string
 	Description      *string
 	Content          *string
@@ -64,11 +64,11 @@ type FeedItem struct {
 	Read             bool
 }
 
-// StoredRef is a stored feed item's identity: GUID when present, else URL.
+// StoredRef is a stored feed item's identity: GUID when present, else URL. URL is nil for items without a link.
 type StoredRef struct {
 	ID   string
 	GUID *string
-	URL  NormalizedURL
+	URL  *NormalizedURL
 }
 
 // NewFeedItem is a feed item a sync imports; it starts unread with no extracted content.
@@ -76,7 +76,7 @@ type NewFeedItem struct {
 	ID          string
 	FeedID      string
 	GUID        *string
-	URL         NormalizedURL
+	URL         *NormalizedURL
 	Title       string
 	Description *string
 	Content     *string
@@ -87,7 +87,7 @@ type NewFeedItem struct {
 type FeedItemSourceUpdate struct {
 	ID          string
 	GUID        *string
-	URL         NormalizedURL
+	URL         *NormalizedURL
 	Title       string
 	Description *string
 	Content     *string
@@ -102,7 +102,7 @@ type FeedSyncPlan struct {
 
 type ParsedFeedEntry struct {
 	GUID        *string
-	URL         NormalizedURL
+	URL         *NormalizedURL
 	Title       string
 	Description *string
 	Content     *string

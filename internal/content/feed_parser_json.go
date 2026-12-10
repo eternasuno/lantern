@@ -50,14 +50,15 @@ func (p *Parser) parseJSONItems(
 
 	for _, item := range items {
 		guid := jsonItemGUID(item.ID)
-		entryURL, ok := entryURLWithGUID(base, item.URL, guid)
-		if !ok {
-			continue
+		entryURL := normalizedEntryURL(base, item.URL)
+		if entryURL == nil {
+			entryURL = guidEntryURL(guid)
 		}
 
 		entry, keep, err := p.buildBudgetedEntry(
 			guid,
 			entryURL,
+			base,
 			item.Title,
 			parseDate(item.DatePublished),
 			html.EscapeString(item.Summary),

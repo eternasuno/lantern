@@ -184,6 +184,37 @@ describe('error mapping', () => {
   });
 });
 
+describe('optional article URLs', () => {
+  it('accepts a feed item whose URL is omitted', async () => {
+    const { url: _, ...item } = ITEM_OK;
+    fetchMock.mockResolvedValueOnce(jsonResponse({ item }));
+
+    await expect(feedItemsApi.getById(item.id)).resolves.toStrictEqual(item);
+  });
+
+  it.each([null, '', 'ftp://example.com/post'])(
+    'rejects a feed item with URL %s',
+    async (url) => {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ item: { ...ITEM_OK, url } })
+      );
+
+      await expect(feedItemsApi.getById(ITEM_OK.id)).rejects.toMatchObject({
+        code: 'InvalidResponse',
+      });
+    }
+  );
+
+  it('rejects a saved page whose URL is omitted', async () => {
+    const { url: _, ...item } = PAGE_OK;
+    fetchMock.mockResolvedValueOnce(jsonResponse({ item }));
+
+    await expect(savedPagesApi.getById(item.id)).rejects.toMatchObject({
+      code: 'InvalidResponse',
+    });
+  });
+});
+
 describe('URL and extraction validation', () => {
   it('rejects invalid port URL across endpoints', async () => {
     const url = 'http://127.0.0.1:99999/x';

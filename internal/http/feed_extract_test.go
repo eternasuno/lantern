@@ -61,6 +61,26 @@ func TestFeedItemExtract(t *testing.T) {
 	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+failing.ID+"/extract", nil), http.StatusUnprocessableEntity, "ArticleExtractorError")
 }
 
+func TestFeedItemExtractRejectsMissingURL(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	feed := h.seedFeed("Feed", "https://feeds.example.com/rss", nil)
+	bare := h.seedItem(feed.ID, "", nil)
+	cached := h.seedItem(feed.ID, "", func(item *domain.FeedItem) {
+		item.ExtractedContent = strPtr("<p>cached</p>")
+	})
+
+	for _, item := range []domain.FeedItem{bare, cached} {
+		recorder := h.authed(http.MethodPost, "/api/feed-items/"+item.ID+"/extract", nil)
+		requireAPIError(t, recorder, http.StatusBadRequest, "FeedItemUrlMissing")
+	}
+
+	if h.extractor.calls != 0 {
+		t.Fatalf("webpage extract calls = %d, want none", h.extractor.calls)
+	}
+}
+
 func TestFeedItemExtractReturnsFirstStoredContent(t *testing.T) {
 	t.Parallel()
 
@@ -95,7 +115,7 @@ func TestFeedItemExtractReturnsFirstStoredContent(t *testing.T) {
 
 	// Simulate an independent worker winning the race before extract finishes.
 	const firstContent = "<p>first</p>"
-	first, err := h.db.FeedItems().SaveExtractedContentIfEmpty(context.Background(), item.ID, item.URL, firstContent)
+	first, err := h.db.FeedItems().SaveExtractedContentIfEmpty(context.Background(), item.ID, *item.URL, firstContent)
 	close(release)
 	wg.Wait()
 
@@ -144,7 +164,7 @@ func TestFeedItemExtractReturnsCurrentItemAfterURLChange(t *testing.T) {
 
 	var resp itemResponse[feedItemJSON]
 	decodeBody(t, recorder, &resp)
-	if resp.Item == nil || resp.Item.ID != item.ID || resp.Item.URL != newURL || resp.Item.ExtractedContent != nil {
+	if resp.Item == nil || resp.Item.ID != item.ID || resp.Item.URL == nil || *resp.Item.URL != newURL || resp.Item.ExtractedContent != nil {
 		t.Fatalf("response item = %+v, want the same item at %s with no cache", resp.Item, newURL)
 	}
 

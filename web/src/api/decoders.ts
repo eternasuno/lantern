@@ -189,7 +189,7 @@ export const isFeedItem: TypeGuard<FeedItem> = (value): value is FeedItem =>
   isRecord(value) &&
   isString(value.id) &&
   isString(value.feedId) &&
-  isServerHttpUrl(value.url) &&
+  (value.url === undefined || isServerHttpUrl(value.url)) &&
   isString(value.title) &&
   isOptionalString(value.description) &&
   isOptionalString(value.content) &&

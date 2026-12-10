@@ -20,6 +20,7 @@ export const zhErrors = {
   FeedAlreadyExists: '该订阅已存在',
   FeedItemBudgetExceeded: '订阅源数量与每源保留篇数的乘积不能超过 10000',
   FeedItemNotFound: '文章不存在，可能已被删除',
+  FeedItemUrlMissing: '这篇文章没有原文链接',
   FeedRepositoryError: '暂时无法访问订阅，请稍后重试',
   FeedItemRepositoryError: '暂时无法访问订阅文章，请稍后重试',
   InvalidOpml: '无法解析 OPML 文件，请确认格式正确',

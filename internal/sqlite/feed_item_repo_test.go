@@ -35,8 +35,8 @@ func TestFeedItemStoredRefsAndRetention(t *testing.T) {
 	feed := createFeed(t, store, "Example", nil)
 
 	items := []domain.FeedItem{
-		{ID: domain.NewID(), URL: mustURL(t, "https://example.com/first"), Title: "First"},
-		{ID: domain.NewID(), URL: mustURL(t, "https://user:secret@example.com/second"), Title: "Second"},
+		{ID: domain.NewID(), URL: mustItemURL(t, "https://example.com/first"), Title: "First"},
+		{ID: domain.NewID(), URL: mustItemURL(t, "https://user:secret@example.com/second"), Title: "Second"},
 	}
 	seedFeedItems(t, store, feed, items)
 
@@ -49,11 +49,11 @@ func TestFeedItemStoredRefsAndRetention(t *testing.T) {
 		t.Fatalf("stored refs = %d, want 2", len(refs))
 	}
 
-	if refs[0].ID != items[1].ID || refs[0].URL.Raw() != items[1].URL.Raw() {
+	if refs[0].ID != items[1].ID || refs[0].URL == nil || *refs[0].URL != *items[1].URL {
 		t.Fatalf("first stored ref = %+v", refs[0])
 	}
 
-	if refs[1].ID != items[0].ID || refs[1].URL.Raw() != items[0].URL.Raw() {
+	if refs[1].ID != items[0].ID || refs[1].URL == nil || *refs[1].URL != *items[0].URL {
 		t.Fatalf("second stored ref = %+v", refs[1])
 	}
 

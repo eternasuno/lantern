@@ -4,16 +4,14 @@
  * `RD-NAV-1`, `RD-WEBPAGE-1`).
  */
 
-import { createSignal, flush } from 'solid-js';
+import { createMemo, createSignal, flush } from 'solid-js';
 import { type FeedItem, feedItemsApi, type ReaderMode } from '../api';
 import { showToast } from '../ui';
 import { errorText } from './errorText';
-import type { LibraryArticle } from './library';
 import * as library from './library';
 import { refreshArticleSnapshot } from './library-mark-all';
 import { articleKindOf, recordSnapshot } from './library-store';
-import type { ReadTarget } from './read-sync';
-import { targetOf } from './read-sync';
+import { type ReadTarget, targetOf } from './read-sync';
 import { readRevision } from './read-sync-state';
 import { fetchArticle } from './read-sync-transport';
 import { clearReaderSaveState } from './reader-save';
@@ -24,21 +22,47 @@ import * as sidebar from './sidebar';
 const [openArticleId, setOpenArticleId] = createSignal<string | null>(null);
 const [articleMissing, setArticleMissing] = createSignal(false);
 const [loadingArticle, setLoadingArticle] = createSignal(false);
-/** The current reader view: a stored starting mode or the temporary embedded webpage. */
 type DisplayMode = ReaderMode | 'embedded';
 
-const [displayMode, setDisplayMode] = createSignal<DisplayMode>('default');
+const [requestedMode, setRequestedMode] = createSignal<{
+  mode: DisplayMode;
+  url: string | undefined;
+}>({ mode: 'default', url: undefined }, { name: 'readerRequestedMode' });
 const [extracting, setExtracting] = createSignal(false);
 
 export { saveFeedItemToLater } from './reader-save';
 export { displayMode, extracting, loadingArticle, openArticleId };
 
 /** Derived from the single article record store; no separate copy or cross-store listener. */
-export const openArticle = (): LibraryArticle | null => {
+export const openArticle = (): library.LibraryArticle | null => {
   const id = openArticleId();
   if (id === null || articleMissing()) return null;
 
   return library.articleById(id);
+};
+
+const activeMode = createMemo<{
+  request: ReturnType<typeof requestedMode>;
+  mode: DisplayMode;
+}>(
+  (previous) => {
+    const request = requestedMode();
+    const url = openArticle()?.url;
+    // Once invalidated, a request stays inactive even if its URL returns.
+    const mode = previous?.request === request ? previous.mode : request.mode;
+
+    return {
+      request,
+      mode: url !== undefined && url === request.url ? mode : 'default',
+    };
+  },
+  { name: 'readerActiveMode' }
+);
+
+const displayMode = (): DisplayMode => activeMode().mode;
+
+const setDisplayMode = (mode: DisplayMode, article = openArticle()): void => {
+  setRequestedMode({ mode, url: article?.url });
 };
 
 /** `RD-ARTICLE-1`: latest navigation always wins; stale responses are discarded. */
@@ -55,20 +79,16 @@ let inFlightExtract: {
 const isStale = (requestGeneration: number): boolean =>
   requestGeneration !== generation;
 
-const hasKnownFeed = (article: LibraryArticle | null): boolean =>
-  article !== null &&
-  article.kind === 'feed' &&
-  sidebar.feeds().some((feed) => feed.id === article.feedId);
+const isLinklessFeedItem = (article: library.LibraryArticle | null): boolean =>
+  article?.kind === 'feed' && article.url === undefined;
 
-/**
- * `RD-MODE-1`: saved pages start in `default`; feed items start in their feed's stored mode.
- */
+/** `RD-MODE-1`: only feed items with a URL use their feed's stored mode. */
 const startingMode = (
   scope: LibraryScope,
-  article: LibraryArticle | null
+  article: library.LibraryArticle | null
 ): ReaderMode => {
   if (scope.kind === 'later') return 'default';
-  if (article === null || article.kind === 'later') return 'default';
+  if (article?.kind !== 'feed' || article.url === undefined) return 'default';
 
   return (
     sidebar.feeds().find((feed) => feed.id === article.feedId)?.readerMode ??
@@ -88,26 +108,11 @@ const clearOpenArticle = (): void => {
   flush();
 };
 
-const showOpeningState = (
-  scope: LibraryScope,
-  articleId: string,
-  cached: LibraryArticle | null,
-  canCommitCached: boolean
-): void => {
-  inFlightExtract = null;
-  setOpenArticleId(articleId);
-  setArticleMissing(false);
-  setExtracting(false);
-  setDisplayMode(canCommitCached ? startingMode(scope, cached) : 'default');
-  setLoadingArticle(true);
-  flush();
-};
-
 const loadArticle = async (
   scope: LibraryScope,
   articleId: string,
   requestGeneration: number
-): Promise<LibraryArticle | null | undefined> => {
+): Promise<library.LibraryArticle | null | undefined> => {
   const wasCached = library.articleById(articleId) !== null;
   for (;;) {
     const snapshot = recordSnapshot();
@@ -129,7 +134,7 @@ const loadOpeningArticle = async (
   scope: LibraryScope,
   articleId: string,
   requestGeneration: number
-): Promise<LibraryArticle | null | undefined> => {
+): Promise<library.LibraryArticle | null | undefined> => {
   try {
     return await loadArticle(scope, articleId, requestGeneration);
   } catch (error) {
@@ -144,50 +149,38 @@ const loadOpeningArticle = async (
 };
 
 export const toggleOpenArticleRead = async (
-  article: LibraryArticle,
+  article: library.LibraryArticle,
   nextRead: boolean
 ): Promise<void> => {
   await library.toggleArticleRead(article, nextRead);
 };
 
-const markOpenedRead = async (article: LibraryArticle): Promise<void> => {
-  if (article.read) return;
-
-  await toggleOpenArticleRead(article, true);
+const markOpenedRead = async (
+  article: library.LibraryArticle
+): Promise<void> => {
+  if (!article.read) await toggleOpenArticleRead(article, true);
 };
 
 const resolveInitialMode = async (
   scope: LibraryScope,
-  article: LibraryArticle,
-  requestGeneration: number,
-  alreadyCommitted: boolean
-): Promise<ReaderMode | null> => {
-  if (modeTouched) return null;
-  if (alreadyCommitted) return startingMode(scope, article);
+  article: library.LibraryArticle,
+  requestGeneration: number
+): Promise<void> => {
+  if (modeTouched) return;
 
   if (
     scope.kind !== 'later' &&
     article.kind === 'feed' &&
-    !hasKnownFeed(article)
+    article.url !== undefined &&
+    !sidebar.feeds().some((feed) => feed.id === article.feedId)
   ) {
     await sidebar.ensureFeeds();
-    if (isStale(requestGeneration) || modeTouched) return null;
+    if (isStale(requestGeneration) || modeTouched) return;
   }
 
-  const mode = startingMode(scope, article);
-  setDisplayMode(mode);
+  setDisplayMode(startingMode(scope, article), article);
   flush();
-  return mode;
 };
-
-const shouldAutoExtract = (
-  mode: ReaderMode | null,
-  article: LibraryArticle
-): boolean =>
-  !modeTouched &&
-  mode === 'extracted' &&
-  article.kind === 'feed' &&
-  !article.extractedContent;
 
 export const openArticleByRoute = async (
   scope: LibraryScope,
@@ -204,9 +197,13 @@ export const openArticleByRoute = async (
 
   library.retainReaderArticle(articleId);
   const cached = library.articleById(articleId);
-  const canCommitCached =
-    cached !== null && (cached.kind === 'later' || hasKnownFeed(cached));
-  showOpeningState(scope, articleId, cached, canCommitCached);
+  inFlightExtract = null;
+  setOpenArticleId(articleId);
+  setArticleMissing(false);
+  setExtracting(false);
+  setDisplayMode(startingMode(scope, cached), cached);
+  setLoadingArticle(true);
+  flush();
   const cachedRead = cached === null ? undefined : markOpenedRead(cached);
 
   const loaded = await loadOpeningArticle(scope, articleId, requestGeneration);
@@ -226,23 +223,17 @@ export const openArticleByRoute = async (
 
   const current = library.articleById(loaded.id) ?? loaded;
   const readPromise = cachedRead ?? markOpenedRead(current);
-  const mode = await resolveInitialMode(
-    scope,
-    current,
-    requestGeneration,
-    canCommitCached
-  );
+  await resolveInitialMode(scope, current, requestGeneration);
   await readPromise;
-  if (isStale(requestGeneration)) return;
+  if (isStale(requestGeneration) || modeTouched) return;
 
-  if (shouldAutoExtract(mode, current)) await extractCurrentFeedItem();
+  if (displayMode() === 'extracted') await extractCurrentFeedItem();
 };
-
-const shouldExtractCurrent = (article: LibraryArticle | null): boolean =>
-  article !== null && article.kind === 'feed' && !article.extractedContent;
 
 /** `RD-EXTRACT-1`: toggles the extracted view, extracting the open feed item when needed. */
 export const toggleExtractedMode = async (): Promise<void> => {
+  if (isLinklessFeedItem(openArticle())) return;
+
   modeTouched = true;
   if (displayMode() === 'extracted') {
     setDisplayMode('default');
@@ -254,13 +245,15 @@ export const toggleExtractedMode = async (): Promise<void> => {
   setDisplayMode('extracted');
   flush();
 
-  if (shouldExtractCurrent(openArticle())) await extractCurrentFeedItem();
+  await extractCurrentFeedItem();
 };
 
 /** `RD-WEBPAGE-1`: toggles the embedded external-page view. */
 export const toggleEmbeddedMode = (): void => {
+  if (isLinklessFeedItem(openArticle())) return;
+
   modeTouched = true;
-  setDisplayMode((mode) => (mode === 'embedded' ? 'default' : 'embedded'));
+  setDisplayMode(displayMode() === 'embedded' ? 'default' : 'embedded');
   flush();
 };
 
@@ -299,17 +292,24 @@ const finishExtraction = (requestGeneration: number, token: number): void => {
 const applyExtractionResult = (articleId: string, updated: FeedItem): void => {
   const record = library.articleById(articleId);
   const { extractedContent, url } = updated;
-  const canPatch = record?.url === url && typeof extractedContent === 'string';
+  const canPatch =
+    url !== undefined &&
+    record?.url === url &&
+    typeof extractedContent === 'string';
   if (canPatch) {
     library.patchArticleLocal(articleId, { extractedContent });
-  } else if (displayMode() === 'extracted') {
+  } else if (requestedMode().mode === 'extracted') {
     setDisplayMode('default');
   }
 };
 
 const extractCurrentFeedItem = async (): Promise<void> => {
   const article = openArticle();
-  if (article === null || article.kind !== 'feed') return;
+  const needsExtraction =
+    article?.kind === 'feed' &&
+    article.url !== undefined &&
+    !article.extractedContent;
+  if (!needsExtraction) return;
 
   const requestGeneration = generation;
   const token = beginExtraction(article.id);
@@ -323,15 +323,14 @@ const extractCurrentFeedItem = async (): Promise<void> => {
   } catch (error) {
     if (!isActiveExtraction(requestGeneration, token)) return;
 
-    if (displayMode() === 'extracted') setDisplayMode('default');
+    if (requestedMode().mode === 'extracted') setDisplayMode('default');
     showToast(errorText(error), 'error');
   } finally {
     finishExtraction(requestGeneration, token);
   }
 };
 
-/** `RD-NAV-1`: prev/next step through the snapshot IDs; both are disabled when the article is not
- * part of it. */
+/** `RD-NAV-1`: prev/next step through the snapshot IDs. */
 export const adjacentArticleIds = (): {
   prevId: string | null;
   nextId: string | null;
@@ -347,10 +346,7 @@ export const adjacentArticleIds = (): {
   };
 };
 
-/**
- * Re-fetches the open reader article when `covers` matches it, without resetting selection,
- * display mode, or auto-marking read.
- */
+/** Refreshes the selected record without marking it read. */
 export const refreshOpenArticle = async (
   covers: (target: ReadTarget) => boolean
 ): Promise<void> => {

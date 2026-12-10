@@ -63,36 +63,45 @@ func (s *KindleSender) feedItemArticle(
 		section = *folderName
 	}
 
+	body, currentURL := s.feedItemBody(ctx, *feed, *item)
+	var articleURL string
+	if currentURL != nil {
+		articleURL = currentURL.RedactedString()
+	}
+
 	return domain.KindleArticle{
 		ID:          item.ID,
 		IsSavedPage: false,
 		SourceTitle: feed.Title,
 		Section:     section,
-		URL:         item.URL.RedactedString(),
+		URL:         articleURL,
 		Title:       item.Title,
-		HTMLBody:    s.feedItemBody(ctx, *feed, *item),
+		HTMLBody:    body,
 		PublishedAt: item.PublishedAt,
 	}, true
 }
 
 // feedItemBody resolves the article HTML per KD-TEXT-1: the extracted mode prefers
-// cached or freshly extracted content, then fall back to the default content.
-func (s *KindleSender) feedItemBody(ctx context.Context, feed domain.Feed, item domain.FeedItem) string {
-	if feed.ReaderMode == domain.ReaderModeExtracted {
-		if extracted := s.extractedFeedItemBody(ctx, item); extracted != "" {
-			return extracted
-		}
+// cached or freshly extracted content, then falls back to the default content.
+func (s *KindleSender) feedItemBody(ctx context.Context, feed domain.Feed, item domain.FeedItem) (string, *domain.NormalizedURL) {
+	if feed.ReaderMode != domain.ReaderModeExtracted || item.URL == nil {
+		return defaultFeedItemBody(item), item.URL
 	}
 
-	return defaultFeedItemBody(item)
-}
-
-func (s *KindleSender) extractedFeedItemBody(ctx context.Context, item domain.FeedItem) string {
 	if item.ExtractedContent != nil {
-		return *item.ExtractedContent
+		if *item.ExtractedContent == "" {
+			return defaultFeedItemBody(item), item.URL
+		}
+
+		return *item.ExtractedContent, item.URL
 	}
 
-	return s.extractFeedItem(ctx, item)
+	body, currentURL := s.extractFeedItem(ctx, item)
+	if body == "" {
+		body = defaultFeedItemBody(item)
+	}
+
+	return body, currentURL
 }
 
 func defaultFeedItemBody(item domain.FeedItem) string {
@@ -107,27 +116,27 @@ func defaultFeedItemBody(item domain.FeedItem) string {
 	return ""
 }
 
-func (s *KindleSender) extractFeedItem(ctx context.Context, item domain.FeedItem) string {
-	extracted, err := s.webpageExtractor.ExtractWebpage(ctx, item.URL)
+func (s *KindleSender) extractFeedItem(ctx context.Context, item domain.FeedItem) (string, *domain.NormalizedURL) {
+	extracted, err := s.webpageExtractor.ExtractWebpage(ctx, *item.URL)
 	if err != nil {
-		return ""
+		return "", item.URL
 	}
 
-	stored, err := s.feedItems.SaveExtractedContentIfEmpty(ctx, item.ID, item.URL, extracted.Content)
+	stored, err := s.feedItems.SaveExtractedContentIfEmpty(ctx, item.ID, *item.URL, extracted.Content)
 	if err != nil {
 		logFailure(slog.LevelError, "save kindle extracted content failed", err, "item_id", item.ID)
 
-		return extracted.Content
+		return extracted.Content, item.URL
 	}
 
 	if stored == nil {
-		return ""
+		return "", item.URL
 	}
 
-	urlChanged := stored.URL.Raw() != item.URL.Raw()
-	if urlChanged || stored.ExtractedContent == nil {
-		return ""
+	urlUnchanged := stored.URL != nil && stored.URL.Raw() == item.URL.Raw()
+	if !urlUnchanged || stored.ExtractedContent == nil {
+		return "", stored.URL
 	}
 
-	return *stored.ExtractedContent
+	return *stored.ExtractedContent, stored.URL
 }

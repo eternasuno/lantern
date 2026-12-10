@@ -202,7 +202,11 @@ func (s *server) handleFeedItemSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) saveFeedItem(ctx context.Context, item *domain.FeedItem) (domain.SavedPage, error) {
-	if err := s.ensureSavedPageAbsent(ctx, item.URL); err != nil {
+	if item.URL == nil {
+		return domain.SavedPage{}, domain.NewError(domain.ErrFeedItemUrlMissing, nil)
+	}
+
+	if err := s.ensureSavedPageAbsent(ctx, *item.URL); err != nil {
 		return domain.SavedPage{}, err
 	}
 
@@ -217,7 +221,7 @@ func (s *server) saveFeedItem(ctx context.Context, item *domain.FeedItem) (domai
 func (s *server) savedPageFromFeedItem(ctx context.Context, item *domain.FeedItem) (domain.SavedPage, error) {
 	page := domain.SavedPage{
 		ID:          domain.NewID(),
-		URL:         item.URL,
+		URL:         *item.URL,
 		Title:       item.Title,
 		Description: item.Description,
 		PublishedAt: item.PublishedAt,
@@ -229,7 +233,7 @@ func (s *server) savedPageFromFeedItem(ctx context.Context, item *domain.FeedIte
 	case item.Content != nil:
 		page.Content = *item.Content
 	default:
-		article, err := s.extractWebpage(ctx, item.URL)
+		article, err := s.extractWebpage(ctx, page.URL)
 		if err != nil {
 			return domain.SavedPage{}, err
 		}
