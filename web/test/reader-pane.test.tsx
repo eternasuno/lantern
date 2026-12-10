@@ -13,10 +13,7 @@ import { FONT_FAMILIES } from '../src/components/articleTypography';
 import { ReaderStoredBody } from '../src/components/ReaderArticle';
 import { ReaderPane } from '../src/components/ReaderPane';
 import { ReaderToolbar } from '../src/components/ReaderToolbar';
-import {
-  deleteOpenArticle,
-  saveOpenArticle,
-} from '../src/components/readerActions';
+import { deleteOpenArticle } from '../src/components/readerActions';
 import { setLocale } from '../src/i18n';
 import * as state from '../src/state';
 import {
@@ -74,7 +71,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('keeps the URL-dependent toolbar and menu actions visible and disabled', async () => {
+it('keeps the URL-dependent toolbar and menu actions visible and disabled', () => {
   const article = { ...makeFeedArticle('i1'), url: undefined };
   const root = mount(() => (
     <ReaderToolbar article={article} nav={makeNav()} onDelete={vi.fn()} />
@@ -95,9 +92,6 @@ it('keeps the URL-dependent toolbar and menu actions visible and disabled', asyn
     ).find((button) => button.textContent?.trim() === name);
     expect(action?.disabled).toBe(true);
   }
-
-  await saveOpenArticle(article);
-  expect(savedPagesApi.saveFeedItem).not.toHaveBeenCalled();
 });
 
 describe('ArticleBody typography', () => {
@@ -231,15 +225,15 @@ it('The Read-Later saving guard for one article survives another article finishi
   const save = vi.mocked(savedPagesApi.saveFeedItem);
   save.mockReturnValueOnce(saveA.promise).mockReturnValueOnce(saveB.promise);
 
-  const reqA = saveOpenArticle(makeFeedArticle('i1'));
-  const reqB1 = saveOpenArticle(makeFeedArticle('i2'));
-  const reqB2 = saveOpenArticle(makeFeedArticle('i2'));
+  const reqA = state.saveFeedItemToLater('i1');
+  const reqB1 = state.saveFeedItemToLater('i2');
+  const reqB2 = state.saveFeedItemToLater('i2');
   expect(save.mock.calls).toEqual([['i1'], ['i2']]);
 
   saveA.resolve(makePage({ id: 'p1' }));
   await reqA;
 
-  const reqB3 = saveOpenArticle(makeFeedArticle('i2'));
+  const reqB3 = state.saveFeedItemToLater('i2');
   expect(save.mock.calls).toEqual([['i1'], ['i2']]);
 
   saveB.resolve(makePage({ id: 'p2' }));

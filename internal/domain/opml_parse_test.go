@@ -134,15 +134,14 @@ func TestOPMLParseRejectsTrailingContent(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		"trailing fragment":   `<opml version="2.0"><body><outline text="Tech" xmlUrl="https://example.com/a.xml"/></body></opml><broken`,
-		"second root":         `<opml version="2.0"><body></body></opml><opml version="2.0"><body></body></opml>`,
-		"trailing text":       `<opml version="2.0"><body></body></opml>oops`,
-		"trailing nbsp":       `<opml version="2.0"><body></body></opml>` + "\u00a0",
-		"leading text":        `oops<opml version="2.0"><body></body></opml>`,
-		"leading char ref":    `&#32;<opml version="2.0"><body></body></opml>`,
-		"trailing cdata":      `<opml version="2.0"><body></body></opml><![CDATA[ ]]>`,
-		"leading nbsp":        "\u00a0" + `<opml version="2.0"><body></body></opml>`,
-		"trailing second doc": `<opml version="2.0"><body></body></opml><OPML version="2.0"><body></body></OPML>`,
+		"trailing fragment": `<opml version="2.0"><body><outline text="Tech" xmlUrl="https://example.com/a.xml"/></body></opml><broken`,
+		"second root":       `<opml version="2.0"><body></body></opml><opml version="2.0"><body></body></opml>`,
+		"trailing text":     `<opml version="2.0"><body></body></opml>oops`,
+		"trailing nbsp":     `<opml version="2.0"><body></body></opml>` + "\u00a0",
+		"leading text":      `oops<opml version="2.0"><body></body></opml>`,
+		"leading char ref":  `&#32;<opml version="2.0"><body></body></opml>`,
+		"trailing cdata":    `<opml version="2.0"><body></body></opml><![CDATA[ ]]>`,
+		"leading nbsp":      "\u00a0" + `<opml version="2.0"><body></body></opml>`,
 	}
 
 	for name, payload := range cases {

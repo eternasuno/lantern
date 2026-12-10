@@ -43,9 +43,6 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 	now := time.Date(2026, 3, 14, 17, 0, 0, 0, time.UTC)
 	publishedAt := time.Date(2026, 3, 13, 9, 30, 0, 0, time.UTC)
 
-	deliverySettings := configuredDeliverySettings()
-	deliverySettings.Kindle.Schedule = &domain.KindleSchedule{Hour: 9, Timezone: "Mars/Olympus_Mons"}
-
 	page := domain.SavedPage{
 		ID:          "page-1",
 		URL:         testURL(t, "https://example.com/page"),
@@ -70,15 +67,14 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 	}
 
 	sends := &fakeKindleSendRepository{
-		manualSettings: &deliverySettings,
-		savedPages:     []domain.SavedPage{page},
-		feeds:          []domain.Feed{feed},
-		items:          map[string][]domain.FeedItem{"feed-1": {item}},
+		savedPages: []domain.SavedPage{page},
+		feeds:      []domain.Feed{feed},
+		items:      map[string][]domain.FeedItem{"feed-1": {item}},
 	}
 
-	builder := &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
+	builder := &fakeEPUBBuilder{build: func() ([]domain.EPUBBook, error) {
 		return []domain.EPUBBook{{
-			Title:        "Lantern " + dateStr,
+			Title:        "Lantern",
 			Filename:     "lantern.epub",
 			SavedPageIDs: []string{"page-1"},
 			FeedItemIDs:  []string{"item-1"},
@@ -184,8 +180,8 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 		t.Fatalf("sent mails = %d, want 1", len(mails))
 	}
 
-	if mails[0].delivery.SMTP.Host != "smtp.example.com" {
-		t.Fatalf("mail SMTP host = %q, want smtp.example.com", mails[0].delivery.SMTP.Host)
+	if mails[0].SMTP.Host != "smtp.example.com" {
+		t.Fatalf("mail SMTP host = %q, want smtp.example.com", mails[0].SMTP.Host)
 	}
 }
 
@@ -199,7 +195,7 @@ func TestEnqueueManualRejectsConcurrentSend(t *testing.T) {
 
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
-	builder := &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
+	builder := &fakeEPUBBuilder{build: func() ([]domain.EPUBBook, error) {
 		started <- struct{}{}
 		<-release
 

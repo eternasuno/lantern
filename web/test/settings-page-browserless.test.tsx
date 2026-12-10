@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { must, typeInto } from './support/a2-dom';
+import { findButton, must, typeInto } from './support/a2-dom';
 import {
   browserlessUrl,
   settingsWithBrowserless,
@@ -8,26 +8,12 @@ import {
 import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 1 });
-const { settle, mountApp } = harness;
+const { click, settle, mountApp } = harness;
 harness.installHarnessLifecycle();
 
 const SAVE = '保存 Browserless 设置';
 const CLEAR = '清除 Browserless 设置';
 const DELETE_TOKEN = '删除 Token';
-
-const click = (element: HTMLElement): void => {
-  element.click();
-  harness.modules.solid.flush();
-};
-
-const btn = (root: ParentNode, text: string): HTMLButtonElement => {
-  const found = Array.from(root.querySelectorAll('button')).find((el) =>
-    el.textContent?.includes(text)
-  );
-  if (found === undefined) throw new Error(`button ${text} missing`);
-
-  return found;
-};
 
 const buttonTexts = (root: ParentNode): Array<string> =>
   Array.from(root.querySelectorAll('button'), (el) =>
@@ -119,7 +105,7 @@ it('settings browserless: saves the typed URL, token and proxy flag', async () =
   typeInto(card, 'input[type="password"]', 'bl-secret');
   harness.modules.solid.flush();
   click(must<HTMLInputElement>(card, 'input[type="checkbox"]'));
-  click(btn(card, SAVE));
+  click(findButton(card, SAVE));
   await settle(4);
 
   expect(saveBrowserless.mock.calls).toStrictEqual([
@@ -140,7 +126,7 @@ it('settings browserless: deletes only the token, without confirmation', async (
   vi.mocked(deleteBrowserlessToken).mockResolvedValue(undefined);
   const { card } = await mountBrowserless();
 
-  click(btn(card, DELETE_TOKEN));
+  click(findButton(card, DELETE_TOKEN));
   await settle(4);
 
   expect(deleteBrowserlessToken).toHaveBeenCalledExactlyOnceWith();
@@ -163,14 +149,14 @@ it('settings browserless: clears the settings only after confirmation', async ()
   vi.mocked(deleteBrowserless).mockResolvedValue(undefined);
   const { card } = await mountBrowserless();
 
-  click(btn(card, CLEAR));
+  click(findButton(card, CLEAR));
   await settle(2);
   expect(confirm.mock.calls[0]?.[0]).toContain('清除 Browserless 设置？');
   expect(deleteBrowserless).not.toHaveBeenCalled();
   expect(deleteBrowserlessToken).not.toHaveBeenCalled();
   expect(card.textContent).toContain('Browserless：已保存');
 
-  click(btn(card, CLEAR));
+  click(findButton(card, CLEAR));
   await settle(4);
   expect(deleteBrowserless).toHaveBeenCalledExactlyOnceWith();
   expect(deleteBrowserlessToken).not.toHaveBeenCalled();

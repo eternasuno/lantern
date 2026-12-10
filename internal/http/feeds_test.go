@@ -15,7 +15,7 @@ func TestFeedPreview(t *testing.T) {
 
 	h := newHarness(t)
 	h.feedParser.parsed = domain.ParsedFeed{
-		Title:       "   ",
+		Title:       "Example Feed",
 		Description: strPtr("feed description"),
 		Entries: []domain.ParsedFeedEntry{
 			{Title: "one"},
@@ -35,7 +35,7 @@ func TestFeedPreview(t *testing.T) {
 		t.Fatalf("preview url = %q", preview.Preview.URL)
 	}
 
-	if preview.Preview.Title != "feeds.example.com" {
+	if preview.Preview.Title != "Example Feed" {
 		t.Fatalf("preview title = %q", preview.Preview.Title)
 	}
 

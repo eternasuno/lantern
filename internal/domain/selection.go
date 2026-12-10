@@ -56,7 +56,7 @@ func planRetainedItems(topEntries []ParsedFeedEntry, storedRefs []StoredRef) (ma
 	pending := make([]ParsedFeedEntry, 0, len(topEntries))
 	updates := make([]FeedItemSourceUpdate, 0, min(len(topEntries), len(storedRefs)))
 	for _, entry := range topEntries {
-		storedID, ok := claimStoredItem(entry, storedIDs, retained)
+		storedID, ok := claimStoredItem(entry, storedIDs)
 		if !ok {
 			pending = append(pending, entry)
 
@@ -79,7 +79,7 @@ func planRetainedItems(topEntries []ParsedFeedEntry, storedRefs []StoredRef) (ma
 	return retained, pending, updates
 }
 
-func claimStoredItem(entry ParsedFeedEntry, storedIDs map[entryIdentity][]string, retained map[string]struct{}) (string, bool) {
+func claimStoredItem(entry ParsedFeedEntry, storedIDs map[entryIdentity][]string) (string, bool) {
 	key := feedEntryIdentity(entry.GUID, entry.URL)
 	if len(storedIDs[key]) == 0 {
 		if entry.URL == nil {
@@ -89,17 +89,14 @@ func claimStoredItem(entry ParsedFeedEntry, storedIDs map[entryIdentity][]string
 		key = feedEntryIdentity(nil, entry.URL)
 	}
 
-	for i, id := range storedIDs[key] {
-		if _, claimed := retained[id]; claimed {
-			continue
-		}
-
-		storedIDs[key] = storedIDs[key][i+1:]
-
-		return id, true
+	ids := storedIDs[key]
+	if len(ids) == 0 {
+		return "", false
 	}
 
-	return "", false
+	storedIDs[key] = ids[1:]
+
+	return ids[0], true
 }
 
 func buildNewFeedItems(feedID string, pending []ParsedFeedEntry, newID func() string) []NewFeedItem {

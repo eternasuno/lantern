@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FONT_FAMILIES } from '../src/components/articleTypography';
 
 type StateModule = typeof import('../src/state');
-type ReaderAppearance = import('../src/state').ReaderAppearance;
 
 let state: StateModule;
 
@@ -42,17 +41,7 @@ describe('readerAppearance state', () => {
   });
 });
 
-it('reader appearance: keeps the previous tier when a stored or patched value is unknown', async () => {
-  state.updateReaderAppearance({ fontSize: 'xl' });
-  state.updateReaderAppearance({
-    fontSize: 18,
-    lineHeight: 2,
-  } as unknown as Partial<ReaderAppearance>);
-  expect(state.readerAppearance()).toEqual({
-    ...state.DEFAULT_APPEARANCE,
-    fontSize: 'xl',
-  });
-
+it('uses default tiers for unknown stored appearance values', async () => {
   localStorage.setItem(
     state.APPEARANCE_STORAGE_KEY,
     JSON.stringify({

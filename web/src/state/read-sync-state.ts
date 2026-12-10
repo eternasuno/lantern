@@ -1,9 +1,5 @@
 import type { LibraryArticle } from './library-store';
-import {
-  articleById,
-  markCachedArticlesRead,
-  patchArticle,
-} from './library-store';
+import { markCachedArticlesRead, patchArticle } from './library-store';
 import * as sidebar from './sidebar';
 
 export type ReadTarget = BarrierTarget & { read: boolean };
@@ -151,8 +147,7 @@ export const setDisplay = (
   if (entry.display === read) return false;
 
   entry.display = read;
-  if (entry.adjustsUnread || articleById(id) !== null)
-    patchArticle(id, { read });
+  patchArticle(id, { read });
   if (entry.adjustsUnread) adjustUnread(entry, read);
 
   return true;

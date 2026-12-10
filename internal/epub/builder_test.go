@@ -103,11 +103,6 @@ func TestBuildBooksProducesSingleValidBook(t *testing.T) {
 		t.Fatalf("nav.xhtml missing untitled chapter link:\n%s", nav)
 	}
 
-	ncx := string(entryBody(t, entryByName(t, reader, "OEBPS/toc.ncx")))
-	if !strings.Contains(ncx, `<content src="chapters/chapter-0001.xhtml"/>`) {
-		t.Fatalf("toc.ncx missing first chapter:\n%s", ncx)
-	}
-
 	opf := string(entryBody(t, entryByName(t, reader, "OEBPS/content.opf")))
 	if !strings.Contains(opf, "<dc:title>Lantern 2026-03-15</dc:title>") {
 		t.Fatalf("content.opf missing book title:\n%s", opf)

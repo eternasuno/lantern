@@ -222,16 +222,12 @@ func (r *KindleSendRepo) GetKindleArticle(ctx context.Context, ref domain.Kindle
 }
 
 func (r *KindleSendRepo) getSavedPageForKindle(ctx context.Context, id string) (*domain.SavedPage, *domain.Feed, *domain.FeedItem, error) {
-	page, err := scanSavedPage(r.read.QueryRowContext(ctx, `SELECT `+savedPageColumns+` FROM saved_page WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil, nil, nil
-	}
-
+	page, err := lookupSavedPage(ctx, r.read, id)
 	if err != nil {
 		return nil, nil, nil, domain.NewError(domain.ErrSettingRepositoryError, err)
 	}
 
-	return &page, nil, nil, nil
+	return page, nil, nil, nil
 }
 
 func (r *KindleSendRepo) getFeedItemForKindle(ctx context.Context, id string) (*domain.SavedPage, *domain.Feed, *domain.FeedItem, error) {

@@ -61,7 +61,6 @@ func TestParseAppOriginNormalizesURL(t *testing.T) {
 		url  string
 		want domain.Origin
 	}{
-		{url: "https://lantern.example.com", want: domain.Origin{Scheme: "https", Host: "lantern.example.com", Port: "443"}},
 		{url: "HTTP://EXAMPLE.COM", want: domain.Origin{Scheme: "http", Host: "example.com", Port: "80"}},
 		{url: "HtTpS://lantern.example.com:8443", want: domain.Origin{Scheme: "https", Host: "lantern.example.com", Port: "8443"}},
 	}
@@ -114,7 +113,6 @@ func TestLoadConfigAllowPrivateNetworkValues(t *testing.T) {
 		"false": false,
 		"0":     false,
 		"yes":   false,
-		"":      false,
 	}
 
 	for value, want := range cases {

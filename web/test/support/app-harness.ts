@@ -94,6 +94,11 @@ class AppHarness {
     }
   };
 
+  click = (element: HTMLElement): void => {
+    element.click();
+    this.modules.solid.flush();
+  };
+
   mountApp = (path: string) => {
     const h = this.modules;
     const history = h.router.memoryHistory(path);

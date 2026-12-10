@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { must } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
-import { feedOrder, makeItem, uuid } from './support/state-fixture';
+import { makeItem, uuid } from './support/state-fixture';
 
 const harness = createAppHarness({ settleTimes: 1 });
 const { settle, mountApp: mount } = harness;
@@ -213,25 +213,11 @@ describe('library reload', () => {
   });
 
   it('does not fetch content when the list has no measurable layout', async () => {
-    const item = {
-      id: uuid(1),
-      feedId: uuid(100),
-      url: 'https://example.com/item-1',
-      title: 'Item 1',
-      description: 'Summary',
-      content: '<p>Body</p>',
-      read: false,
-    };
-    const items = [
-      item,
-      ...Array.from({ length: 30 }, (_, index) => ({
-        ...item,
-        id: uuid(index + 2),
-      })),
-    ];
     const { feedItemsApi } = harness.api;
-    vi.mocked(feedItemsApi.order).mockResolvedValue(feedOrder(items));
-    vi.mocked(feedItemsApi.byIds).mockResolvedValue({ items });
+    vi.mocked(feedItemsApi.order).mockResolvedValue({
+      boundary: uuid(101),
+      groups: [{ feedId: uuid(100), ids: [uuid(1)] }],
+    });
     await mountApp('/all');
     expect(feedItemsApi.order).toHaveBeenCalledOnce();
     expect(feedItemsApi.byIds).not.toHaveBeenCalled();

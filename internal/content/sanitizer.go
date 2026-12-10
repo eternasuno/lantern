@@ -237,25 +237,17 @@ func rewriteMediaSource(node *html.Node, base *url.URL, allowDataImage bool, bud
 }
 
 func isAllowedLinkURL(parsed *url.URL) bool {
-	if parsed == nil {
-		return false
-	}
-
 	switch strings.ToLower(parsed.Scheme) {
 	case "http", "https":
 		return true
 	case "mailto":
-		return parsed.User == nil && parsed.Host == ""
+		return parsed.Host == ""
 	}
 
 	return false
 }
 
 func isAllowedMediaURL(parsed *url.URL, allowDataImage bool) bool {
-	if parsed == nil {
-		return false
-	}
-
 	switch strings.ToLower(parsed.Scheme) {
 	case "http", "https":
 		return true

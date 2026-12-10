@@ -21,7 +21,7 @@ import { captureAnchor, ViewportScroll } from './virtual-list-scroll';
 const DEFAULT_ESTIMATE_SIZE = 96;
 
 export type ScrollVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
-export type SyncViewport = (
+type SyncViewport = (
   instance: ScrollVirtualizer,
   offset: number | undefined,
   publishRange: boolean

@@ -39,10 +39,6 @@ func logFailure(level slog.Level, msg string, err error, attrs ...any) {
 }
 
 func boundedLogError(err error) string {
-	if err == nil {
-		return ""
-	}
-
 	clean := strings.NewReplacer("\r", " ", "\n", " ").Replace(domain.SanitizeErrorText(err.Error()))
 	if len(clean) <= maxLogErrorBytes {
 		return clean

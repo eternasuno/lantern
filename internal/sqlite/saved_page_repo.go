@@ -70,13 +70,22 @@ func (r *SavedPageRepo) UnreadCount(ctx context.Context, boundary string) (int, 
 }
 
 func (r *SavedPageRepo) GetByID(ctx context.Context, id string) (*domain.SavedPage, error) {
-	page, err := scanSavedPage(r.read.QueryRowContext(ctx, `SELECT `+savedPageColumns+` FROM saved_page WHERE id = ?`, id))
+	page, err := lookupSavedPage(ctx, r.read, id)
+	if err != nil {
+		return nil, domain.NewError(domain.ErrSavedPageRepositoryError, err)
+	}
+
+	return page, nil
+}
+
+func lookupSavedPage(ctx context.Context, db *sql.DB, id string) (*domain.SavedPage, error) {
+	page, err := scanSavedPage(db.QueryRowContext(ctx, `SELECT `+savedPageColumns+` FROM saved_page WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 
 	if err != nil {
-		return nil, domain.NewError(domain.ErrSavedPageRepositoryError, err)
+		return nil, err
 	}
 
 	return &page, nil

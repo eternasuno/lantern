@@ -157,7 +157,7 @@ func isAlternateLink(link *atom.Link) bool {
 }
 
 func attrTypeAt(types []string, index int) string {
-	if index < 0 || index >= len(types) {
+	if index >= len(types) {
 		return ""
 	}
 

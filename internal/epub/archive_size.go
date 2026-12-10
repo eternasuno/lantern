@@ -30,12 +30,12 @@ func spooledEntryZipBytes(entry spooledEntry) int64 {
 	return zipLocalFileHeaderLen + zipCentralDirHeaderLen + 2*int64(len(entry.name)) + int64(entry.compressedSize)
 }
 
-func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, startsSection bool, newImages []imageManifestItem) int64 {
+func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, newImages []imageManifestItem) int64 {
 	counter := &limitCountWriter{limit: math.MaxInt64}
 	sw := newStickyXMLWriter(counter)
-	writeNavChapter(sw, chapterIndex, chapter, startsSection)
-	writeNCXChapter(sw, chapterIndex, chapter, startsSection)
-	if startsSection {
+	writeNavChapter(sw, chapterIndex, chapter)
+	writeNCXChapter(sw, chapterIndex, chapter)
+	if chapter.sectionNumber == 1 {
 		// Each new section adds one closing tag sequence to each TOC.
 		sw.writeString(navSectionClose)
 		sw.writeString(ncxNavPointClose)

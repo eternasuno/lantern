@@ -12,6 +12,7 @@ import {
   keepsCurrentRoute,
   loadScopeFirstPage,
 } from './library';
+import { isCurrent } from './library-snapshot';
 import * as store from './library-store';
 import { abortWindow, refreshWindow, resetWindow } from './library-window';
 import type { LibraryScope } from './scope';
@@ -27,9 +28,6 @@ export const changeRows = (
   apply();
   return Promise.resolve();
 };
-
-const isCurrent = (generation: number): boolean =>
-  store.requestState.generation === generation;
 
 const showsList = (scope: LibraryScope, unreadOnly: boolean): boolean =>
   store.listBoundary() !== null &&

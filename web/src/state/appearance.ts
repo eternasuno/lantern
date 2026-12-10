@@ -55,11 +55,10 @@ const pickAllowed = <T extends string>(
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const normalizeAppearance = (
-  raw: unknown,
-  fallback: ReaderAppearance = DEFAULT_APPEARANCE
-): ReaderAppearance => {
-  if (!isPlainRecord(raw)) return { ...fallback };
+const normalizeAppearance = (raw: unknown): ReaderAppearance => {
+  if (!isPlainRecord(raw)) return { ...DEFAULT_APPEARANCE };
+
+  const fallback = DEFAULT_APPEARANCE;
 
   return {
     fontSize: pickAllowed(raw.fontSize, FONT_SIZES, fallback.fontSize),
@@ -89,7 +88,7 @@ export { readerAppearance };
 export const updateReaderAppearance = (
   patch: Partial<ReaderAppearance>
 ): void => {
-  const next = normalizeAppearance(patch, readerAppearance());
+  const next = { ...readerAppearance(), ...patch };
   setReaderAppearance(next);
   setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(next));
   flush();

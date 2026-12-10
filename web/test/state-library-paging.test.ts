@@ -1,33 +1,26 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
 import {
+  boundary,
+  ids,
+  loadLater,
+  pages,
+} from './support/library-paging-fixture';
+import {
   createStateTestContext,
   feedOrder,
   makeItem,
-  makePage,
   savedOrder,
   uuid,
 } from './support/state-fixture';
 
 const ctx = createStateTestContext();
-const pages = Array.from({ length: 450 }, (_, index) =>
-  makePage({ id: uuid(450 - index) })
-);
-const ids = pages.map(({ id }) => id);
-const boundary = uuid(2000);
 
 beforeEach(ctx.reset);
 
-const loadLater = async (): Promise<void> => {
-  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
-    savedOrder(pages, boundary)
-  );
-  await ctx.state.loadScopeFirstPage({ kind: 'later' }, true);
-};
-
 it('publishes all IDs and the boundary immediately, then clamps and chunks the requested window', async () => {
   const { state } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   expect(state.rowIds()).toEqual(ids);
   expect(state.listBoundary()).toBe(boundary);
   expect(state.snapshotLoading()).toBe(false);
@@ -61,7 +54,7 @@ it('publishes all IDs and the boundary immediately, then clamps and chunks the r
 
 it('services only the latest pending range and clamps right padding at the list end', async () => {
   const { state } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   const first = deferResult(ctx.api.savedPagesApi.byIds);
   state.requestWindow({ start: 30, end: 130 });
   expect(ctx.api.savedPagesApi.byIds).toHaveBeenNthCalledWith(
@@ -117,7 +110,7 @@ it('drops omissions, revises the list, and recomputes the window and group start
 
 it('retries window failures without removing skeleton IDs', async () => {
   const { state } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   vi.mocked(ctx.api.savedPagesApi.byIds).mockRejectedValueOnce(
     new ctx.api.ApiError('SavedPageRepositoryError', 500)
   );
@@ -162,7 +155,7 @@ it('retries the order request after a snapshot failure', async () => {
 
 it('discards stale content and omissions after a generation change', async () => {
   const { state } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   const byIds = vi.mocked(ctx.api.savedPagesApi.byIds);
   const late = deferResult(byIds);
   state.requestWindow({ start: 0, end: 0 });
@@ -189,7 +182,7 @@ it('discards stale content and omissions after a generation change', async () =>
 
 it('refreshes the current window and refetches stale records when revisiting another window', async () => {
   const { state } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
     items: pages.slice(0, 21),
   });
@@ -261,7 +254,7 @@ it('refetches the retained reader record after reloading the same ID', async () 
 
 it('uses uncached snapshot neighbours and tracks the IDs through the visible end', async () => {
   const { state, solid } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce({
     ...pages[1],
     read: true,

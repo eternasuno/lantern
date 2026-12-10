@@ -223,17 +223,6 @@ export const adjustFeedUnread = (feedId: string, delta: number): void => {
   });
 };
 
-export const clearFeedUnread = (feedId: string): void => {
-  updateUnreadMap((map) => {
-    if (!(feedId in map)) return { ...map };
-
-    const copy = { ...map };
-    delete copy[feedId];
-
-    return copy;
-  });
-};
-
 export const updateFeedLocal = (feedId: string, patch: Partial<Feed>): void => {
   refreshOwner.markStale();
   setFeeds((current) =>
@@ -243,7 +232,12 @@ export const updateFeedLocal = (feedId: string, patch: Partial<Feed>): void => {
 
 export const removeFeedLocal = (feedId: string): void => {
   setFeeds((current) => current.filter((feed) => feed.id !== feedId));
-  clearFeedUnread(feedId);
+  updateUnreadMap((map) => {
+    const copy = { ...map };
+    delete copy[feedId];
+
+    return copy;
+  });
 };
 
 /** `FD-FOLDER-4`: deleting a folder keeps its feeds and moves them to the top level. */

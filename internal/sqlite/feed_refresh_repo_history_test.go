@@ -38,7 +38,7 @@ func TestFeedRepoPrunesRefreshHistoryToNewestTen(t *testing.T) {
 		t.Fatalf("untouched feed history rows = %d, want 3", got)
 	}
 
-	requireFeedState(t, store, failing, nil, 12, ptr("failure 12"))
+	requireFeedState(t, store, failing, nil, 12, new("failure 12"))
 }
 
 func TestFeedRepoPruneKeepsRunningAttempts(t *testing.T) {
@@ -76,7 +76,7 @@ func TestFeedRepoPruneDoesNotKeepNewestSucceededRefresh(t *testing.T) {
 		recordFailure(t, store, feed, fmt.Sprintf("failure %d", i), refreshAt(i))
 	}
 
-	requireFeedState(t, store, feed, ptrTime(refreshAt(0)), 11, ptr("failure 11"))
+	requireFeedState(t, store, feed, new(refreshAt(0)), 11, new("failure 11"))
 
 	if got := countRefreshRows(t, store, feed, "succeeded"); got != 0 {
 		t.Fatalf("succeeded rows = %d, want the success pruned with the oldest history", got)

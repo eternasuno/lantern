@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -11,11 +12,7 @@ import (
 func TestBrowserlessSettingsUpdate(t *testing.T) {
 	t.Parallel()
 
-	var repo *recordingSettingRepo
-	h := newHarnessWith(t, func(cfg *Config) {
-		repo = &recordingSettingRepo{SettingRepository: cfg.Settings}
-		cfg.Settings = repo
-	})
+	h := newHarness(t)
 	target := "/api/settings/services/browserless"
 	secret := "browserless-secret"
 
@@ -26,20 +23,20 @@ func TestBrowserlessSettingsUpdate(t *testing.T) {
 	}), http.StatusNoContent)
 
 	saved := domain.BrowserlessSettings{URL: browserlessTestURL, Token: &secret, ResidentialProxy: true}
-	requireBrowserlessSaves(t, repo.browserless, saved)
 	requireStoredBrowserless(t, h, saved)
 
-	for _, body := range []map[string]any{
-		{"url": browserlessTestURL, "token": "   "},
-		{"url": browserlessTestURL, "token": ""},
-		{"url": browserlessTestURL},
-	} {
-		requireStatus(t, h.authed(http.MethodPut, target, body), http.StatusNoContent)
-		requireStoredBrowserless(t, h, domain.BrowserlessSettings{URL: browserlessTestURL, Token: &secret})
-	}
+	var retained domain.BrowserlessSettings
+	for i, token := range []any{"   ", "", nil} {
+		url := fmt.Sprintf("https://browserless-%d.example.com", i)
+		body := map[string]any{"url": url}
+		if token != nil {
+			body["token"] = token
+		}
 
-	withoutToken := domain.BrowserlessSettings{URL: browserlessTestURL}
-	requireBrowserlessSaves(t, repo.browserless, saved, withoutToken, withoutToken, withoutToken)
+		requireStatus(t, h.authed(http.MethodPut, target, body), http.StatusNoContent)
+		retained = domain.BrowserlessSettings{URL: url, Token: &secret}
+		requireStoredBrowserless(t, h, retained)
+	}
 
 	for name, body := range map[string]map[string]any{
 		"missing url":    {"token": secret},
@@ -53,7 +50,7 @@ func TestBrowserlessSettingsUpdate(t *testing.T) {
 		})
 	}
 
-	requireBrowserlessSaves(t, repo.browserless, saved, withoutToken, withoutToken, withoutToken)
+	requireStoredBrowserless(t, h, retained)
 }
 
 func TestBrowserlessSettingsDelete(t *testing.T) {

@@ -31,14 +31,7 @@ func (s *server) handleFolderList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
-	var req folderRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	name, err := domain.ValidateFolderName(req.Name)
+	name, err := decodeFolderName(w, r)
 	if err != nil {
 		writeError(w, err)
 
@@ -58,14 +51,7 @@ func (s *server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleFolderRename(w http.ResponseWriter, r *http.Request) {
-	var req folderRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	name, err := domain.ValidateFolderName(req.Name)
+	name, err := decodeFolderName(w, r)
 	if err != nil {
 		writeError(w, err)
 
@@ -79,6 +65,15 @@ func (s *server) handleFolderRename(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeNoContent(w)
+}
+
+func decodeFolderName(w http.ResponseWriter, r *http.Request) (string, error) {
+	var req folderRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		return "", err
+	}
+
+	return domain.ValidateFolderName(req.Name)
 }
 
 func (s *server) handleFolderDelete(w http.ResponseWriter, r *http.Request) {

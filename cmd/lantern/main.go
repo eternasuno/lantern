@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -253,7 +254,7 @@ func loadConfig(getenv func(string) string) (envConfig, error) {
 		return envConfig{}, err
 	}
 
-	appURL := envOrDefault(getenv, "APP_URL", defaultAppURL)
+	appURL := cmp.Or(getenv("APP_URL"), defaultAppURL)
 	appOrigin, err := parseAppOrigin(appURL)
 	if err != nil {
 		return envConfig{}, err
@@ -267,8 +268,8 @@ func loadConfig(getenv func(string) string) (envConfig, error) {
 	return envConfig{
 		AppPassword:         appPassword,
 		AppOrigin:           appOrigin,
-		Port:                envOrDefault(getenv, "PORT", defaultPort),
-		DataDir:             envOrDefault(getenv, "DATA_DIR", defaultDataDir),
+		Port:                cmp.Or(getenv("PORT"), defaultPort),
+		DataDir:             cmp.Or(getenv("DATA_DIR"), defaultDataDir),
 		SessionSecret:       sessionSecret,
 		AllowPrivateNetwork: isTruthy(getenv("ALLOW_PRIVATE_NETWORK")),
 	}, nil
@@ -281,7 +282,7 @@ func parseAppOrigin(rawAppURL string) (domain.Origin, error) {
 		return domain.Origin{}, errors.New("http: invalid APP_URL")
 	}
 
-	if appURL.User != nil || appURL.Host == "" || appURL.Opaque != "" || strings.HasSuffix(appURL.Host, ":") {
+	if appURL.User != nil || strings.HasSuffix(appURL.Host, ":") {
 		return domain.Origin{}, errors.New("http: invalid APP_URL")
 	}
 
@@ -304,14 +305,6 @@ func loadSessionSecret(getenv func(string) string) ([]byte, error) {
 	}
 
 	return sessionSecret, nil
-}
-
-func envOrDefault(getenv func(string) string, key string, fallback string) string {
-	if value := getenv(key); value != "" {
-		return value
-	}
-
-	return fallback
 }
 
 func isTruthy(value string) bool {

@@ -1,18 +1,13 @@
-import { render } from '@solidjs/web';
-import { createSignal, flush, Show } from 'solid-js';
-import { expect, it, onTestFinished, vi } from 'vitest';
-import { VirtualList, type VirtualListProps } from '../src/ui/VirtualList';
+import { flush } from 'solid-js';
+import { expect, it } from 'vitest';
 import {
   createRestoreState,
-  installRestoreMetrics,
   ROW_HEIGHT,
   requireScroller,
-  SCROLLER_CLASS,
   settleLayout,
   visibleRows,
 } from './support/restore-helpers';
-
-const KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+import { KEYS, mountRestoreList } from './support/virtual-list-restore-fixture';
 
 const PREPENDED = ['x', 'y', ...KEYS];
 
@@ -27,52 +22,11 @@ type RemountOptions = {
   activeKey?: string;
 };
 
-const mountList = async (heightOf = (_key: string): number => ROW_HEIGHT) => {
-  const metrics = installRestoreMetrics(heightOf);
+const mountList = async (heightOf?: (key: string) => number) => {
   const { restore, queueReveal } = createRestoreState();
-  const reportRange = vi.fn<NonNullable<VirtualListProps['onRangeChange']>>();
-  const [shown, setShown] = createSignal(true, { name: 'restoreTestShown' });
-  const [keys, setKeys] = createSignal<ReadonlyArray<string>>(KEYS, {
-    name: 'restoreTestKeys',
-  });
-  const [activeKey, setActiveKey] = createSignal<string | undefined>(
-    undefined,
-    { name: 'restoreTestActiveKey' }
-  );
-  const host = document.createElement('div');
-  document.body.append(host);
-  const dispose = render(
-    () => (
-      <Show when={shown()}>
-        <VirtualList
-          class={SCROLLER_CLASS}
-          keys={keys()}
-          estimateSize={() => ROW_HEIGHT}
-          restore={restore}
-          onRangeChange={reportRange}
-          activeKey={activeKey()}
-          renderItem={(key) => <span>{key}</span>}
-        />
-      </Show>
-    ),
-    host
-  );
-  onTestFinished(() => {
-    dispose();
-    host.remove();
-  });
-  await settleLayout();
+  const list = await mountRestoreList(restore, heightOf);
 
-  return {
-    host,
-    restore,
-    reportRange,
-    metrics,
-    queueReveal,
-    setShown,
-    setKeys,
-    setActiveKey,
-  };
+  return { ...list, restore, queueReveal };
 };
 
 type Harness = Awaited<ReturnType<typeof mountList>>;

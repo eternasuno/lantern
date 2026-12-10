@@ -162,8 +162,7 @@ const useGroupFeeds = (props: ArticleListBodyProps) =>
   createMemo(
     () => {
       const groups = new Map<string, SidebarFeed>();
-      if (props.scope.kind !== 'all' && props.scope.kind !== 'folder')
-        return groups;
+      if (!isGroupedScope(props.scope)) return groups;
 
       const byId = new Map(
         feeds()

@@ -19,7 +19,7 @@ import {
   mount,
   setupInteractions,
 } from './support/list-helpers';
-import { makeItem, makePage, uuid } from './support/state-fixture';
+import { makeFeed, makeItem, makePage, uuid } from './support/state-fixture';
 import { installResizeObserver, sizeScroller } from './support/virtual-helpers';
 
 setupInteractions();
@@ -64,18 +64,6 @@ it('only opens the reader on plain click for a feed item without a URL', () => {
 
   link.click();
   expect(navigate).toHaveBeenCalledExactlyOnceWith(`/all/${article.id}?all`);
-});
-
-const makeFeed = (overrides: Partial<Feed> = {}): Feed => ({
-  id: 'f1',
-  url: 'https://example.com/feed.xml',
-  title: 'Broken Feed',
-  folderId: null,
-  failureCount: 3,
-  lastError: 'Gateway Timeout',
-  readerMode: 'default',
-  order: 'newest',
-  ...overrides,
 });
 
 const mountHeader = (
@@ -227,7 +215,14 @@ it('ArticleListHeader renders the unread toggle with aria-pressed before mark-lo
 });
 
 it('ArticleListHeader keeps the failure menu outside the heading and calls onDeleteFeed', async () => {
-  const feed = makeFeed();
+  const feed = makeFeed({
+    id: 'f1',
+    url: 'https://example.com/feed.xml',
+    title: 'Broken Feed',
+    folderId: null,
+    failureCount: 3,
+    lastError: 'Gateway Timeout',
+  });
   vi.mocked(feedsApi.list).mockResolvedValueOnce([feed]);
   vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
   vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
@@ -242,7 +237,7 @@ it('ArticleListHeader keeps the failure menu outside the heading and calls onDel
 
   const onDeleteFeed = vi.fn();
   const container = mountHeader(false, {
-    scope: { kind: 'feed', feedId: 'f1' },
+    scope: { kind: 'feed', feedId: feed.id },
     onDeleteFeed,
   });
   const heading = container.querySelector('h2');

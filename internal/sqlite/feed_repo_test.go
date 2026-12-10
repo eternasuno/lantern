@@ -88,7 +88,7 @@ func TestFeedRepoCreateAtBudgetCapacity(t *testing.T) {
 	}{
 		{name: "new feed", url: mustURL(t, "https://example.com/over-budget"), want: domain.ErrFeedItemBudgetExceeded},
 		{name: "duplicate", url: first.URL, want: domain.ErrFeedAlreadyExists},
-		{name: "missing folder", url: mustURL(t, "https://example.com/missing-folder"), folderID: ptr("missing"), want: domain.ErrFolderNotFound},
+		{name: "missing folder", url: mustURL(t, "https://example.com/missing-folder"), folderID: new("missing"), want: domain.ErrFolderNotFound},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := store.Feeds().Create(ctx, domain.Feed{

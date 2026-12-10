@@ -87,9 +87,7 @@ function BrandMenu(props: BrandMenuProps): JSX.Element {
       icon="user"
       label={t('library.appMenu')}
       triggerClass="btn-xs"
-      onOpenChange={(open) => {
-        if (!open) setPanel('main');
-      }}
+      onClose={() => setPanel('main')}
     >
       <Show
         when={panel() === 'view'}

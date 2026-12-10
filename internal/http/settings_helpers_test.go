@@ -2,49 +2,25 @@ package httpserver
 
 import (
 	"context"
-	"encoding/json"
 	"reflect"
 	"testing"
-	"time"
+	_ "time/tzdata"
 
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const browserlessTestURL = "https://browserless.example.com"
 
-type recordingSettingRepo struct {
-	domain.SettingRepository
-	browserless []domain.BrowserlessSettings
-}
-
-func (r *recordingSettingRepo) UpdateBrowserless(ctx context.Context, browserless domain.BrowserlessSettings) error {
-	r.browserless = append(r.browserless, browserless)
-
-	return r.SettingRepository.UpdateBrowserless(ctx, browserless)
-}
-
-func requireBrowserlessSaves(t *testing.T, got []domain.BrowserlessSettings, want ...domain.BrowserlessSettings) {
-	t.Helper()
-
-	if !reflect.DeepEqual(got, want) {
-		gotJSON, _ := json.Marshal(got)
-		wantJSON, _ := json.Marshal(want)
-		t.Fatalf("browserless saves = %s, want %s", gotJSON, wantJSON)
-	}
-}
-
 func requireStoredBrowserless(t *testing.T, h *harness, want domain.BrowserlessSettings) {
 	t.Helper()
 
 	stored := h.loadSettings().Browserless
-	if stored == nil {
-		t.Fatalf("browserless settings were not stored, want %+v", want)
+	if !reflect.DeepEqual(stored, &want) {
+		t.Fatalf("stored browserless settings = %+v, want %+v", stored, &want)
 	}
-
-	requireBrowserlessSaves(t, []domain.BrowserlessSettings{*stored}, want)
 }
 
-func seedKindleSchedule(t *testing.T, h *harness, now time.Time) {
+func seedKindleSchedule(t *testing.T, h *harness) {
 	t.Helper()
 
 	ctx := context.Background()
@@ -65,7 +41,7 @@ func seedKindleSchedule(t *testing.T, h *harness, now time.Time) {
 		Schedule:    &domain.KindleSchedule{Hour: 8, Minute: 30, Timezone: "Asia/Shanghai"},
 	}
 
-	if err := h.db.Settings().UpdateKindle(ctx, kindle, now); err != nil {
+	if err := h.db.Settings().UpdateKindle(ctx, kindle, h.clock.Now()); err != nil {
 		t.Fatalf("seed kindle: %v", err)
 	}
 }

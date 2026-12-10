@@ -92,7 +92,7 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 		t.Fatalf("due claim scheduled for = %v, want %v", dueClaim.ScheduledFor, want)
 	}
 
-	requireNextSendAt(t, store, ptrTime(time.Date(2024, 5, 2, 9, 0, 0, 0, time.UTC)))
+	requireNextSendAt(t, store, new(time.Date(2024, 5, 2, 9, 0, 0, 0, time.UTC)))
 
 	recoveredAt := startedAt.Add(time.Hour)
 	if err := repo.RecoverRunningOnStartup(ctx, recoveredAt); err != nil {

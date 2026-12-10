@@ -6,17 +6,23 @@ import { errorText } from '../state';
 import { Dialog, Input, showToast } from '../ui';
 import { DialogActions } from './DialogActions';
 
-export interface FolderNameDialogProps {
-  mode: 'create' | 'rename';
+export type FolderNameDialogProps = {
   opener?: HTMLElement;
-  initialName?: string;
-  folderId?: string;
   onClose: () => void;
-  onSaved: (folder?: Folder) => void;
-}
+} & (
+  | { mode: 'create'; onSaved: (folder: Folder) => void }
+  | {
+      mode: 'rename';
+      initialName?: string;
+      folderId: string;
+      onSaved: () => void;
+    }
+);
 
 const useFolderNameDialogForm = (props: FolderNameDialogProps) => {
-  const [name, setName] = createSignal(untrack(() => props.initialName ?? ''));
+  const [name, setName] = createSignal(
+    untrack(() => (props.mode === 'rename' ? (props.initialName ?? '') : ''))
+  );
   const [submitting, setSubmitting] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>(undefined);
 
@@ -27,12 +33,6 @@ const useFolderNameDialogForm = (props: FolderNameDialogProps) => {
     const trimmedName = name().trim();
     if (trimmedName.length === 0) {
       setError(t('errors.InvalidFolderName'));
-
-      return;
-    }
-
-    if (props.mode === 'rename' && !props.folderId) {
-      setError(t('errors.FolderNotFound'));
 
       return;
     }
@@ -110,7 +110,7 @@ const persistFolder = async (
     return;
   }
 
-  await foldersApi.rename(props.folderId ?? '', name);
+  await foldersApi.rename(props.folderId, name);
   showToast(t('folders.renamedToast'), 'success');
   props.onClose();
   props.onSaved();

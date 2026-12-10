@@ -9,8 +9,7 @@ import { decodeField, isUuidV7 } from './decoders';
 import type { ErrorResponse, RequestCallOptions } from './types';
 import { ApiError, RequestTimeoutError } from './types';
 
-/** Query-string value accepted by `request`; `null`/`undefined` are dropped. */
-type QueryValue = string | number | boolean | null | undefined;
+type QueryValue = string | boolean | undefined;
 
 type RequestOptions = RequestCallOptions & {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -55,7 +54,7 @@ const buildUrl = (
 
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue;
+    if (value === undefined) continue;
     search.set(key, String(value));
   }
 

@@ -22,7 +22,7 @@ func TestSavedPageRepoCreateAndLookup(t *testing.T) {
 		ID:          domain.NewID(),
 		URL:         mustURL(t, "https://user:secret@example.com/article"),
 		Title:       "Article",
-		Description: ptr("summary"),
+		Description: new("summary"),
 		Content:     "<p>body</p>",
 		PublishedAt: &publishedAt,
 	}

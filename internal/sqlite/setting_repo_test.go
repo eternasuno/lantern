@@ -167,7 +167,7 @@ func TestSettingRepoServices(t *testing.T) {
 	}
 
 	rotated := smtp
-	rotated.Password = ptr("rotated-password")
+	rotated.Password = new("rotated-password")
 	if err := repo.UpdateSMTP(ctx, rotated); err != nil {
 		t.Fatalf("update smtp with rotated password: %v", err)
 	}

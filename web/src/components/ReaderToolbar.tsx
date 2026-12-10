@@ -4,12 +4,13 @@ import { t } from '../i18n';
 import {
   adjacentArticleIds,
   type LibraryArticle,
+  saveFeedItemToLater,
+  toggleArticleRead,
   toggleExtractedMode,
-  toggleOpenArticleRead,
 } from '../state';
 import { Button, Icon } from '../ui';
 import { ReaderMoreMenu } from './ReaderMoreMenu';
-import { goToAdjacentArticle, saveOpenArticle } from './readerActions';
+import { goToAdjacentArticle } from './readerActions';
 import { extractIconClass, extractLabel } from './readerBody';
 import type { ReaderNav } from './readerNav';
 
@@ -110,7 +111,7 @@ function ReaderActionButtons(props: { article: LibraryArticle }): JSX.Element {
         <ToolbarButton
           label={t('reader.saveToLater')}
           disabled={props.article.url === undefined}
-          onClick={() => void saveOpenArticle(props.article)}
+          onClick={() => void saveFeedItemToLater(props.article.id)}
         >
           <Icon name="bookmark" size={18} />
         </ToolbarButton>
@@ -118,7 +119,7 @@ function ReaderActionButtons(props: { article: LibraryArticle }): JSX.Element {
       <ToolbarButton
         label={readLabel(props.article)}
         onClick={() =>
-          void toggleOpenArticleRead(props.article, !props.article.read)
+          void toggleArticleRead(props.article, !props.article.read)
         }
       >
         <Icon

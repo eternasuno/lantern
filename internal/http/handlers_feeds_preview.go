@@ -3,7 +3,6 @@ package httpserver
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"github.com/eternasuno/lantern/internal/domain"
 )
@@ -59,14 +58,9 @@ func (s *server) fetchFeedPreview(ctx context.Context, rawURL string) (feedPrevi
 		titles = append(titles, entry.Title)
 	}
 
-	title := strings.TrimSpace(parsed.Title)
-	if title == "" {
-		title = feedURL.Host()
-	}
-
 	return feedPreviewJSON{
 		URL:         feedURL.RedactedString(),
-		Title:       title,
+		Title:       parsed.Title,
 		Description: parsed.Description,
 		Titles:      titles,
 	}, nil

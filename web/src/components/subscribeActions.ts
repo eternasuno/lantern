@@ -67,10 +67,10 @@ export const previewFeedUrl = async (state: SubscribeState): Promise<void> => {
  */
 export const subscribeToPreviewed = async (
   props: SubscribeOutcomeHandlers,
-  state: SubscribeState
+  state: SubscribeState,
+  current: FeedPreview
 ): Promise<void> => {
-  const current = state.preview();
-  if (state.submitting() || !current) return;
+  if (state.submitting()) return;
 
   state.setSubmitting(true);
   state.setError(undefined);

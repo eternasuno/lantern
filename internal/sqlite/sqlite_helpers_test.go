@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/eternasuno/lantern/internal/domain"
 )
@@ -21,8 +22,8 @@ func testSMTPSettings() domain.SMTPSettings {
 		Host:        "smtp.example.com",
 		Port:        587,
 		Security:    domain.SMTPSecuritySTARTTLS,
-		User:        ptr("smtp-user"),
-		Password:    ptr("smtp-password"),
+		User:        new("smtp-user"),
+		Password:    new("smtp-password"),
 	}
 }
 
@@ -118,14 +119,6 @@ const maxTestBoundary = "ffffffff-ffff-7fff-8000-ffffffffffff"
 
 func fixedTestID(seq uint64) string {
 	return fmt.Sprintf("01950000-0000-7000-8000-%012x", seq)
-}
-
-func ptr(value string) *string {
-	return &value
-}
-
-func ptrTime(value time.Time) *time.Time {
-	return &value
 }
 
 func createFolder(t *testing.T, store *Store, name string) domain.Folder {

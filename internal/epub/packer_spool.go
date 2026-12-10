@@ -171,7 +171,6 @@ func (p *packer) closeDraftSpool(cur *draftBook) error {
 }
 
 func (p *packer) consumeFinishedBook(item *finishedBook) error {
-	item.consumed = true
 	item.entries = nil
 
 	err := p.removeSpoolPath(item.spoolPath)

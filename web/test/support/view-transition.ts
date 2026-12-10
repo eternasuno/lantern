@@ -38,7 +38,6 @@ export const deferViewTransitions = (
         updateCallbackDone: promise,
         ready: promise,
         finished: promise,
-        skipTransition: () => undefined,
       };
     },
   });

@@ -49,14 +49,14 @@ const MoreMainPanel = (props: {
       icon="compass"
       disabled={props.article.url === undefined}
       checked={displayMode() === 'embedded'}
-      onSelect={() => toggleEmbeddedMode()}
+      onSelect={toggleEmbeddedMode}
     >
       {t('reader.embeddedWebpageView')}
     </MenuCheckbox>
     <MenuCheckbox
       icon="fullscreen"
       checked={readerFullscreen()}
-      onSelect={() => toggleReaderFullscreen()}
+      onSelect={toggleReaderFullscreen}
     >
       {t('reader.fullscreen')}
     </MenuCheckbox>
@@ -88,9 +88,7 @@ export function ReaderMoreMenu(props: ReaderMoreMenuProps): JSX.Element {
     <Menu
       label={t('reader.moreActions')}
       triggerClass="btn-sm max-md:size-10"
-      onOpenChange={(open) => {
-        if (!open) setPanel('main');
-      }}
+      onClose={() => setPanel('main')}
     >
       <Show
         when={panel() === 'view'}

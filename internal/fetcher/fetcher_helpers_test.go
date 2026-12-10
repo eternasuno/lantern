@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-func ptr(value string) *string {
-	return &value
-}
-
 func mustNormalizedURL(t *testing.T, raw string) domain.NormalizedURL {
 	t.Helper()
 

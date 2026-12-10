@@ -48,7 +48,7 @@ func TestIsBlockedIP(t *testing.T) {
 				t.Fatalf("parse %q: %v", raw, err)
 			}
 
-			if !IsBlockedIP(addr) {
+			if !isBlockedIP(addr) {
 				t.Fatalf("expected %s to be blocked", raw)
 			}
 		})
@@ -70,13 +70,13 @@ func TestIsBlockedIP(t *testing.T) {
 				t.Fatalf("parse %q: %v", raw, err)
 			}
 
-			if IsBlockedIP(addr) {
+			if isBlockedIP(addr) {
 				t.Fatalf("expected %s to be allowed", raw)
 			}
 		})
 	}
 
-	if !IsBlockedIP(netip.Addr{}) {
+	if !isBlockedIP(netip.Addr{}) {
 		t.Fatal("expected invalid address to be blocked")
 	}
 }

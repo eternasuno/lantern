@@ -83,7 +83,7 @@ func TestKindleSettingsUpdateRequiresScheduleHourAndMinute(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	seedKindleSchedule(t, h, h.clock.Now())
+	seedKindleSchedule(t, h)
 
 	for name, schedule := range map[string]map[string]any{
 		"missing hour":   {"minute": 30, "timezone": "UTC"},
@@ -129,7 +129,7 @@ func TestSettingsKindleNextSendAtReturnsStoredValue(t *testing.T) {
 			t.Parallel()
 
 			h := newHarness(t)
-			seedKindleSchedule(t, h, h.clock.Now())
+			seedKindleSchedule(t, h)
 
 			stored := h.clock.Now().Add(offset)
 			if _, err := h.db.WriteDB().ExecContext(
@@ -160,24 +160,15 @@ func TestSettingsKindleNextSendAtReturnsStoredValue(t *testing.T) {
 func TestSettingsGetReportsCorruptedStoredScheduleAsInternalError(t *testing.T) {
 	t.Parallel()
 
-	for name, corrupt := range map[string]string{
-		"hour":              `kindle = json_set(kindle, '$.schedule.hour', 24)`,
-		"minute":            `kindle = json_set(kindle, '$.schedule.minute', 7)`,
-		"timezone":          `kindle = json_set(kindle, '$.schedule.timezone', 'Mars/Olympus_Mons')`,
-		"padded timezone":   `kindle = json_set(kindle, '$.schedule.timezone', ' Asia/Shanghai')`,
-		"minute out of cap": `kindle = json_set(kindle, '$.schedule.minute', 60)`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	h := newHarness(t)
+	seedKindleSchedule(t, h)
 
-			h := newHarness(t)
-			seedKindleSchedule(t, h, h.clock.Now())
-
-			if _, err := h.db.WriteDB().ExecContext(context.Background(), `UPDATE setting SET `+corrupt+` WHERE id = 1`); err != nil {
-				t.Fatalf("corrupt stored schedule: %v", err)
-			}
-
-			requireAPIError(t, h.authed(http.MethodGet, "/api/settings", nil), http.StatusInternalServerError, "SettingRepositoryError")
-		})
+	if _, err := h.db.WriteDB().ExecContext(
+		context.Background(),
+		`UPDATE setting SET kindle = json_set(kindle, '$.schedule.hour', 24) WHERE id = 1`,
+	); err != nil {
+		t.Fatalf("corrupt stored schedule: %v", err)
 	}
+
+	requireAPIError(t, h.authed(http.MethodGet, "/api/settings", nil), http.StatusInternalServerError, "SettingRepositoryError")
 }

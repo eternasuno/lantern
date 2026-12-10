@@ -43,7 +43,7 @@ var (
 	}
 )
 
-func IsBlockedIP(addr netip.Addr) bool {
+func isBlockedIP(addr netip.Addr) bool {
 	addr = addr.Unmap().WithZone("")
 	if !addr.IsGlobalUnicast() || addr.IsPrivate() {
 		return true
@@ -64,7 +64,7 @@ func checkDialAddress(address string) error {
 		return errInvalidDialAddr
 	}
 
-	if IsBlockedIP(addrPort.Addr()) {
+	if isBlockedIP(addrPort.Addr()) {
 		return domain.ErrBlockedAddress
 	}
 
@@ -184,7 +184,7 @@ func redirectPolicy(req *http.Request, via []*http.Request) error {
 }
 
 func shouldStripAuthorization(via []*http.Request, next *http.Request) bool {
-	if len(via) == 0 || via[0] == nil {
+	if via[0] == nil {
 		return true
 	}
 

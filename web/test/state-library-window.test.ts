@@ -1,34 +1,21 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
+import { ids, loadLater, pages } from './support/library-paging-fixture';
 import { loadThousandRecords } from './support/library-records';
 import {
   createStateTestContext,
   makeItem,
-  makePage,
   requireArticle,
-  savedOrder,
   uuid,
 } from './support/state-fixture';
 
 const ctx = createStateTestContext();
-const pages = Array.from({ length: 450 }, (_, index) =>
-  makePage({ id: uuid(450 - index) })
-);
-const ids = pages.map(({ id }) => id);
-const boundary = uuid(2000);
 
 beforeEach(ctx.reset);
 
-const loadLater = async (): Promise<void> => {
-  vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
-    savedOrder(pages, boundary)
-  );
-  await ctx.state.loadScopeFirstPage({ kind: 'later' }, true);
-};
-
 it('services an uncached window requested synchronously after a cached window', async () => {
   const { state } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
     items: pages.slice(0, 21),
   });
@@ -55,7 +42,7 @@ it('services an uncached window requested synchronously after a cached window', 
 
 it('clears a window error when scrolling back to a fully cached range', async () => {
   const { state } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
     items: pages.slice(0, 21),
   });
@@ -141,7 +128,7 @@ it.each([
 
 it('retries only missing window IDs and keeps cached records fresh', async () => {
   const { state } = ctx;
-  await loadLater();
+  await loadLater(ctx);
   vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
     items: pages.slice(0, 21),
   });

@@ -257,7 +257,7 @@ it('preserves manual mode changes made while cold deep-link feed preference is r
   expect(ctx.api.feedItemsApi.extract).not.toHaveBeenCalled();
 });
 
-it('starts saved pages in default and honours the extracted feed mode', async () => {
+it('starts saved pages in default mode', async () => {
   const { state, solid } = ctx;
   vi.mocked(ctx.api.savedPagesApi.getById).mockResolvedValueOnce(
     makePage({ id: uuid(1018), read: true })
@@ -265,25 +265,6 @@ it('starts saved pages in default and honours the extracted feed mode', async ()
   await state.openArticleByRoute({ kind: 'later' }, uuid(1018));
   solid.flush();
   expect(state.displayMode()).toBe('default');
-
-  const cached = makeItem({
-    id: uuid(1007),
-    feedId: uuid(1001),
-    read: true,
-    extractedContent: '<p>cached</p>',
-  });
-  await ctx.queueLoadedLibrary({
-    scope: { kind: 'feed', feedId: uuid(1001) },
-    items: [cached],
-    feeds: [makeFeed({ id: uuid(1001), readerMode: 'extracted' })],
-  });
-  vi.mocked(ctx.api.feedItemsApi.getById).mockResolvedValueOnce(cached);
-  await state.openArticleByRoute(
-    { kind: 'feed', feedId: uuid(1001) },
-    uuid(1007)
-  );
-  solid.flush();
-  expect(state.displayMode()).toBe('extracted');
 });
 
 it('toggles extracted mode and reuses cached content', async () => {

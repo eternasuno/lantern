@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { kindleApi, settingsApi } from '../src/api';
 import type {
   BrowserlessSettingsInput,
@@ -61,10 +61,6 @@ beforeEach(() => {
       : noContentResponse();
   });
   vi.stubGlobal('fetch', fetchMock);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 type Shape = [string, () => Promise<unknown>, string, string, unknown?];

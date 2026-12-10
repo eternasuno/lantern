@@ -36,7 +36,7 @@ func TestKindleSendRepoListUnreadForKindle(t *testing.T) {
 
 	alpha := createFeed(t, store, "Alpha", nil)
 	zeta := createFeed(t, store, "Zeta", nil)
-	empty := createFeed(t, store, "Empty", nil)
+	createFeed(t, store, "Empty", nil)
 	readFeed := createFeed(t, store, "Read Feed", nil)
 
 	if err := store.Feeds().UpdateOrder(ctx, alpha.ID, domain.SortOrderOldest); err != nil {
@@ -49,7 +49,7 @@ func TestKindleSendRepoListUnreadForKindle(t *testing.T) {
 
 	alphaItems := addItems(t, store, alpha, 3)
 	zetaItems := addItems(t, store, zeta, 2)
-	readItems := addItems(t, store, readFeed, 2)
+	addItems(t, store, readFeed, 2)
 
 	if err := store.FeedItems().MarkFeedRead(ctx, readFeed.ID, maxTestBoundary); err != nil {
 		t.Fatalf("mark read feed read: %v", err)
@@ -75,11 +75,6 @@ func TestKindleSendRepoListUnreadForKindle(t *testing.T) {
 
 	if !slices.Equal(refs, wantRefs) {
 		t.Fatalf("unread refs = %+v, want %+v", refs, wantRefs)
-	}
-
-	_ = empty
-	if len(readItems) != 2 {
-		t.Fatalf("read feed items = %d, want 2", len(readItems))
 	}
 
 	gotPage, gotFeed, gotItem, err := store.KindleSends().GetKindleArticle(ctx, wantRefs[0])
@@ -167,7 +162,7 @@ func TestKindleSendRepoGetKindleArticleWithoutURL(t *testing.T) {
 
 	store := newTestStore(t)
 	feed := createFeed(t, store, "Example", nil)
-	item := domain.FeedItem{ID: domain.NewID(), Title: "Linkless", Content: ptr("<p>Body</p>")}
+	item := domain.FeedItem{ID: domain.NewID(), Title: "Linkless", Content: new("<p>Body</p>")}
 	seedFeedItems(t, store, feed, []domain.FeedItem{item})
 
 	gotPage, gotFeed, gotItem, err := store.KindleSends().GetKindleArticle(context.Background(), domain.KindleArticleRef{ID: item.ID})

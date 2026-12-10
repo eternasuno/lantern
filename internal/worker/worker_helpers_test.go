@@ -94,28 +94,18 @@ func newTestRefreshQueue(t *testing.T, cfg RefreshConfig) *RefreshQueue {
 	return NewRefreshQueue(cfg)
 }
 
-func configuredSMTPSettings() domain.SMTPSettings {
-	return domain.SMTPSettings{
-		SenderEmail: "sender@example.com",
-		Host:        "smtp.example.com",
-		Port:        587,
-		Security:    domain.SMTPSecuritySTARTTLS,
-		User:        ptrTo("smtp-user"),
-		Password:    ptrTo("smtp-password"),
-	}
-}
-
-func configuredKindleSettings() domain.KindleSettings {
-	return domain.KindleSettings{Language: domain.KindleLanguageChinese, KindleEmail: "reader@kindle.com"}
-}
-
-func configuredDeliverySettings() domain.Settings {
-	smtp := configuredSMTPSettings()
-	kindle := configuredKindleSettings()
-
-	return domain.Settings{
-		SMTP:   &smtp,
-		Kindle: &kindle,
+func configuredKindleDelivery() domain.KindleDelivery {
+	return domain.KindleDelivery{
+		SMTP: domain.SMTPSettings{
+			SenderEmail: "sender@example.com",
+			Host:        "smtp.example.com",
+			Port:        587,
+			Security:    domain.SMTPSecuritySTARTTLS,
+			User:        ptrTo("smtp-user"),
+			Password:    ptrTo("smtp-password"),
+		},
+		KindleEmail: "reader@kindle.com",
+		Language:    domain.KindleLanguageChinese,
 	}
 }
 

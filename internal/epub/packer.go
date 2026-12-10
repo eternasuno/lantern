@@ -41,7 +41,6 @@ type draftBook struct {
 type finishedBook struct {
 	identity     bookIdentity
 	spoolPath    string
-	consumed     bool
 	entries      []spooledEntry
 	chapters     []chapterMeta
 	images       []imageManifestItem
@@ -296,7 +295,7 @@ func (p *packer) readyFinishedBook(index int) (*finishedBook, error) {
 	}
 
 	item := &p.finished[index]
-	if item.consumed {
+	if item.entries == nil {
 		return nil, fmt.Errorf("epub book %d already consumed", index)
 	}
 

@@ -90,7 +90,7 @@ func (i *opmlImporter) run(tx *sql.Tx, doc domain.OPMLDocument) error {
 	i.folderIDs = folderIDs
 
 	for _, name := range doc.Folders {
-		if _, err := i.ensureFolder(name); err != nil {
+		if err := i.ensureFolder(name); err != nil {
 			return err
 		}
 	}
@@ -134,39 +134,26 @@ func loadFolderIDs(ctx context.Context, tx *sql.Tx, names []string) (map[string]
 	return folderIDs, nil
 }
 
-func (i *opmlImporter) ensureFolder(name string) (string, error) {
-	if id, ok := i.folderIDs[name]; ok {
-		return id, nil
+func (i *opmlImporter) ensureFolder(name string) error {
+	if _, ok := i.folderIDs[name]; ok {
+		return nil
 	}
 
 	id := domain.NewID()
 	if _, err := i.tx.ExecContext(i.ctx, `INSERT INTO folder (id, name) VALUES (?, ?)`, id, name); err != nil {
-		return "", err
+		return err
 	}
 
 	i.folderIDs[name] = id
 	i.result.CreatedFolders++
 
-	return id, nil
-}
-
-func (i *opmlImporter) resolveFeedFolder(folderName *string) (*string, error) {
-	if folderName == nil {
-		return nil, nil
-	}
-
-	id, err := i.ensureFolder(*folderName)
-	if err != nil {
-		return nil, err
-	}
-
-	return &id, nil
+	return nil
 }
 
 func (i *opmlImporter) importFeed(input domain.OPMLFeedInput) error {
-	folderID, err := i.resolveFeedFolder(input.FolderName)
-	if err != nil {
-		return err
+	var folderID *string
+	if input.FolderName != nil {
+		folderID = new(i.folderIDs[*input.FolderName])
 	}
 
 	id := domain.NewID()

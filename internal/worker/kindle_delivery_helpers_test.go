@@ -41,7 +41,7 @@ type buildCall struct {
 
 type fakeEPUBBuilder struct {
 	mu       sync.Mutex
-	build    func(dateStr string) ([]domain.EPUBBook, error)
+	build    func() ([]domain.EPUBBook, error)
 	packer   domain.EPUBPacker
 	calls    int
 	lastCall buildCall
@@ -57,12 +57,11 @@ func (b *fakeEPUBBuilder) NewPacker(ctx context.Context, dateStr string, languag
 		return b.packer, nil
 	}
 
-	return &fakeEPUBPacker{builder: b, dateStr: dateStr}, nil
+	return &fakeEPUBPacker{builder: b}, nil
 }
 
 type fakeEPUBPacker struct {
 	builder *fakeEPUBBuilder
-	dateStr string
 	books   []domain.EPUBBook
 }
 
@@ -87,7 +86,7 @@ func (p *fakeEPUBPacker) Finish(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 
-	books, err := hook(p.dateStr)
+	books, err := hook()
 	if err != nil {
 		return 0, err
 	}
@@ -128,20 +127,15 @@ func (b *fakeEPUBBuilder) captured() buildCall {
 	return buildCall{dateStr: b.lastCall.dateStr, language: b.lastCall.language, articles: append([]domain.KindleArticle(nil), b.lastCall.articles...)}
 }
 
-type sentMail struct {
-	delivery domain.KindleDelivery
-	book     domain.EPUBBook
-}
-
 type fakeMailSender struct {
 	mu   sync.Mutex
 	send func(ctx context.Context, delivery domain.KindleDelivery, book domain.EPUBBook) error
-	sent []sentMail
+	sent []domain.KindleDelivery
 }
 
 func (m *fakeMailSender) SendEPUB(ctx context.Context, delivery domain.KindleDelivery, book domain.EPUBBook) error {
 	m.mu.Lock()
-	m.sent = append(m.sent, sentMail{delivery: delivery, book: book})
+	m.sent = append(m.sent, delivery)
 	hook := m.send
 	m.mu.Unlock()
 
@@ -152,11 +146,11 @@ func (m *fakeMailSender) SendEPUB(ctx context.Context, delivery domain.KindleDel
 	return hook(ctx, delivery, book)
 }
 
-func (m *fakeMailSender) sentList() []sentMail {
+func (m *fakeMailSender) sentList() []domain.KindleDelivery {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	return append([]sentMail(nil), m.sent...)
+	return append([]domain.KindleDelivery(nil), m.sent...)
 }
 
 type boundedStreamPacker struct {

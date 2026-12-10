@@ -28,20 +28,18 @@ type completedSend struct {
 type fakeKindleSendRepository struct {
 	domain.KindleSendRepository
 
-	mu             sync.Mutex
-	manualSettings *domain.Settings
-	savedPages     []domain.SavedPage
-	feeds          []domain.Feed
-	items          map[string][]domain.FeedItem
-	listErr        error
-	claimErr       error
-	recordErr      error
-	recordFailure  int
-	completeErr    error
-	running        bool
-	dueClaims      []domain.ClaimedKindleSend
-	onGetArticle   func(ref domain.KindleArticleRef)
-	onRecord       func(ctx context.Context)
+	mu            sync.Mutex
+	savedPages    []domain.SavedPage
+	feeds         []domain.Feed
+	items         map[string][]domain.FeedItem
+	listErr       error
+	claimErr      error
+	recordErr     error
+	recordFailure int
+	completeErr   error
+	dueClaims     []domain.ClaimedKindleSend
+	onGetArticle  func(ref domain.KindleArticleRef)
+	onRecord      func(ctx context.Context)
 
 	recordCalls int
 	dueCalls    int
@@ -58,33 +56,19 @@ func (r *fakeKindleSendRepository) ClaimManualSend(ctx context.Context, sendID s
 		return domain.ClaimedKindleSend{}, r.claimErr
 	}
 
-	settings := configuredDeliverySettings()
-	if r.manualSettings != nil {
-		settings = *r.manualSettings
-	}
-
 	record := domain.KindleSendRecord{
 		ID:        sendID,
 		Trigger:   domain.KindleTriggerManual,
 		Status:    domain.KindleStatusRunning,
 		StartedAt: now,
 	}
-	r.running = true
 	r.created = append(r.created, record)
 
 	return domain.ClaimedKindleSend{
 		Claimed:  true,
 		Record:   record,
-		Delivery: deliverySnapshot(settings),
+		Delivery: configuredKindleDelivery(),
 	}, nil
-}
-
-func deliverySnapshot(settings domain.Settings) domain.KindleDelivery {
-	return domain.KindleDelivery{
-		SMTP:        *settings.SMTP,
-		KindleEmail: settings.Kindle.KindleEmail,
-		Language:    settings.Kindle.Language,
-	}
 }
 
 func (r *fakeKindleSendRepository) ClaimDueSend(ctx context.Context, sendID string, now time.Time) (domain.ClaimedKindleSend, error) {
@@ -114,7 +98,6 @@ func (r *fakeKindleSendRepository) ClaimDueSend(ctx context.Context, sendID stri
 		Status:    domain.KindleStatusRunning,
 		StartedAt: now,
 	}
-	r.running = true
 	r.created = append(r.created, claim.Record)
 
 	return claim, nil
@@ -273,17 +256,7 @@ func (r *fakeKindleSendRepository) CompleteSend(ctx context.Context, sendID stri
 		return r.completeErr
 	}
 
-	r.running = false
-
 	return nil
-}
-
-// hasRunningRow reports whether a send is persisted as running.
-func (r *fakeKindleSendRepository) hasRunningRow() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	return r.running
 }
 
 func (r *fakeKindleSendRepository) createdList() []domain.KindleSendRecord {

@@ -181,8 +181,7 @@ const mergeRecord = (
     current ? incoming.read : (existing?.read ?? incoming.read),
     current
   );
-  const merged: LibraryArticle =
-    read === incoming.read ? { ...incoming } : { ...incoming, read };
+  const merged = { ...incoming, read };
   const keepsExtractedContent =
     merged.kind === 'feed' &&
     existing?.kind === 'feed' &&
@@ -259,10 +258,7 @@ export const prependRow = (article: LibraryArticle): boolean => {
     return false;
 
   prependListId(article.id);
-  setRecords((draft) => {
-    mergeRecord(draft, article, recordSnapshot());
-    evictRecords(draft);
-  });
+  upsertArticle(article, recordSnapshot());
   return true;
 };
 

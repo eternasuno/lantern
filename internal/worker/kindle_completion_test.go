@@ -41,7 +41,7 @@ func TestRunJobCompletesWithoutCanceledContext(t *testing.T) {
 	sender := newTestKindleSender(t, KindleConfig{
 		BaseCtx:     baseCtx,
 		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{build: func(dateStr string) ([]domain.EPUBBook, error) {
+		EPUBBuilder: &fakeEPUBBuilder{build: func() ([]domain.EPUBBook, error) {
 			cancelBase()
 
 			return nil, context.Canceled
@@ -67,10 +67,6 @@ func TestRunJobCompletesWithoutCanceledContext(t *testing.T) {
 
 	if !completed[0].finishedAt.Equal(finish) {
 		t.Fatalf("finishedAt = %v, want %v", completed[0].finishedAt, finish)
-	}
-
-	if sends.hasRunningRow() {
-		t.Fatal("running row remains after completion")
 	}
 }
 

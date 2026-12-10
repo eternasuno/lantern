@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../src/api';
+import { findButton } from './support/a2-dom';
 import { settingsWithoutBrowserless } from './support/a2-settings';
 import { createAppHarness } from './support/app-harness';
 
@@ -21,15 +22,6 @@ const navBtn = (root: ParentNode, index: number): HTMLButtonElement => {
     `nav button:nth-of-type(${index + 1})`
   );
   if (btn === null) throw new Error(`missing nav button ${index}`);
-
-  return btn;
-};
-
-const findButton = (root: ParentNode, text: string): HTMLButtonElement => {
-  const btn = Array.from(
-    root.querySelectorAll<HTMLButtonElement>('button')
-  ).find((el) => el.textContent?.includes(text));
-  if (btn === undefined) throw new Error(`missing button ${text}`);
 
   return btn;
 };

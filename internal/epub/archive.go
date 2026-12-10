@@ -311,10 +311,6 @@ func writeStaticAndNavEntries(ctx context.Context, writer *zip.Writer, meta arch
 }
 
 func copySpooledEntries(ctx context.Context, writer *zip.Writer, spool spoolStore, spoolPath string, entries []spooledEntry) error {
-	if len(entries) == 0 {
-		return nil
-	}
-
 	spoolFile, err := spool.open(spoolPath)
 	if err != nil {
 		return err
@@ -359,16 +355,11 @@ func createRawEntry(writer *zip.Writer, entry spooledEntry) (io.Writer, error) {
 }
 
 func writeZipEntry(writer *zip.Writer, name string, method uint16, body []byte) error {
-	entry, err := writer.CreateHeader(&zip.FileHeader{Name: name, Method: method})
-	if err != nil {
-		return wrapArchiveWriteError(err)
-	}
+	return writeStreamedZipEntry(writer, name, method, func(w io.Writer) error {
+		_, err := w.Write(body)
 
-	if _, err := entry.Write(body); err != nil {
-		return wrapArchiveWriteError(err)
-	}
-
-	return nil
+		return err
+	})
 }
 
 func writeStreamedZipEntry(writer *zip.Writer, name string, method uint16, writeFn func(io.Writer) error) error {

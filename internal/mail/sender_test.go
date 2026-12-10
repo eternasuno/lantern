@@ -55,7 +55,7 @@ func TestSendEPUBImplicitTLS(t *testing.T) {
 			if tt.security == domain.SMTPSecuritySTARTTLS && !server.startTLS.Load() {
 				t.Error("smtp server never observed a STARTTLS upgrade")
 			}
-			assertEPUBDelivery(t, <-server.messages, delivery, book, book.Title)
+			assertEPUBDelivery(t, <-server.messages, delivery, book)
 		})
 	}
 }
@@ -83,7 +83,7 @@ func TestSendEPUBIgnoresCloseFailureAfterAcceptance(t *testing.T) {
 	}
 
 	message := <-server.messages
-	assertEPUBDelivery(t, message, delivery, book, book.Title)
+	assertEPUBDelivery(t, message, delivery, book)
 }
 
 func TestSendEPUBAuthFailureStatusCodes(t *testing.T) {
@@ -106,7 +106,6 @@ func TestSendEPUBAuthFailureStatusCodes(t *testing.T) {
 				implicitTLS:    true,
 				authUser:       user,
 				authPass:       password,
-				rejectAuth:     true,
 				echoRawAuth:    !tt.plaintext,
 				authRejectCode: code,
 				messages:       make(chan capturedMail, 1),

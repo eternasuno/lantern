@@ -88,11 +88,7 @@ func readOPMLUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 		return nil, domain.NewError(domain.ErrInvalidOpml, err)
 	}
 
-	defer func() {
-		if r.MultipartForm != nil {
-			_ = r.MultipartForm.RemoveAll()
-		}
-	}()
+	defer r.MultipartForm.RemoveAll() //nolint:errcheck // Cleanup failure does not change the upload result.
 
 	file, err := openOPMLMultipartFile(r)
 	if err != nil {

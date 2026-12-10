@@ -168,16 +168,6 @@ func guidEntryURL(guid *string) *domain.NormalizedURL {
 		return nil
 	}
 
-	parsed, err := url.Parse(*guid)
-	if err != nil || parsed.Host == "" {
-		return nil
-	}
-
-	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return nil
-	}
-
 	entryURL, err := domain.ParseNormalizedURL(*guid, domain.ErrFeedUrlInvalid)
 	if err != nil {
 		return nil

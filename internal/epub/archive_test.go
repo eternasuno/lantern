@@ -131,10 +131,6 @@ func TestArchiveEntriesUseZipReaderVersion20(t *testing.T) {
 	}
 
 	reader := openArchive(t, books[0].Data)
-	if len(reader.File) == 0 {
-		t.Fatal("expected non-empty zip entries")
-	}
-
 	entryByName(t, reader, "OEBPS/images/img-0001.png")
 	for _, file := range reader.File {
 		if file.ReaderVersion != 20 {

@@ -89,7 +89,9 @@ export function ArticleRow(props: ArticleRowProps): JSX.Element {
           }}
         >
           <RowSourceMeta row={props.row} scope={props.scope} />
-          <RowTitle row={props.row} />
+          <span class="line-clamp-3 text-[0.9375rem] leading-snug font-semibold group-data-[read]/row:opacity-60">
+            {props.row.title}
+          </span>
           <RowSummary html={html()} />
         </a>
       </div>
@@ -146,14 +148,6 @@ function RowSourceMeta(props: {
         </Show>
       </span>
     </Show>
-  );
-}
-
-function RowTitle(props: { row: LibraryArticle }): JSX.Element {
-  return (
-    <span class="line-clamp-3 text-[0.9375rem] leading-snug font-semibold group-data-[read]/row:opacity-60">
-      {props.row.title}
-    </span>
   );
 }
 

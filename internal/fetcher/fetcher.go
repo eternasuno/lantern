@@ -363,10 +363,6 @@ func (e *sanitizedMessageError) Unwrap() error {
 }
 
 func sanitizedError(err error) error {
-	if err == nil {
-		return nil
-	}
-
 	message := domain.SanitizeErrorText(err.Error())
 	if message == err.Error() {
 		return err

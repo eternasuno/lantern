@@ -58,7 +58,7 @@ func kindleOccurrencesOn(s KindleSchedule, loc *time.Location, day time.Time) []
 
 	var occurrences []time.Time
 	for _, delta := range occurrenceDeltas(dstShift(base)) {
-		candidate := base.Add(delta).In(loc)
+		candidate := base.Add(delta)
 		if isScheduledLocalTime(candidate, day, s) {
 			occurrences = append(occurrences, candidate.UTC())
 		}

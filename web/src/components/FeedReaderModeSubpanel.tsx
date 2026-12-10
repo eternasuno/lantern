@@ -30,22 +30,20 @@ export function FeedReaderModeSubpanel(props: {
     <>
       <BackHeader label={t('feeds.defaultDisplay')} onBack={props.onBack} />
       <MenuDivider />
-      <div data-keep-open="true">
-        <For each={READER_MODES}>
-          {(option) => (
-            <MenuRadio
-              checked={mode() === option.mode}
-              onSelect={() => {
-                if (mode() !== option.mode) {
-                  void changeFeedReaderMode(props.feed, option.mode);
-                }
-              }}
-            >
-              {t(option.label)}
-            </MenuRadio>
-          )}
-        </For>
-      </div>
+      <For each={READER_MODES}>
+        {(option) => (
+          <MenuRadio
+            checked={mode() === option.mode}
+            onSelect={() => {
+              if (mode() !== option.mode) {
+                void changeFeedReaderMode(props.feed, option.mode);
+              }
+            }}
+          >
+            {t(option.label)}
+          </MenuRadio>
+        )}
+      </For>
     </>
   );
 }

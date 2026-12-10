@@ -4,9 +4,9 @@ export interface GesturePoint {
   t: number; // Milliseconds.
 }
 
-export type SwipeAction = 'back' | 'next';
+type SwipeAction = 'back' | 'next';
 
-export type SwipePhase = 'pending' | 'horizontal' | 'rejected';
+type SwipePhase = 'pending' | 'horizontal' | 'rejected';
 
 export const SWIPE = {
   edgeGuard: 24,
@@ -77,11 +77,10 @@ export function startSwipe(
   opts: {
     viewportWidth: number;
     paneWidth: number;
-    canBack: boolean;
     canNext: boolean;
   }
 ): SwipeTracker | null {
-  const { viewportWidth, paneWidth, canBack, canNext } = opts;
+  const { viewportWidth, paneWidth, canNext } = opts;
   const startsAtEdge =
     start.x < SWIPE.edgeGuard || start.x > viewportWidth - SWIPE.edgeGuard;
   if (startsAtEdge) {
@@ -108,9 +107,7 @@ export function startSwipe(
         return { phase, offset: 0 };
       }
 
-      const allowed = dx > 0 ? canBack : canNext;
-
-      return { phase, offset: allowed ? dx : dx * SWIPE.resistance };
+      return { phase, offset: dx > 0 || canNext ? dx : dx * SWIPE.resistance };
     },
     end: (p) => {
       if (phase !== 'horizontal') {
@@ -118,8 +115,7 @@ export function startSwipe(
       }
 
       const dx = p.x - start.x;
-      const allowed = dx > 0 ? canBack : canNext;
-      if (!allowed) {
+      if (dx <= 0 && !canNext) {
         return null;
       }
 

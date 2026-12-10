@@ -139,11 +139,7 @@ func (h *harness) seedSavedPage(rawURL string, read bool) domain.SavedPage {
 func (h *harness) folderByID(id string) *domain.Folder {
 	h.t.Helper()
 
-	folders, err := h.db.Folders().List(context.Background())
-	if err != nil {
-		h.t.Fatalf("folderByID %s: %v", id, err)
-	}
-
+	folders := h.allFolders()
 	for i := range folders {
 		if folders[i].ID == id {
 			return &folders[i]

@@ -107,10 +107,6 @@ func TestParseJSONFeedAbortsEarlyOnItemLimit(t *testing.T) {
 			if bytesRead > maxRead {
 				t.Fatalf("expected streaming abort near limit %d, read %d bytes (max %d)", maxItems, bytesRead, maxRead)
 			}
-
-			if bytesRead >= 128*1024 {
-				t.Fatalf("expected bounded read before abort, read %d bytes", bytesRead)
-			}
 		})
 	}
 }

@@ -1,9 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, For, onSettled, Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import type { FeedPreview, Folder } from '../api';
 import { t } from '../i18n';
 import { Select } from '../ui';
 import { DialogActions } from './DialogActions';
+import { useSubscribeFieldFocus } from './useSubscribeFieldFocus';
 
 const MAX_PREVIEW_TITLES = 3;
 
@@ -23,18 +24,7 @@ interface SubscribePreviewFormProps {
 export function SubscribePreviewForm(
   props: SubscribePreviewFormProps
 ): JSX.Element {
-  let selectEl: HTMLSelectElement | undefined;
-
-  onSettled(() => {
-    queueMicrotask(() => selectEl?.focus());
-  });
-
-  createEffect(
-    () => ({ error: props.error, busy: props.busy }),
-    ({ error, busy }) => {
-      if (error && !busy) queueMicrotask(() => selectEl?.focus());
-    }
-  );
+  const fieldRef = useSubscribeFieldFocus(props);
 
   return (
     <form
@@ -46,9 +36,7 @@ export function SubscribePreviewForm(
     >
       <PreviewSummary preview={props.preview} />
       <Select
-        ref={(el) => {
-          selectEl = el;
-        }}
+        ref={fieldRef}
         label={t('feeds.folderLabel')}
         value={props.folderId}
         disabled={props.busy}

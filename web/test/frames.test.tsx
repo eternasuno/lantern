@@ -171,14 +171,16 @@ describe('EmbeddedWebpageFrame', () => {
     ['same-origin URL', `${window.location.origin}/post`],
     ['URL with credentials', 'https://user:pass@example.com/post'],
   ])('shows the unsafe notice instead of an iframe for %s', (_, url) => {
-    const mounted = mount(() => <EmbeddedWebpageFrame url={url} />);
+    const mounted = mount(() => (
+      <EmbeddedWebpageFrame url={url} title="原文" />
+    ));
     expect(mounted.querySelector('iframe')).toBeNull();
     expect(mounted.textContent).toContain('此地址不支持安全内嵌');
   });
 
   it('shows the unparsable notice for URLs the browser cannot parse', () => {
     const mounted = mount(() => (
-      <EmbeddedWebpageFrame url="http://127.0.0.1:99999/x.html" />
+      <EmbeddedWebpageFrame url="http://127.0.0.1:99999/x.html" title="原文" />
     ));
     expect(mounted.querySelector('iframe')).toBeNull();
     expect(mounted.textContent).toContain(

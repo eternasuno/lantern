@@ -23,8 +23,7 @@ const detectLocale = (): Locale => {
   const stored = getItem(STORAGE_KEY);
   if (isLocale(stored)) return stored;
 
-  const language = navigator.language ?? '';
-  return language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+  return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
 };
 
 const [locale, setLocaleSignal] = createSignal<Locale>(detectLocale());
@@ -55,27 +54,19 @@ const flatDict = createRoot(() =>
 
 export const t = i18n.translator(flatDict, i18n.resolveTemplate);
 
-const translate = t as (
-  path: string,
-  args?: Record<string, unknown>
-) => unknown;
-
 export const translateErrorCode = (code: string): string => {
-  const message = translate(`errors.${code}`);
-  if (typeof message === 'string' && message.length > 0) return message;
+  const errors: Record<string, string> = dicts[locale()].errors;
+  const message = errors[code];
 
-  return t('errors.RequestFailed');
+  return typeof message === 'string' ? message : errors.RequestFailed;
 };
 
 /** `RD-CONTENT-1`: localized absolute date and time, e.g. `2026年11月22日 14:01`. */
-export const formatDateTime = (
-  isoString: string,
-  currentLocale: Locale = locale()
-): string => {
+export const formatDateTime = (isoString: string): string => {
   const timestamp = Date.parse(isoString);
   if (Number.isNaN(timestamp)) return '';
 
-  return new Intl.DateTimeFormat(currentLocale, {
+  return new Intl.DateTimeFormat(locale(), {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(timestamp);

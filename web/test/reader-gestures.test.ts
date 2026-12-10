@@ -4,7 +4,6 @@ import { startPull, startSwipe } from '../src/components/readerGestures';
 const swipeOptions = {
   viewportWidth: 400,
   paneWidth: 200,
-  canBack: true,
   canNext: true,
 };
 
@@ -54,20 +53,14 @@ describe('RD-GESTURE-1 swipe tracking', () => {
     );
   });
 
-  it.each([
-    { dx: 80, offset: 16, canBack: false, canNext: true },
-    { dx: -80, offset: -16, canBack: true, canNext: false },
-  ])(
-    'resists and rejects a disallowed swipe of $dx px',
-    ({ dx, offset, canBack, canNext }) => {
-      const swipe = beginSwipe({ ...swipeOptions, canBack, canNext });
-      expect(swipe.move(swipePoint(dx, 0, 100))).toEqual({
-        phase: 'horizontal',
-        offset,
-      });
-      expect(swipe.end(swipePoint(dx, 0, 101))).toBeNull();
-    }
-  );
+  it('resists and rejects a swipe toward an absent next article', () => {
+    const swipe = beginSwipe({ ...swipeOptions, canNext: false });
+    expect(swipe.move(swipePoint(-80, 0, 100))).toEqual({
+      phase: 'horizontal',
+      offset: -16,
+    });
+    expect(swipe.end(swipePoint(-80, 0, 101))).toBeNull();
+  });
 });
 
 describe('RD-GESTURE-1 swipe release', () => {
@@ -114,20 +107,20 @@ describe('RD-GESTURE-1 swipe release', () => {
   });
 
   it('uses the final direction after crossing the start point', () => {
-    const swipe = beginSwipe({ ...swipeOptions, canBack: false });
-    expect(swipe.move(swipePoint(50, 0, 20))).toEqual({
+    const swipe = beginSwipe({ ...swipeOptions, canNext: false });
+    expect(swipe.move(swipePoint(-50, 0, 20))).toEqual({
       phase: 'horizontal',
-      offset: 10,
+      offset: -10,
     });
     expect(swipe.move(swipePoint(0, 0, 40))).toEqual({
       phase: 'horizontal',
       offset: 0,
     });
-    expect(swipe.move(swipePoint(-60, 0, 60))).toEqual({
+    expect(swipe.move(swipePoint(60, 0, 60))).toEqual({
       phase: 'horizontal',
-      offset: -60,
+      offset: 60,
     });
-    expect(swipe.end(swipePoint(-60, 0, 500))).toBe('next');
+    expect(swipe.end(swipePoint(60, 0, 500))).toBe('back');
   });
 });
 

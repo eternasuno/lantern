@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { KindleLanguage, KindleSendRecord } from '../api';
 import { t } from '../i18n';
 import {
@@ -14,7 +14,15 @@ import {
   savingAction,
   triggerKindleSend,
 } from '../state';
-import { Button, Icon, Input, Select, SettingsGroup, SettingsRow } from '../ui';
+import {
+  Button,
+  Icon,
+  Input,
+  Select,
+  SettingsGroup,
+  SettingsRow,
+  SettingsToggleRow,
+} from '../ui';
 import {
   formatTimestamp,
   HOUR_OPTIONS,
@@ -52,22 +60,15 @@ function SmtpRequiredBanner(props: {
 }
 
 function ScheduleToggleRow(props: SettingsDraftProps): JSX.Element {
-  const toggleId = createUniqueId();
-
   return (
-    <SettingsRow label={t('kindle.scheduleLabel')} labelFor={toggleId}>
-      <input
-        id={toggleId}
-        type="checkbox"
-        class="toggle toggle-sm toggle-primary disabled:border-base-content/30 disabled:opacity-100"
-        checked={props.drafts.scheduleEnabled}
-        disabled={isSaving()}
-        onChange={(event) => {
-          const scheduleEnabled = event.currentTarget.checked;
-          props.setDrafts((draft) => ({ ...draft, scheduleEnabled }));
-        }}
-      />
-    </SettingsRow>
+    <SettingsToggleRow
+      label={t('kindle.scheduleLabel')}
+      checked={props.drafts.scheduleEnabled}
+      disabled={isSaving()}
+      onChange={(scheduleEnabled) => {
+        props.setDrafts((draft) => ({ ...draft, scheduleEnabled }));
+      }}
+    />
   );
 }
 
@@ -134,38 +135,51 @@ function TimezoneSelect(
   );
 }
 
+function ScheduleTimeSelect(props: {
+  label: string;
+  options: ReadonlyArray<number>;
+  value: number;
+  disabled: boolean;
+  onChange: (value: number) => void;
+}): JSX.Element {
+  return (
+    <Select
+      label={props.label}
+      value={props.value}
+      disabled={props.disabled}
+      onChange={(event) => props.onChange(Number(event.currentTarget.value))}
+    >
+      <For each={props.options}>
+        {(value) => <option value={value}>{padTwoDigits(value)}</option>}
+      </For>
+    </Select>
+  );
+}
+
 function ScheduleTimeRow(props: SettingsDraftProps): JSX.Element {
   const disabled = (): boolean => isSaving() || !props.drafts.scheduleEnabled;
 
   return (
     <SettingsRow stacked>
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-[6rem_6rem_minmax(0,1fr)]">
-        <Select
+        <ScheduleTimeSelect
           label={t('kindle.hourLabel')}
+          options={HOUR_OPTIONS}
           value={props.drafts.scheduleHour}
           disabled={disabled()}
-          onChange={(event) => {
-            const scheduleHour = Number(event.currentTarget.value);
+          onChange={(scheduleHour) => {
             props.setDrafts((draft) => ({ ...draft, scheduleHour }));
           }}
-        >
-          <For each={HOUR_OPTIONS}>
-            {(hour) => <option value={hour}>{padTwoDigits(hour)}</option>}
-          </For>
-        </Select>
-        <Select
+        />
+        <ScheduleTimeSelect
           label={t('kindle.minuteLabel')}
+          options={MINUTE_OPTIONS}
           value={props.drafts.scheduleMinute}
           disabled={disabled()}
-          onChange={(event) => {
-            const scheduleMinute = Number(event.currentTarget.value);
+          onChange={(scheduleMinute) => {
             props.setDrafts((draft) => ({ ...draft, scheduleMinute }));
           }}
-        >
-          <For each={MINUTE_OPTIONS}>
-            {(minute) => <option value={minute}>{padTwoDigits(minute)}</option>}
-          </For>
-        </Select>
+        />
         <TimezoneSelect
           drafts={props.drafts}
           setDrafts={props.setDrafts}

@@ -18,7 +18,6 @@ var voidElements = map[string]struct{}{
 	"col":    {},
 	"embed":  {},
 	"hr":     {},
-	"img":    {},
 	"input":  {},
 	"link":   {},
 	"meta":   {},
@@ -63,32 +62,26 @@ func extractChapterImages(articleURL string, root *html.Node) (map[*html.Node]st
 	imgURLs := make([]string, 0)
 	seen := make(map[string]struct{})
 
-	walkImageNodes(root, func(node *html.Node) {
+	for node := range root.Descendants() {
+		if node.Type != html.ElementNode || node.Data != "img" {
+			continue
+		}
+
 		resolved := resolveImageURL(articleURL, nodeAttr(node, "src"))
 		if resolved == "" {
-			return
+			continue
 		}
 
 		nodeURLs[node] = resolved
 		if _, ok := seen[resolved]; ok {
-			return
+			continue
 		}
 
 		seen[resolved] = struct{}{}
 		imgURLs = append(imgURLs, resolved)
-	})
+	}
 
 	return nodeURLs, imgURLs
-}
-
-func walkImageNodes(parent *html.Node, visit func(*html.Node)) {
-	for child := parent.FirstChild; child != nil; child = child.NextSibling {
-		if child.Type == html.ElementNode && child.Data == "img" {
-			visit(child)
-		}
-
-		walkImageNodes(child, visit)
-	}
 }
 
 func resolveImageURL(baseURL string, rawURL string) string {
@@ -227,10 +220,6 @@ func (cw *chapterWriter) writeElement(node *html.Node) {
 }
 
 func (cw *chapterWriter) writeImageElement(node *html.Node) {
-	if len(cw.rewrites) == 0 {
-		return
-	}
-
 	rewritten, ok := cw.rewrites[cw.nodeURLs[node]]
 	if !ok {
 		return
@@ -242,7 +231,6 @@ func (cw *chapterWriter) writeImageElement(node *html.Node) {
 }
 
 func (cw *chapterWriter) writeImageAttributes(attrs []html.Attribute, src string) {
-	wroteSrc := false
 	for _, attr := range attrs {
 		if !isXMLName(attr.Key) {
 			continue
@@ -251,16 +239,11 @@ func (cw *chapterWriter) writeImageAttributes(attrs []html.Attribute, src string
 		val := attr.Val
 		if attr.Key == "src" {
 			val = src
-			wroteSrc = true
 		} else if isRemoteResourceAttr("img", attr.Key, val) {
 			cw.hasRemoteResources = true
 		}
 
 		writeXMLAttr(&cw.out, attr.Key, val)
-	}
-
-	if !wroteSrc {
-		writeXMLAttr(&cw.out, "src", src)
 	}
 }
 

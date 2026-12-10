@@ -16,20 +16,20 @@ func TestFeedRepoSucceedRefreshPromotesLegacyUnreadItem(t *testing.T) {
 		ID:               domain.NewID(),
 		URL:              mustItemURL(t, "https://example.com/article"),
 		Title:            "Old title",
-		Description:      ptr("<p>Old summary</p>"),
-		Content:          ptr("<p>Old body</p>"),
-		ExtractedContent: ptr("<p>Cached body</p>"),
-		PublishedAt:      ptrTime(refreshAt(-20)),
+		Description:      new("<p>Old summary</p>"),
+		Content:          new("<p>Old body</p>"),
+		ExtractedContent: new("<p>Cached body</p>"),
+		PublishedAt:      new(refreshAt(-20)),
 	}
 	seedFeedItems(t, store, feed, []domain.FeedItem{legacy})
 
 	entry := domain.ParsedFeedEntry{
-		GUID:        ptr("g1"),
+		GUID:        new("g1"),
 		URL:         legacy.URL,
 		Title:       "New title",
 		Description: nil,
-		Content:     ptr("<p>New body</p>"),
-		PublishedAt: ptrTime(refreshAt(-10)),
+		Content:     new("<p>New body</p>"),
+		PublishedAt: new(refreshAt(-10)),
 	}
 	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: feed.Title}, []domain.ParsedFeedEntry{entry}, refreshAt(2))
 
@@ -64,12 +64,12 @@ func TestFeedRepoSucceedRefreshUpdatesReadItemURLByGUID(t *testing.T) {
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
 	meta := domain.FeedSyncMeta{Title: feed.Title}
 	entry := domain.ParsedFeedEntry{
-		GUID:        ptr("g1"),
+		GUID:        new("g1"),
 		URL:         mustItemURL(t, "https://example.com/old"),
 		Title:       "Old title",
-		Description: ptr("<p>Old summary</p>"),
-		Content:     ptr("<p>Old body</p>"),
-		PublishedAt: ptrTime(refreshAt(-20)),
+		Description: new("<p>Old summary</p>"),
+		Content:     new("<p>Old body</p>"),
+		PublishedAt: new(refreshAt(-20)),
 	}
 	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(2))
 
@@ -91,9 +91,9 @@ func TestFeedRepoSucceedRefreshUpdatesReadItemURLByGUID(t *testing.T) {
 		GUID:        entry.GUID,
 		URL:         mustItemURL(t, "https://example.com/new"),
 		Title:       "New title",
-		Description: ptr("<p>New summary</p>"),
-		Content:     ptr("<p>New body</p>"),
-		PublishedAt: ptrTime(refreshAt(-10)),
+		Description: new("<p>New summary</p>"),
+		Content:     new("<p>New body</p>"),
+		PublishedAt: new(refreshAt(-10)),
 	}
 	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{updated}, refreshAt(3))
 
@@ -124,7 +124,7 @@ func TestFeedRepoSucceedRefreshSkipsUnchangedSourceRows(t *testing.T) {
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
 	meta := domain.FeedSyncMeta{Title: feed.Title}
 	entry := domain.ParsedFeedEntry{
-		GUID:  ptr("g1"),
+		GUID:  new("g1"),
 		URL:   mustItemURL(t, "https://example.com/article"),
 		Title: "Original title",
 	}
@@ -166,8 +166,8 @@ func TestFeedRepoSucceedRefreshImportsDistinctGUIDsWithSharedURL(t *testing.T) {
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
 	url := mustItemURL(t, "https://example.com/shared")
 	entries := []domain.ParsedFeedEntry{
-		{GUID: ptr("g1"), URL: url, Title: "First"},
-		{GUID: ptr("g2"), URL: url, Title: "Second"},
+		{GUID: new("g1"), URL: url, Title: "First"},
+		{GUID: new("g2"), URL: url, Title: "Second"},
 	}
 	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: feed.Title}, entries, refreshAt(2))
 
@@ -194,7 +194,7 @@ func TestFeedRepoSucceedRefreshMatchesItemWithoutURLByGUID(t *testing.T) {
 	store := newTestStore(t)
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
 	meta := domain.FeedSyncMeta{Title: feed.Title}
-	entry := domain.ParsedFeedEntry{GUID: ptr("g1"), Title: "Original title"}
+	entry := domain.ParsedFeedEntry{GUID: new("g1"), Title: "Original title"}
 	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(2))
 
 	items := loadTestFeedItems(t, store, feed.ID)
@@ -223,7 +223,7 @@ func TestFeedRepoSucceedRefreshClearsRemovedURLAndExtractedContent(t *testing.T)
 	ctx := context.Background()
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
 	meta := domain.FeedSyncMeta{Title: feed.Title}
-	entry := domain.ParsedFeedEntry{GUID: ptr("g1"), URL: mustItemURL(t, "https://example.com/article"), Title: "Article"}
+	entry := domain.ParsedFeedEntry{GUID: new("g1"), URL: mustItemURL(t, "https://example.com/article"), Title: "Article"}
 	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(2))
 
 	items := loadTestFeedItems(t, store, feed.ID)
