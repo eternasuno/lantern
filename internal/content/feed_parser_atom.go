@@ -33,7 +33,7 @@ func (p *Parser) parseAtomFeed(payload []byte, base *url.URL, scan payloadScan, 
 	return domain.ParsedFeed{
 		Title:       title,
 		Description: description,
-		SiteURL:     feedURLCandidate(base, atomAlternateHref(feed.Links)),
+		SiteURL:     feedURLCandidate(base, atomSiteHref(feed.Links)),
 		IconURL:     feedURLCandidate(base, feed.Icon, feed.Logo),
 		Entries:     entries,
 	}, nil
@@ -52,12 +52,14 @@ func (p *Parser) parseAtomEntries(
 			continue
 		}
 
-		entryURL, ok := normalizedEntryURL(base, atomAlternateHref(entry.Links))
+		guid := entryGUID(entry.ID)
+		entryURL, ok := atomEntryURL(base, entry.Links, guid)
 		if !ok {
 			continue
 		}
 
 		item, keep, err := p.buildBudgetedEntry(
+			guid,
 			entryURL,
 			entry.Title,
 			utcOptional(entry.PublishedParsed),
@@ -96,24 +98,58 @@ func atomContentHTML(content *atom.Content, contentType string) string {
 	return atomTextHTML(content.Value, contentType)
 }
 
-func atomAlternateHref(links []*atom.Link) string {
+func atomEntryURL(base *url.URL, links []*atom.Link, guid *string) (domain.NormalizedURL, bool) {
+	for rank := atomHTMLAlternate; rank <= atomOtherAlternate; rank++ {
+		for _, link := range links {
+			if atomAlternateRank(link) != rank {
+				continue
+			}
+
+			if entryURL, ok := normalizedEntryURL(base, link.Href); ok {
+				return entryURL, true
+			}
+		}
+	}
+
+	return guidEntryURL(guid)
+}
+
+func atomSiteHref(links []*atom.Link) string {
 	var untyped, other string
 	for _, link := range links {
-		if link == nil || strings.TrimSpace(link.Href) == "" || !isAlternateLink(link) {
-			continue
-		}
-
-		switch {
-		case strings.EqualFold(link.Type, "text/html"):
+		switch atomAlternateRank(link) {
+		case atomHTMLAlternate:
 			return link.Href
-		case strings.TrimSpace(link.Type) == "":
+		case atomUntypedAlternate:
 			untyped = cmp.Or(untyped, link.Href)
-		default:
+		case atomOtherAlternate:
 			other = cmp.Or(other, link.Href)
 		}
 	}
 
 	return cmp.Or(untyped, other)
+}
+
+const (
+	atomNotAlternate = iota
+	atomHTMLAlternate
+	atomUntypedAlternate
+	atomOtherAlternate
+)
+
+func atomAlternateRank(link *atom.Link) int {
+	if link == nil || strings.TrimSpace(link.Href) == "" || !isAlternateLink(link) {
+		return atomNotAlternate
+	}
+
+	switch {
+	case strings.EqualFold(link.Type, "text/html"):
+		return atomHTMLAlternate
+	case strings.TrimSpace(link.Type) == "":
+		return atomUntypedAlternate
+	default:
+		return atomOtherAlternate
+	}
 }
 
 func isAlternateLink(link *atom.Link) bool {

@@ -64,12 +64,44 @@ type FeedItem struct {
 	Read             bool
 }
 
+// StoredRef is a stored feed item's identity: GUID when present, else URL.
 type StoredRef struct {
-	ID  string
-	URL NormalizedURL
+	ID   string
+	GUID *string
+	URL  NormalizedURL
+}
+
+// NewFeedItem is a feed item a sync imports; it starts unread with no extracted content.
+type NewFeedItem struct {
+	ID          string
+	FeedID      string
+	GUID        *string
+	URL         NormalizedURL
+	Title       string
+	Description *string
+	Content     *string
+	PublishedAt *time.Time
+}
+
+// FeedItemSourceUpdate carries a retained item's current source values (FD-SYNC-2).
+type FeedItemSourceUpdate struct {
+	ID          string
+	GUID        *string
+	URL         NormalizedURL
+	Title       string
+	Description *string
+	Content     *string
+	PublishedAt *time.Time
+}
+
+type FeedSyncPlan struct {
+	NewItems  []NewFeedItem
+	Updates   []FeedItemSourceUpdate
+	DeleteIDs []string
 }
 
 type ParsedFeedEntry struct {
+	GUID        *string
 	URL         NormalizedURL
 	Title       string
 	Description *string
@@ -143,7 +175,7 @@ type FeedItemRepository interface {
 	MarkAllRead(ctx context.Context, boundary string) error
 	MarkFeedRead(ctx context.Context, feedID string, boundary string) error
 	MarkFolderRead(ctx context.Context, folderID string, boundary string) error
-	SaveExtractedContentIfEmpty(ctx context.Context, id string, content string) (*FeedItem, error)
+	SaveExtractedContentIfEmpty(ctx context.Context, id string, sourceURL NormalizedURL, content string) (*FeedItem, error)
 }
 
 type FeedFetcher interface {

@@ -7,18 +7,20 @@ Feed fetching, parsing (`FD-PARSE`), item selection/retention (`FD-SEL`), sync (
 ### FD-FETCH & FD-PARSE — Fetching and Parsing
 - `FD-FETCH-1`: Fetches feed URLs with SSRF IP filtering (`CM-FETCH-2`), redirect re-validation, `15s` timeout, and `10 MiB` max body. Non-2xx fails `FetchFeedError`; invalid feed fails `FeedParserError`. Entry URLs resolve against the final response URL.
 - `FD-PARSE-1`: Supports RSS, Atom, RDF, and JSON Feed (stripping leading UTF-8 BOM), bounded to at most 1000 items, XML nesting depth `<= 64`, and a `40 MiB` cumulative sanitized output budget. Failure is total.
-- `FD-PARSE-2`: Entry URL takes RSS/RDF `link`, JSON Feed `url` (ignoring `external_url`), or Atom `rel="alternate"` (preferring `text/html`, then untyped, then any alternate). Entries missing a valid `http`/`https` `NormalizedUrl` are dropped silently.
+- `FD-PARSE-2`: Entry URL takes RSS/RDF `link`, JSON Feed `url` (ignoring `external_url`), or Atom `rel="alternate"` (preferring `text/html`, then untyped, then any alternate). When that link is missing or invalid, the entry's GUID (`FD-PARSE-7`) is the URL if it is an absolute `http`/`https` URL, except an RSS/RDF `guid` with `isPermaLink="false"`. Entries still missing a valid `http`/`https` `NormalizedUrl` are dropped silently.
 - `FD-PARSE-3`: Plain text summaries/contents in Atom (`text`, `text/plain`, untyped) and JSON Feed (`summary`, `content_text`) are HTML-escaped before sanitization. RSS/RDF use `content:encoded` for content (never `description` as content); Atom ignores `content[src]`; JSON Feed prefers non-blank `content_html` over `content_text`.
 - `FD-PARSE-4`: Publish time uses RSS `pubDate`, Atom `published` (ignoring `updated`), RDF `dc:date`, or JSON Feed `date_published` (ignoring `date_modified`). Unparseable or missing dates remain absent.
 - `FD-PARSE-5`: Feed title falls back to `baseUrl` host when empty.
 - `FD-PARSE-6`: Feed icon is RSS/RDF `<image><url>`, Atom `icon` then `logo`, or JSON Feed `favicon` then `icon`; relative values resolve against `baseUrl`, only credential-free `http`/`https` URLs up to 2048 bytes are kept, otherwise the icon is absent. Each successful refresh replaces the stored `iconUrl`. Feed site URL (`siteUrl`) is the RSS/RDF channel `<link>`, the Atom feed-level `rel="alternate"` link, or JSON Feed `home_page_url`, with the same normalization (resolved against `baseUrl`, credential-free `http`/`https`, up to 2048 bytes, otherwise absent), and each successful refresh replaces the stored `siteUrl` too.
+- `FD-PARSE-7`: Entry GUID is RSS/RDF `guid`, Atom `id`, or JSON Feed `id` (a string, or a number kept as its JSON text; other JSON types leave it absent). It is trimmed of surrounding whitespace; a blank value or one over 2048 bytes leaves the GUID absent. GUIDs compare as exact strings.
 
 ### FD-SEL & FD-SYNC — Selection, Retention & Sync
-- `FD-SEL-1`: Let `N` be the current retention setting read inside the success transaction (`FD-SYNC-1`, `SET-VAL-1`, default `100`). Take the first `N` distinct entries from the source in source order (collapsing duplicate URLs to the first occurrence).
-- `FD-SEL-2`: Entries not yet stored are imported; already stored entries keep their original id, content, and read state (`FD-SYNC-1`).
+- `FD-SEL-1`: Let `N` be the current retention setting read inside the success transaction (`FD-SYNC-1`, `SET-VAL-1`, default `100`). Take the first `N` distinct entries from the source in source order (collapsing entries with the same identity, `FD-ID-1`, to the first occurrence).
+- `FD-SEL-2`: In source order, an entry with a GUID matches the stored item with that GUID; otherwise (no GUID, or no stored item with it) it matches a not-yet-matched stored item without a GUID that has the same URL, and a GUID entry matched this way gives that item its GUID. Each stored item matches at most one entry. Unmatched entries are imported; matched items keep their id and read state and take source updates per `FD-SYNC-2`.
 - `FD-SEL-3`: Retained items = stored items present in the top `N` source entries + remaining stored items (newest first) up to `N` total, ignoring read state. All other stored items of that feed are deleted.
 - `FD-SEL-4`: New items in a sync are assigned monotonically increasing IDs from last listed to first so the source's newest/first entry gets the largest ID and sorts on top.
-- `FD-SYNC-1`: Imported source fields (`url`, `title`, `description`, `content`, `publishedAt`) of stored items are immutable across refreshes (`read` and `extractedContent` remain mutable). Failed HTML sanitization skips only that bad entry and logs it. Fetch and parse run outside the write transaction. On success, the transaction verifies that the attempt is still running, reads current retention and the feed's stored item references in descending ID order, and plans and applies the insertions and deletions (`FD-SEL`). A refresh committing after a retention decrease uses the new limit. Feed `title`, `siteUrl`, and `iconUrl` are updated and the claimed attempt is marked `succeeded` in the same transaction, which sets `updatedAt` to its finish time, resets `failureCount` to `0`, clears `lastError`, and schedules the next refresh (`FD-SCHED-3`).
+- `FD-SYNC-1`: Imported source fields (`url`, `title`, `description`, `content`, `publishedAt`) of stored items change only per `FD-SYNC-2` (`read` and `extractedContent` remain mutable). Failed HTML sanitization skips only that bad entry and logs it. Fetch and parse run outside the write transaction. On success, the transaction verifies that the attempt is still running, reads current retention and the feed's stored item references in descending ID order, and plans and applies the insertions, source updates, and deletions (`FD-SEL`, `FD-SYNC-2`). A refresh committing after a retention decrease uses the new limit. Feed `title`, `siteUrl`, and `iconUrl` are updated and the claimed attempt is marked `succeeded` in the same transaction, which sets `updatedAt` to its finish time, resets `failureCount` to `0`, clears `lastError`, and schedules the next refresh (`FD-SCHED-3`).
+- `FD-SYNC-2`: Every sync gives each matched item (`FD-SEL-2`) its entry's `url`, clearing `extractedContent` when the URL changes. Unread matched items also take the entry's `title`, `description`, `content`, and `publishedAt`; read items keep those four fields, so a read article's text never changes under the reader. Source updates never change `read`.
 
 ### FD-SCHED — Refresh Queue & Scheduler
 - `FD-SCHED-1`: Every feed has a stored next refresh time. A feed is created due immediately (subscription, OPML import), so it refreshes at once. Every finished attempt, success or failure, sets the next refresh to `30 minutes` after it finished. Startup refreshes only overdue feeds (including feeds whose attempt was interrupted, `FD-SCHED-3`), not every feed. `POST /api/feeds/:id/refresh` marks the feed due and answers `202`, also for an unknown id; if that feed is already refreshing, the request coalesces into the running attempt, which schedules the next refresh when it finishes.
@@ -42,4 +44,21 @@ Feature: Selection and retention (N = 3)
       | e d c  | f       | f e d |
       | e d c  | c e d   | e d c |
       | e d c  | e x d c | x e d |
+
+Feature: Item identity and source updates
+  Scenario: A changed link with the same GUID updates the stored item
+    Given a stored item with GUID "g1" and URL "https://a.example/old"
+    When the source lists GUID "g1" with URL "https://a.example/new"
+    Then the item keeps its id and read state and its URL becomes "https://a.example/new"
+    And its cached extracted content is cleared
+
+  Scenario: Entries sharing a link but with distinct GUIDs stay separate
+    When the source lists GUIDs "g1" and "g2", both linking to "https://a.example/"
+    Then two items are stored
+
+  Scenario: A read item keeps its content while an unread item takes the new content
+    Given stored items "r" (read) and "u" (unread) whose source content later changes
+    When the feed refreshes
+    Then "r" keeps its stored title and content
+    And "u" shows the new title and content and stays unread
 ```

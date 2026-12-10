@@ -20,13 +20,12 @@ type fakeFeedItemRepository struct {
 	saveErr error
 	// extracted holds the content already persisted per item ID; a non-blank
 	// entry is a winner that SaveExtractedContentIfEmpty must preserve.
-	extracted map[string]string
-	saved     []savedExtraction
+	extracted   map[string]string
+	currentURLs map[string]domain.NormalizedURL
+	saved       []savedExtraction
 }
 
-// SaveExtractedContentIfEmpty mirrors the repository contract: the first
-// non-blank content wins and later writers receive it.
-func (r *fakeFeedItemRepository) SaveExtractedContentIfEmpty(ctx context.Context, id string, content string) (*domain.FeedItem, error) {
+func (r *fakeFeedItemRepository) SaveExtractedContentIfEmpty(_ context.Context, id string, sourceURL domain.NormalizedURL, content string) (*domain.FeedItem, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -34,8 +33,17 @@ func (r *fakeFeedItemRepository) SaveExtractedContentIfEmpty(ctx context.Context
 		return nil, r.saveErr
 	}
 
+	item := &domain.FeedItem{ID: id, URL: sourceURL}
+	if currentURL, ok := r.currentURLs[id]; ok {
+		item.URL = currentURL
+	}
+
 	if existing := r.extracted[id]; strings.TrimSpace(existing) != "" {
-		return &domain.FeedItem{ID: id, ExtractedContent: &existing}, nil
+		item.ExtractedContent = &existing
+	}
+
+	if item.URL.Raw() != sourceURL.Raw() || item.ExtractedContent != nil {
+		return item, nil
 	}
 
 	if r.extracted == nil {
@@ -44,10 +52,9 @@ func (r *fakeFeedItemRepository) SaveExtractedContentIfEmpty(ctx context.Context
 
 	r.extracted[id] = content
 	r.saved = append(r.saved, savedExtraction{id: id, content: content})
+	item.ExtractedContent = &content
 
-	stored := content
-
-	return &domain.FeedItem{ID: id, ExtractedContent: &stored}, nil
+	return item, nil
 }
 
 func (r *fakeFeedItemRepository) extractedFor(id string) string {

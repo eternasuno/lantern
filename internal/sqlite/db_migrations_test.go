@@ -2,9 +2,16 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/pressly/goose/v3"
+	modernsqlite "modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/eternasuno/lantern/internal/sqlite/migrations"
 )
 
 func TestOpenMigratesDatabase(t *testing.T) {
@@ -106,7 +113,7 @@ func TestOpenFreshDatabaseCreatesSchema(t *testing.T) {
 
 	store := newTestStore(t)
 
-	requireGooseVersions(t, store.ReadDB(), 0, 1)
+	requireGooseVersions(t, store.ReadDB(), 0, 1, 2)
 
 	wantTables := []string{"feed", "feed_item", "feed_refresh", "feed_schedule", "folder", "kindle_schedule", "kindle_send", "saved_page", "setting"}
 	if got := queryStrings(t, store.ReadDB(), `SELECT name FROM pragma_table_list WHERE schema = 'main' AND strict = 1 AND name NOT LIKE 'sqlite_%' ORDER BY name`); !slices.Equal(got, wantTables) {
@@ -134,5 +141,73 @@ func TestOpenFreshDatabaseCreatesSchema(t *testing.T) {
 	wantScheduleColumns := []string{"setting_id:INTEGER:1", "next_send_at:INTEGER:0"}
 	if got := queryStrings(t, store.ReadDB(), `SELECT name || ':' || type || ':' || pk FROM pragma_table_info('kindle_schedule') ORDER BY cid`); !slices.Equal(got, wantScheduleColumns) {
 		t.Fatalf("kindle_schedule columns = %v, want %v", got, wantScheduleColumns)
+	}
+}
+
+func TestFeedItemGUIDMigrationPreservesExistingItems(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	name := testDatabaseName(t)
+	db := openRawMemoryDB(t, name)
+	provider, err := goose.NewProvider(
+		goose.DialectSQLite3,
+		db,
+		nil,
+		goose.WithDisableGlobalRegistry(true),
+		goose.WithGoMigrations(migrations.All()[:1]...),
+	)
+	if err != nil {
+		t.Fatalf("create version 1 migration provider: %v", err)
+	}
+
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("apply migration 1: %v", err)
+	}
+
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO feed (id, url, title) VALUES ('feed', 'https://example.com/feed', 'Feed');
+		INSERT INTO feed_item (id, feed_id, url, title, description, content, extracted_content, published_at, read)
+		VALUES ('legacy', 'feed', 'https://example.com/item', 'Legacy', '<p>Summary</p>', '<p>Body</p>', '<p>Cached</p>', 123, 1);`)
+	if err != nil {
+		t.Fatalf("seed version 1 feed and item: %v", err)
+	}
+
+	store, err := OpenMemory(ctx, name)
+	if err != nil {
+		t.Fatalf("open store with version 2 migration: %v", err)
+	}
+
+	t.Cleanup(func() { _ = store.Close() })
+	requireGooseVersions(t, db, 0, 1, 2)
+
+	preserved := queryStrings(t, db, `
+		SELECT id FROM feed_item
+		WHERE feed_id = 'feed' AND guid IS NULL AND url = 'https://example.com/item' AND title = 'Legacy'
+		  AND description = '<p>Summary</p>' AND content = '<p>Body</p>' AND extracted_content = '<p>Cached</p>'
+		  AND published_at = 123 AND read = 1`)
+	if !slices.Equal(preserved, []string{"legacy"}) {
+		t.Fatalf("preserved legacy item IDs = %v, want [legacy]", preserved)
+	}
+
+	const insertItem = `INSERT INTO feed_item (id, feed_id, guid, url, title) VALUES (?, ?, ?, 'https://example.com/item', 'Item')`
+	for _, guid := range []string{"g1", "g2"} {
+		if _, err := db.ExecContext(ctx, insertItem, guid, "feed", guid); err != nil {
+			t.Fatalf("insert GUID %q with the shared URL: %v", guid, err)
+		}
+	}
+
+	_, err = db.ExecContext(ctx, insertItem, "duplicate", "feed", "g1")
+	var sqliteErr *modernsqlite.Error
+	if !errors.As(err, &sqliteErr) || sqliteErr.Code() != sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+		t.Fatalf("duplicate feed and GUID insert error = %v, want SQLITE_CONSTRAINT_UNIQUE", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `INSERT INTO feed (id, url, title) VALUES ('second', 'https://example.com/second', 'Second')`); err != nil {
+		t.Fatalf("insert second feed: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, insertItem, "second-item", "second", "g1"); err != nil {
+		t.Fatalf("insert the same GUID under the second feed: %v", err)
 	}
 }

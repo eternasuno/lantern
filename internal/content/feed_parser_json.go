@@ -1,6 +1,7 @@
 package content
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,12 +49,14 @@ func (p *Parser) parseJSONItems(
 	entries := make([]domain.ParsedFeedEntry, 0, len(items))
 
 	for _, item := range items {
-		entryURL, ok := normalizedEntryURL(base, item.URL)
+		guid := jsonItemGUID(item.ID)
+		entryURL, ok := entryURLWithGUID(base, item.URL, guid)
 		if !ok {
 			continue
 		}
 
 		entry, keep, err := p.buildBudgetedEntry(
+			guid,
 			entryURL,
 			item.Title,
 			parseDate(item.DatePublished),
@@ -73,6 +76,27 @@ func (p *Parser) parseJSONItems(
 	return entries, nil
 }
 
+func jsonItemGUID(id json.RawMessage) *string {
+	raw := bytes.TrimSpace(id)
+	if len(raw) == 0 {
+		return nil
+	}
+
+	switch raw[0] {
+	case '"':
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return nil
+		}
+
+		return entryGUID(value)
+	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		return entryGUID(string(raw))
+	default:
+		return nil
+	}
+}
+
 func jsonItemContentHTML(item *jsonFeedItem) string {
 	if strings.TrimSpace(item.ContentHTML) != "" {
 		return item.ContentHTML
@@ -82,12 +106,13 @@ func jsonItemContentHTML(item *jsonFeedItem) string {
 }
 
 type jsonFeedItem struct {
-	URL           string `json:"url"`
-	Title         string `json:"title"`
-	DatePublished string `json:"date_published"`
-	Summary       string `json:"summary"`
-	ContentHTML   string `json:"content_html"`
-	ContentText   string `json:"content_text"`
+	ID            json.RawMessage `json:"id"`
+	URL           string          `json:"url"`
+	Title         string          `json:"title"`
+	DatePublished string          `json:"date_published"`
+	Summary       string          `json:"summary"`
+	ContentHTML   string          `json:"content_html"`
+	ContentText   string          `json:"content_text"`
 }
 
 type jsonFeed struct {

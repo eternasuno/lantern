@@ -1,24 +1,38 @@
 package domain
 
-// PlanFeedSync selects new items and pruned IDs from storedRefs ordered newest first.
-func PlanFeedSync(feedID string, sourceEntries []ParsedFeedEntry, storedRefs []StoredRef, retention int, newID func() string) (newItems []FeedItem, deleteIDs []string) {
-	topEntries := dedupeTopEntries(sourceEntries, retention)
-	retained, pending := planRetainedItems(topEntries, storedRefs)
-	newItems = buildNewFeedItems(feedID, pending, newID)
-	deleteIDs = planPrunedIDs(storedRefs, retained, retention, len(newItems)+len(retained))
+type entryIdentity struct {
+	guid    string
+	hasGUID bool
+	url     string
+}
 
-	return newItems, deleteIDs
+// PlanFeedSync plans inserts, source updates, and pruning from refs ordered newest first.
+func PlanFeedSync(feedID string, sourceEntries []ParsedFeedEntry, storedRefs []StoredRef, retention int, newID func() string) FeedSyncPlan {
+	topEntries := dedupeTopEntries(sourceEntries, retention)
+	retained, pending, updates := planRetainedItems(topEntries, storedRefs)
+	newItems := buildNewFeedItems(feedID, pending, newID)
+	deleteIDs := planPrunedIDs(storedRefs, retained, retention, len(newItems)+len(retained))
+
+	return FeedSyncPlan{NewItems: newItems, Updates: updates, DeleteIDs: deleteIDs}
+}
+
+func feedEntryIdentity(guid *string, url NormalizedURL) entryIdentity {
+	if guid != nil {
+		return entryIdentity{guid: *guid, hasGUID: true}
+	}
+
+	return entryIdentity{url: url.Raw()}
 }
 
 func dedupeTopEntries(entries []ParsedFeedEntry, limit int) []ParsedFeedEntry {
 	top := make([]ParsedFeedEntry, 0, min(limit, len(entries)))
-	seen := make(map[string]struct{}, min(limit, len(entries)))
+	seen := make(map[entryIdentity]struct{}, min(limit, len(entries)))
 	for _, entry := range entries {
 		if len(top) >= limit {
 			break
 		}
 
-		key := entry.URL.Raw()
+		key := feedEntryIdentity(entry.GUID, entry.URL)
 		if _, ok := seen[key]; ok {
 			continue
 		}
@@ -30,35 +44,68 @@ func dedupeTopEntries(entries []ParsedFeedEntry, limit int) []ParsedFeedEntry {
 	return top
 }
 
-func planRetainedItems(topEntries []ParsedFeedEntry, storedRefs []StoredRef) (map[string]struct{}, []ParsedFeedEntry) {
-	storedIDByURL := make(map[string]string, len(storedRefs))
+func planRetainedItems(topEntries []ParsedFeedEntry, storedRefs []StoredRef) (map[string]struct{}, []ParsedFeedEntry, []FeedItemSourceUpdate) {
+	storedIDs := make(map[entryIdentity][]string, len(storedRefs))
 	for _, ref := range storedRefs {
-		storedIDByURL[ref.URL.Raw()] = ref.ID
+		key := feedEntryIdentity(ref.GUID, ref.URL)
+		storedIDs[key] = append(storedIDs[key], ref.ID)
 	}
 
 	retained := make(map[string]struct{}, min(len(topEntries), len(storedRefs)))
 	pending := make([]ParsedFeedEntry, 0, len(topEntries))
+	updates := make([]FeedItemSourceUpdate, 0, min(len(topEntries), len(storedRefs)))
 	for _, entry := range topEntries {
-		storedID, ok := storedIDByURL[entry.URL.Raw()]
+		storedID, ok := claimStoredItem(entry, storedIDs, retained)
 		if !ok {
 			pending = append(pending, entry)
+
 			continue
 		}
 
 		retained[storedID] = struct{}{}
+		title, description, content := NormalizeArticleValues(entry.Title, entry.Description, entry.Content)
+		updates = append(updates, FeedItemSourceUpdate{
+			ID:          storedID,
+			GUID:        entry.GUID,
+			URL:         entry.URL,
+			Title:       title,
+			Description: description,
+			Content:     content,
+			PublishedAt: entry.PublishedAt,
+		})
 	}
 
-	return retained, pending
+	return retained, pending, updates
 }
 
-func buildNewFeedItems(feedID string, pending []ParsedFeedEntry, newID func() string) []FeedItem {
-	newItems := make([]FeedItem, len(pending))
+func claimStoredItem(entry ParsedFeedEntry, storedIDs map[entryIdentity][]string, retained map[string]struct{}) (string, bool) {
+	key := feedEntryIdentity(entry.GUID, entry.URL)
+	if len(storedIDs[key]) == 0 {
+		key = feedEntryIdentity(nil, entry.URL)
+	}
+
+	for i, id := range storedIDs[key] {
+		if _, claimed := retained[id]; claimed {
+			continue
+		}
+
+		storedIDs[key] = storedIDs[key][i+1:]
+
+		return id, true
+	}
+
+	return "", false
+}
+
+func buildNewFeedItems(feedID string, pending []ParsedFeedEntry, newID func() string) []NewFeedItem {
+	newItems := make([]NewFeedItem, len(pending))
 	for i := len(pending) - 1; i >= 0; i-- {
 		entry := pending[i]
 		title, description, content := NormalizeArticleValues(entry.Title, entry.Description, entry.Content)
-		newItems[i] = FeedItem{
+		newItems[i] = NewFeedItem{
 			ID:          newID(),
 			FeedID:      feedID,
+			GUID:        entry.GUID,
 			URL:         entry.URL,
 			Title:       title,
 			Description: description,

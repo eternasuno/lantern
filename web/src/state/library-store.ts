@@ -163,8 +163,7 @@ export const trimRecordCache = (): void => {
 
 /**
  * Merges a server snapshot into the store. The read state of an article with a pending read
- * request stays at the user's latest intent, and extracted content fetched after the snapshot was
- * dispatched is kept.
+ * request stays at the user's latest intent, and cached extracted content is kept for the same URL.
  */
 const mergeRecord = (
   draft: LibraryRecords,
@@ -184,12 +183,13 @@ const mergeRecord = (
   );
   const merged: LibraryArticle =
     read === incoming.read ? { ...incoming } : { ...incoming, read };
-  if (
+  const keepsExtractedContent =
     merged.kind === 'feed' &&
     existing?.kind === 'feed' &&
+    merged.url === existing.url &&
     merged.extractedContent === undefined &&
-    existing.extractedContent !== undefined
-  ) {
+    existing.extractedContent !== undefined;
+  if (keepsExtractedContent) {
     merged.extractedContent = existing.extractedContent;
   }
 

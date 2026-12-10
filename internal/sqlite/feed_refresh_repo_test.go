@@ -390,8 +390,7 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 		t.Fatalf("items after duplicate sync = %d, want 2", len(afterDuplicate))
 	}
 
-	if got := afterDuplicate[0]; got.ID != stored[0].ID || got.Title != stored[0].Title || got.URL != stored[0].URL || got.PublishedAt == nil || !got.PublishedAt.Equal(publishedAt) {
-		t.Fatalf("duplicate changed original item: %+v", got)
+	if got := afterDuplicate[0]; got.ID != stored[0].ID || got.Title != "A again" || got.URL != stored[0].URL || got.PublishedAt != nil || got.Read {
+		t.Fatalf("matched item = %+v, want the original ID and URL with the updated title, no publication time, and unread state", got)
 	}
-
 }

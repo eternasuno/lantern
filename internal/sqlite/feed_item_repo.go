@@ -118,7 +118,7 @@ func (r *FeedItemRepo) GetByIDs(ctx context.Context, ids []string) ([]domain.Fee
 	return getByIDs(ctx, r.read, feedItemsByIDsQuery, ids, scanFeedItem, domain.ErrFeedItemRepositoryError)
 }
 
-const listStoredRefsByFeedQuery = `SELECT id, url FROM feed_item WHERE feed_id = ? ORDER BY id DESC`
+const listStoredRefsByFeedQuery = `SELECT id, guid, url FROM feed_item WHERE feed_id = ? ORDER BY id DESC`
 
 func listStoredRefsByFeed(ctx context.Context, querier rowsQuerier, feedID string) ([]domain.StoredRef, error) {
 	rows, err := querier.QueryContext(ctx, listStoredRefsByFeedQuery, feedID)
@@ -130,9 +130,10 @@ func listStoredRefsByFeed(ctx context.Context, querier rowsQuerier, feedID strin
 
 	refs := []domain.StoredRef{}
 	for rows.Next() {
-		var id string
+		var ref domain.StoredRef
+		var guid sql.NullString
 		var rawURL string
-		if err := rows.Scan(&id, &rawURL); err != nil {
+		if err := rows.Scan(&ref.ID, &guid, &rawURL); err != nil {
 			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
 		}
 
@@ -141,7 +142,12 @@ func listStoredRefsByFeed(ctx context.Context, querier rowsQuerier, feedID strin
 			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, errors.New("invalid stored feed item url"))
 		}
 
-		refs = append(refs, domain.StoredRef{ID: id, URL: parsedURL})
+		if guid.Valid {
+			ref.GUID = &guid.String
+		}
+
+		ref.URL = parsedURL
+		refs = append(refs, ref)
 	}
 
 	if err := rows.Err(); err != nil {
@@ -231,10 +237,11 @@ func (r *FeedItemRepo) MarkFolderRead(ctx context.Context, folderID string, boun
 	return nil
 }
 
-func (r *FeedItemRepo) SaveExtractedContentIfEmpty(ctx context.Context, id string, content string) (*domain.FeedItem, error) {
+func (r *FeedItemRepo) SaveExtractedContentIfEmpty(ctx context.Context, id string, sourceURL domain.NormalizedURL, content string) (*domain.FeedItem, error) {
 	result, err := scanFeedItem(r.write.QueryRowContext(
 		ctx,
-		`UPDATE feed_item SET extracted_content = COALESCE(extracted_content, ?) WHERE id = ? RETURNING `+feedItemColumns,
+		`UPDATE feed_item SET extracted_content = CASE WHEN url = ? THEN COALESCE(extracted_content, ?) ELSE extracted_content END WHERE id = ? RETURNING `+feedItemColumns,
+		sourceURL.Raw(),
 		content,
 		id,
 	))

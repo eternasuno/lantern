@@ -27,7 +27,7 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 			store := newTestStore(t)
 			ctx := context.Background()
 			if tc.missing {
-				result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, "missing", "<p>x</p>")
+				result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, "missing", mustURL(t, "https://example.com/missing"), "<p>x</p>")
 				requireCode(t, err, domain.ErrFeedItemNotFound)
 				if result != nil {
 					t.Fatalf("returned item = %+v, want nil for a missing item", result)
@@ -53,7 +53,7 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 
 			const incoming = "<p>incoming</p>"
 
-			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, item.ID, incoming)
+			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, item.ID, item.URL, incoming)
 			if err != nil {
 				t.Fatalf("SaveExtractedContentIfEmpty: %v", err)
 			}
@@ -83,6 +83,30 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 	}
 }
 
+func TestFeedItemSaveExtractedContentIfEmptyReturnsCurrentItemOnURLMismatch(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	ctx := context.Background()
+	feed := createFeed(t, store, "Example", nil)
+	item := addItems(t, store, feed, 1)[0]
+	oldURL := mustURL(t, "https://example.com/old")
+
+	result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, item.ID, oldURL, "<p>Stale body</p>")
+	if err != nil || result == nil {
+		t.Fatalf("save returned (%+v, %v), want current item", result, err)
+	}
+
+	if result.ID != item.ID || result.URL.Raw() != item.URL.Raw() || result.Title != item.Title || result.ExtractedContent != nil {
+		t.Fatalf("returned item = %+v, want the current row with no cache", result)
+	}
+
+	stored, err := store.FeedItems().GetByID(ctx, item.ID)
+	if err != nil || stored == nil || stored.ExtractedContent != nil {
+		t.Fatalf("stored item = %+v, err = %v, want an item with no cache", stored, err)
+	}
+}
+
 func TestFeedItemSaveExtractedContentIfEmptyConcurrentWritersAgree(t *testing.T) {
 	t.Parallel()
 
@@ -105,7 +129,7 @@ func TestFeedItemSaveExtractedContentIfEmptyConcurrentWritersAgree(t *testing.T)
 		go func() {
 			defer wg.Done()
 
-			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, items[0].ID, fmt.Sprintf("<p>writer %d</p>", i))
+			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, items[0].ID, items[0].URL, fmt.Sprintf("<p>writer %d</p>", i))
 			if err != nil {
 				t.Errorf("writer %d: %v", i, err)
 

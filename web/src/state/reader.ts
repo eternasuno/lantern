@@ -5,8 +5,7 @@
  */
 
 import { createSignal, flush } from 'solid-js';
-import type { ReaderMode } from '../api';
-import { feedItemsApi } from '../api';
+import { type FeedItem, feedItemsApi, type ReaderMode } from '../api';
 import { showToast } from '../ui';
 import { errorText } from './errorText';
 import type { LibraryArticle } from './library';
@@ -297,6 +296,17 @@ const finishExtraction = (requestGeneration: number, token: number): void => {
   }
 };
 
+const applyExtractionResult = (articleId: string, updated: FeedItem): void => {
+  const record = library.articleById(articleId);
+  const { extractedContent, url } = updated;
+  const canPatch = record?.url === url && typeof extractedContent === 'string';
+  if (canPatch) {
+    library.patchArticleLocal(articleId, { extractedContent });
+  } else if (displayMode() === 'extracted') {
+    setDisplayMode('default');
+  }
+};
+
 const extractCurrentFeedItem = async (): Promise<void> => {
   const article = openArticle();
   if (article === null || article.kind !== 'feed') return;
@@ -309,9 +319,7 @@ const extractCurrentFeedItem = async (): Promise<void> => {
     const updated = await feedItemsApi.extract(article.id);
     if (!isActiveExtraction(requestGeneration, token)) return;
 
-    library.patchArticleLocal(article.id, {
-      extractedContent: updated.extractedContent,
-    });
+    applyExtractionResult(article.id, updated);
   } catch (error) {
     if (!isActiveExtraction(requestGeneration, token)) return;
 

@@ -113,12 +113,21 @@ func (s *KindleSender) extractFeedItem(ctx context.Context, item domain.FeedItem
 		return ""
 	}
 
-	stored, err := s.feedItems.SaveExtractedContentIfEmpty(ctx, item.ID, extracted.Content)
+	stored, err := s.feedItems.SaveExtractedContentIfEmpty(ctx, item.ID, item.URL, extracted.Content)
 	if err != nil {
 		logFailure(slog.LevelError, "save kindle extracted content failed", err, "item_id", item.ID)
-	} else if stored != nil && stored.ExtractedContent != nil {
-		return *stored.ExtractedContent
+
+		return extracted.Content
 	}
 
-	return extracted.Content
+	if stored == nil {
+		return ""
+	}
+
+	urlChanged := stored.URL.Raw() != item.URL.Raw()
+	if urlChanged || stored.ExtractedContent == nil {
+		return ""
+	}
+
+	return *stored.ExtractedContent
 }

@@ -5,6 +5,7 @@ import {
   createStateTestContext,
   makeItem,
   makePage,
+  requireArticle,
   savedOrder,
   uuid,
 } from './support/state-fixture';
@@ -97,6 +98,46 @@ it('evicts the farthest cached record once an off-window fetch exceeds the cache
   expect(state.articleById(first)).toBeNull();
   expect(state.rowIds()).toContain(first);
 });
+
+it.each([
+  { urlChange: 'same', url: 'https://example.com/original', keepsBody: true },
+  {
+    urlChange: 'changed',
+    url: 'https://example.com/refreshed',
+    keepsBody: false,
+  },
+])(
+  'merges a refreshed feed item with the $urlChange URL',
+  async ({ url, keepsBody }) => {
+    const { state, api } = ctx;
+    const item = makeItem({
+      id: uuid(1007),
+      feedId: uuid(1001),
+      url: 'https://example.com/original',
+    });
+    const extractedContent = '<p>Cached extracted body</p>';
+    await ctx.queueLoadedLibrary({
+      scope: { kind: 'all' },
+      items: [{ ...item, extractedContent }],
+    });
+    expect(requireArticle(state, item.id)).toMatchObject({ extractedContent });
+
+    const refreshed = { ...item, url, title: 'Refreshed item' };
+    vi.mocked(api.feedItemsApi.byIds).mockResolvedValueOnce({
+      items: [refreshed],
+    });
+    state.refreshWindow();
+    await vi.waitFor(() =>
+      expect(requireArticle(state, item.id)).toMatchObject(refreshed)
+    );
+    const cached = requireArticle(state, item.id);
+    if (cached.kind !== 'feed') throw new Error('Expected a feed item');
+
+    expect(cached.extractedContent).toBe(
+      keepsBody ? extractedContent : undefined
+    );
+  }
+);
 
 it('retries only missing window IDs and keeps cached records fresh', async () => {
   const { state } = ctx;

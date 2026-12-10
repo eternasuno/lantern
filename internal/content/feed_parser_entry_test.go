@@ -87,6 +87,33 @@ func TestParseFeedDropsEntriesWithoutValidURL(t *testing.T) {
 	}
 }
 
+func TestParseAtomEntrySkipsInvalidAlternate(t *testing.T) {
+	t.Parallel()
+
+	body := `<feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title>
+  <entry>
+    <id>https://example.com/link-id</id>
+    <link rel="alternate" type="text/html" href="ftp://example.com/preferred"/>
+    <link rel="alternate" href="/untyped"/>
+  </entry>
+  <entry>
+    <id>https://example.com/fallback</id>
+    <link rel="alternate" type="text/html" href="ftp://example.com/invalid"/>
+  </entry>
+</feed>`
+
+	feed := parseFeed(t, body, "https://example.com/atom.xml")
+	if len(feed.Entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(feed.Entries))
+	}
+
+	for i, want := range []string{"https://example.com/untyped", "https://example.com/fallback"} {
+		if got := feed.Entries[i].URL.Raw(); got != want {
+			t.Errorf("entry %d: expected URL %q, got %q", i, want, got)
+		}
+	}
+}
+
 func TestParseFeedSkipsEntryWhenSanitizeFails(t *testing.T) {
 	t.Parallel()
 
