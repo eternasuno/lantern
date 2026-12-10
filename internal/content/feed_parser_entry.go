@@ -1,6 +1,9 @@
 package content
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/url"
@@ -42,14 +45,15 @@ func (p *Parser) sanitizeOptional(rawHTML string, baseURL string, budget *byteBu
 
 func (p *Parser) buildBudgetedEntry(
 	guid *string,
-	entryURL domain.NormalizedURL,
+	entryURL *domain.NormalizedURL,
+	base *url.URL,
 	rawTitle string,
 	publishedAt *time.Time,
 	rawDescription string,
 	prepareContent func() string,
 	budget *byteBudget,
 ) (domain.ParsedFeedEntry, bool, error) {
-	baseURL := entryURL.RedactedString()
+	baseURL := entrySanitizationBase(entryURL, base)
 	description, err := p.sanitizeOptional(rawDescription, baseURL, budget)
 	var content *string
 	if err == nil {
@@ -66,17 +70,44 @@ func (p *Parser) buildBudgetedEntry(
 		return domain.ParsedFeedEntry{}, false, nil
 	}
 
-	entry := buildEntry(guid, rawTitle, description, content, entryURL, publishedAt)
-	entryBytes := len(entry.Title) + len(entry.URL.Raw())
-	if guid != nil {
-		entryBytes += len(*guid)
+	entry, keep := buildEntry(guid, rawTitle, description, content, entryURL, publishedAt)
+	if !keep {
+		return domain.ParsedFeedEntry{}, false, nil
 	}
 
-	if !budget.consume(entryBytes) {
+	if !budget.consume(entryMetadataBytes(entry)) {
 		return domain.ParsedFeedEntry{}, false, errFeedBudgetExceeded
 	}
 
 	return entry, true, nil
+}
+
+func entryMetadataBytes(entry domain.ParsedFeedEntry) int {
+	size := len(entry.Title)
+	if entry.URL != nil {
+		size += len(entry.URL.Raw())
+	}
+
+	if entry.GUID != nil {
+		size += len(*entry.GUID)
+	}
+
+	return size
+}
+
+func entrySanitizationBase(entryURL *domain.NormalizedURL, base *url.URL) string {
+	if entryURL != nil {
+		return entryURL.RedactedString()
+	}
+
+	if base == nil {
+		return ""
+	}
+
+	credentialFreeBase := *base
+	credentialFreeBase.User = nil
+
+	return credentialFreeBase.String()
 }
 
 func buildEntry(
@@ -84,10 +115,17 @@ func buildEntry(
 	rawTitle string,
 	description *string,
 	content *string,
-	entryURL domain.NormalizedURL,
+	entryURL *domain.NormalizedURL,
 	publishedAt *time.Time,
-) domain.ParsedFeedEntry {
+) (domain.ParsedFeedEntry, bool) {
 	title, normalizedDescription, normalizedContent := domain.NormalizeArticleValues(rawTitle, description, content)
+	if guid == nil && entryURL == nil {
+		if strings.TrimSpace(rawTitle) == "" && normalizedDescription == nil && normalizedContent == nil {
+			return domain.ParsedFeedEntry{}, false
+		}
+
+		guid = fingerprintGUID(title, normalizedContent, normalizedDescription)
+	}
 
 	return domain.ParsedFeedEntry{
 		GUID:        guid,
@@ -96,7 +134,22 @@ func buildEntry(
 		Description: normalizedDescription,
 		Content:     normalizedContent,
 		PublishedAt: publishedAt,
+	}, true
+}
+
+func fingerprintGUID(title string, content, description *string) *string {
+	var body string
+	switch {
+	case content != nil:
+		body = *content
+	case description != nil:
+		body = *description
 	}
+
+	digest := sha256.Sum256([]byte(title + "\x00" + body))
+	guid := hex.EncodeToString(digest[:])
+
+	return &guid
 }
 
 const maxEntryGUIDBytes = 2048
@@ -110,57 +163,50 @@ func entryGUID(raw string) *string {
 	return &guid
 }
 
-func guidEntryURL(guid *string) (domain.NormalizedURL, bool) {
+func guidEntryURL(guid *string) *domain.NormalizedURL {
 	if guid == nil {
-		return domain.NormalizedURL{}, false
+		return nil
 	}
 
 	parsed, err := url.Parse(*guid)
 	if err != nil || parsed.Host == "" {
-		return domain.NormalizedURL{}, false
+		return nil
 	}
 
 	scheme := strings.ToLower(parsed.Scheme)
 	if scheme != "http" && scheme != "https" {
-		return domain.NormalizedURL{}, false
+		return nil
 	}
 
 	entryURL, err := domain.ParseNormalizedURL(*guid, domain.ErrFeedUrlInvalid)
 	if err != nil {
-		return domain.NormalizedURL{}, false
+		return nil
 	}
 
-	return entryURL, true
+	return &entryURL
 }
 
-func entryURLWithGUID(base *url.URL, link string, guid *string) (domain.NormalizedURL, bool) {
-	if entryURL, ok := normalizedEntryURL(base, link); ok {
-		return entryURL, true
-	}
-
-	return guidEntryURL(guid)
-}
-
-func normalizedEntryURL(base *url.URL, rawURL string) (domain.NormalizedURL, bool) {
+func normalizedEntryURL(base *url.URL, rawURL string) *domain.NormalizedURL {
 	resolved, ok := resolveWithBase(base, rawURL)
 	if !ok {
-		return domain.NormalizedURL{}, false
+		return nil
 	}
 
 	entryURL, err := domain.ParseNormalizedURL(resolved.String(), domain.ErrFeedUrlInvalid)
 	if err != nil {
-		return domain.NormalizedURL{}, false
+		return nil
 	}
 
-	return entryURL, true
+	return &entryURL
 }
 
-func logSkippedEntry(entryURL domain.NormalizedURL, err error) {
-	slog.Warn(
-		"skipping feed entry with invalid html",
-		"url", entryURL.RedactedString(),
-		"error", domain.SanitizeErrorText(err.Error()),
-	)
+func logSkippedEntry(entryURL *domain.NormalizedURL, err error) {
+	attrs := []slog.Attr{slog.String("error", domain.SanitizeErrorText(err.Error()))}
+	if entryURL != nil {
+		attrs = append(attrs, slog.String("url", entryURL.RedactedString()))
+	}
+
+	slog.LogAttrs(context.Background(), slog.LevelWarn, "skipping feed entry with invalid html", attrs...)
 }
 
 func utcOptional(value *time.Time) *time.Time {

@@ -40,12 +40,14 @@ const MoreMainPanel = (props: {
     <MenuDivider />
     <MenuItem
       icon="external-link"
+      disabled={props.article.url === undefined}
       onSelect={() => openInNewTab(props.article.url)}
     >
       {t('reader.openOriginalInNewTab')}
     </MenuItem>
     <MenuCheckbox
       icon="compass"
+      disabled={props.article.url === undefined}
       checked={displayMode() === 'embedded'}
       onSelect={() => toggleEmbeddedMode()}
     >

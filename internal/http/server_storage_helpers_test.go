@@ -82,12 +82,15 @@ func (h *harness) succeedRefresh(feedID string, meta domain.FeedSyncMeta, finish
 func (h *harness) seedItem(feedID string, rawURL string, configure func(*domain.FeedItem)) domain.FeedItem {
 	h.t.Helper()
 
-	normalized, err := domain.ParseNormalizedURL(rawURL, domain.ErrFeedUrlInvalid)
-	if err != nil {
-		h.t.Fatalf("seed item url %q: %v", rawURL, err)
-	}
+	item := domain.FeedItem{ID: domain.NewID(), FeedID: feedID, Title: "Item"}
+	if rawURL != "" {
+		normalized, err := domain.ParseNormalizedURL(rawURL, domain.ErrFeedUrlInvalid)
+		if err != nil {
+			h.t.Fatalf("seed item url %q: %v", rawURL, err)
+		}
 
-	item := domain.FeedItem{ID: domain.NewID(), FeedID: feedID, URL: normalized, Title: "Item"}
+		item.URL = &normalized
+	}
 	if configure != nil {
 		configure(&item)
 	}
@@ -98,10 +101,10 @@ func (h *harness) seedItem(feedID string, rawURL string, configure func(*domain.
 		publishedAt = &millis
 	}
 
-	_, err = h.db.WriteDB().ExecContext(context.Background(), `
+	_, err := h.db.WriteDB().ExecContext(context.Background(), `
 		INSERT INTO feed_item (id, feed_id, url, title, description, content, extracted_content, published_at, read)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		item.ID, item.FeedID, item.URL.Raw(), item.Title, item.Description, item.Content, item.ExtractedContent, publishedAt, item.Read,
+		item.ID, item.FeedID, toPtr(item.URL, domain.NormalizedURL.Raw), item.Title, item.Description, item.Content, item.ExtractedContent, publishedAt, item.Read,
 	)
 	if err != nil {
 		h.t.Fatalf("seed item %q: %v", rawURL, err)

@@ -106,6 +106,14 @@ func mustURL(t *testing.T, raw string) domain.NormalizedURL {
 	return parsed
 }
 
+func mustItemURL(t *testing.T, raw string) *domain.NormalizedURL {
+	t.Helper()
+
+	parsed := mustURL(t, raw)
+
+	return &parsed
+}
+
 const maxTestBoundary = "ffffffff-ffff-7fff-8000-ffffffffffff"
 
 func fixedTestID(seq uint64) string {
@@ -208,7 +216,7 @@ func seedFeedItems(t *testing.T, store *Store, feed domain.Feed, items []domain.
 				`INSERT INTO feed_item (id, feed_id, url, title, description, content, extracted_content, published_at, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				item.ID,
 				feed.ID,
-				item.URL.Raw(),
+				optionalFeedItemURL(item.URL),
 				item.Title,
 				item.Description,
 				item.Content,
@@ -236,7 +244,7 @@ func addItems(t *testing.T, store *Store, feed domain.Feed, count int) []domain.
 		items[i] = domain.FeedItem{
 			ID:     domain.NewID(),
 			FeedID: feed.ID,
-			URL:    mustURL(t, "https://example.com/items/"+domain.NewID()),
+			URL:    mustItemURL(t, "https://example.com/items/"+domain.NewID()),
 			Title:  fmt.Sprintf("%s item %d", feed.Title, i),
 		}
 	}

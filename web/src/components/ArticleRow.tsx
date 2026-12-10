@@ -33,7 +33,7 @@ const isPlainPrimaryClick = (event: MouseEvent): boolean =>
 /**
  * `LIB-ROW-1`: card row with a leading read toggle, site icon + source, relative
  * time, title (3 lines), and summary (3 lines). Plain
- * left-click opens the reader; modified and middle clicks open the original URL.
+ * left-click opens the reader; modified and middle clicks open the original URL when present.
  */
 export function ArticleRow(props: ArticleRowProps): JSX.Element {
   const href = (): string =>

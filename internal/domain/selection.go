@@ -16,7 +16,8 @@ func PlanFeedSync(feedID string, sourceEntries []ParsedFeedEntry, storedRefs []S
 	return FeedSyncPlan{NewItems: newItems, Updates: updates, DeleteIDs: deleteIDs}
 }
 
-func feedEntryIdentity(guid *string, url NormalizedURL) entryIdentity {
+// feedEntryIdentity requires a GUID or a URL; the parser never yields an entry with neither.
+func feedEntryIdentity(guid *string, url *NormalizedURL) entryIdentity {
 	if guid != nil {
 		return entryIdentity{guid: *guid, hasGUID: true}
 	}
@@ -81,6 +82,10 @@ func planRetainedItems(topEntries []ParsedFeedEntry, storedRefs []StoredRef) (ma
 func claimStoredItem(entry ParsedFeedEntry, storedIDs map[entryIdentity][]string, retained map[string]struct{}) (string, bool) {
 	key := feedEntryIdentity(entry.GUID, entry.URL)
 	if len(storedIDs[key]) == 0 {
+		if entry.URL == nil {
+			return "", false
+		}
+
 		key = feedEntryIdentity(nil, entry.URL)
 	}
 

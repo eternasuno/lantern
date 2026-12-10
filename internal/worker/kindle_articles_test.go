@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/eternasuno/lantern/internal/domain"
 	"slices"
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 func TestRunJobResolvesFeedItemBodies(t *testing.T) {
@@ -21,15 +21,18 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 
 	items := map[string][]domain.FeedItem{
 		"default": {
-			{ID: "default-content", FeedID: "default", URL: testURL(t, "https://example.com/default-content"), Title: "Default Content", Content: ptrTo("<p>content</p>"), Description: ptrTo("<p>description</p>")},
-			{ID: "default-description", FeedID: "default", URL: testURL(t, "https://example.com/default-description"), Title: "Default Description", Description: ptrTo("<p>description</p>")},
-			{ID: "default-empty", FeedID: "default", URL: testURL(t, "https://example.com/default-empty"), Title: "Default Empty"},
+			{ID: "default-content", FeedID: "default", URL: ptrTo(testURL(t, "https://example.com/default-content")), Title: "Default Content", Content: ptrTo("<p>content</p>"), Description: ptrTo("<p>description</p>")},
+			{ID: "default-description", FeedID: "default", URL: ptrTo(testURL(t, "https://example.com/default-description")), Title: "Default Description", Description: ptrTo("<p>description</p>")},
+			{ID: "default-empty", FeedID: "default", URL: ptrTo(testURL(t, "https://example.com/default-empty")), Title: "Default Empty"},
 		},
 		"extracted": {
-			{ID: "extracted-cached", FeedID: "extracted", URL: testURL(t, "https://example.com/extracted-cached"), Title: "Cached", Content: ptrTo("<p>default content</p>"), ExtractedContent: ptrTo("<p>cached extracted</p>")},
-			{ID: "extracted-fetch", FeedID: "extracted", URL: testURL(t, "https://example.com/uncached"), Title: "Fetched"},
-			{ID: "extracted-fetch-fail", FeedID: "extracted", URL: testURL(t, "https://example.com/fetch-fail"), Title: "Fetch Fail", Content: ptrTo("<p>fetch fallback</p>")},
-			{ID: "extracted-extract-fail", FeedID: "extracted", URL: testURL(t, "https://example.com/extract-fail"), Title: "Extract Fail", Description: ptrTo("<p>description fallback</p>")},
+			{ID: "linkless-content", FeedID: "extracted", Title: "Linkless Content", Content: ptrTo("<p>linkless content</p>"), Description: ptrTo("<p>description</p>"), ExtractedContent: ptrTo("<p>stale cached body</p>")},
+			{ID: "linkless-description", FeedID: "extracted", Title: "Linkless Description", Description: ptrTo("<p>linkless description</p>")},
+			{ID: "linkless-empty", FeedID: "extracted", Title: "Linkless Empty"},
+			{ID: "extracted-cached", FeedID: "extracted", URL: ptrTo(testURL(t, "https://example.com/extracted-cached")), Title: "Cached", Content: ptrTo("<p>default content</p>"), ExtractedContent: ptrTo("<p>cached extracted</p>")},
+			{ID: "extracted-fetch", FeedID: "extracted", URL: ptrTo(testURL(t, "https://example.com/uncached")), Title: "Fetched"},
+			{ID: "extracted-fetch-fail", FeedID: "extracted", URL: ptrTo(testURL(t, "https://example.com/fetch-fail")), Title: "Fetch Fail", Content: ptrTo("<p>fetch fallback</p>")},
+			{ID: "extracted-extract-fail", FeedID: "extracted", URL: ptrTo(testURL(t, "https://example.com/extract-fail")), Title: "Extract Fail", Description: ptrTo("<p>description fallback</p>")},
 		},
 	}
 
@@ -71,9 +74,9 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 	}
 
 	captured := builder.captured()
-	bodies := make(map[string]string, len(captured.articles))
+	articles := make(map[string]domain.KindleArticle, len(captured.articles))
 	for _, article := range captured.articles {
-		bodies[article.ID] = article.HTMLBody
+		articles[article.ID] = article
 	}
 
 	wantBodies := map[string]string{
@@ -84,25 +87,29 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 		"extracted-fetch":        "<p>extracted body</p>",
 		"extracted-fetch-fail":   "<p>fetch fallback</p>",
 		"extracted-extract-fail": "<p>description fallback</p>",
+		"linkless-content":       "<p>linkless content</p>",
+		"linkless-description":   "<p>linkless description</p>",
+		"linkless-empty":         "",
 	}
 
 	for id, want := range wantBodies {
-		if got, ok := bodies[id]; !ok {
-			t.Fatalf("article %q missing from build", id)
-		} else if got != want {
-			t.Fatalf("article %q body = %q, want %q", id, got, want)
+		article, ok := articles[id]
+		if !ok || article.HTMLBody != want {
+			t.Fatalf("article %q = %+v, want body %q", id, article, want)
+		}
+	}
+
+	for _, id := range []string{"linkless-content", "linkless-description", "linkless-empty"} {
+		if url := articles[id].URL; url != "" {
+			t.Fatalf("article %q original link URL = %q, want empty", id, url)
 		}
 	}
 
 	fetched := extractor.callList()
-	if slices.Contains(fetched, "https://example.com/extracted-cached") {
-		t.Fatal("cached extracted content was fetched again")
-	}
-
-	for _, raw := range fetched {
-		if strings.HasPrefix(raw, "https://example.com/default-") {
-			t.Fatalf("default-mode item %q was fetched", raw)
-		}
+	slices.Sort(fetched)
+	wantFetched := []string{"https://example.com/extract-fail", "https://example.com/fetch-fail", "https://example.com/uncached"}
+	if !slices.Equal(fetched, wantFetched) {
+		t.Fatalf("fetched URLs = %v, want %v", fetched, wantFetched)
 	}
 
 	saved := feedItems.savedList()
@@ -133,7 +140,7 @@ func TestExtractFeedItemContinuesOnCacheWriteError(t *testing.T) {
 	item := domain.FeedItem{
 		ID:     "item-1",
 		FeedID: "feed-1",
-		URL:    testURL(t, "https://example.com/item"),
+		URL:    ptrTo(testURL(t, "https://example.com/item")),
 		Title:  "Item",
 	}
 
@@ -165,34 +172,57 @@ func TestExtractFeedItemContinuesOnCacheWriteError(t *testing.T) {
 	}
 }
 
-func TestFeedItemBodyFallsBackAfterURLChange(t *testing.T) {
+func TestLoadArticleUsesCurrentURLAfterRefresh(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name  string
-		cache string
+		name    string
+		url     string
+		cache   string
+		wantURL string
 	}{
-		{name: "new URL has no cache"},
-		{name: "new URL has a cache", cache: "<p>New URL body</p>"},
+		{name: "new URL has no cache", url: "https://user:pass@example.com/new", wantURL: "https://example.com/new"},
+		{name: "new URL has a cache", url: "https://example.com/new", cache: "<p>New URL body</p>", wantURL: "https://example.com/new"},
+		{name: "URL was removed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			const defaultBody = "<p>Feed body</p>"
-			feed := domain.Feed{ReaderMode: domain.ReaderModeExtracted}
-			item := domain.FeedItem{ID: "item-1", URL: testURL(t, "https://example.com/old"), Content: ptrTo(defaultBody)}
-			newURL := testURL(t, "https://example.com/new")
+			feed := domain.Feed{ID: "feed-1", ReaderMode: domain.ReaderModeExtracted}
+			item := domain.FeedItem{ID: "item-1", FeedID: feed.ID, URL: ptrTo(testURL(t, "https://example.com/old")), Content: ptrTo(defaultBody)}
+			var newURL *domain.NormalizedURL
+			if tc.url != "" {
+				newURL = ptrTo(testURL(t, tc.url))
+			}
+
 			feedItems := &fakeFeedItemRepository{}
 			extractor := &fakeWebpageExtractor{extract: func(_ context.Context, _ domain.NormalizedURL) (domain.ExtractedArticle, error) {
-				feedItems.currentURLs = map[string]domain.NormalizedURL{item.ID: newURL}
+				feedItems.currentURLs = map[string]*domain.NormalizedURL{item.ID: newURL}
 				feedItems.extracted = map[string]string{item.ID: tc.cache}
 
 				return domain.ExtractedArticle{Content: "<p>Old URL body</p>"}, nil
 			}}
-			sender := &KindleSender{feedItems: feedItems, webpageExtractor: extractor}
+			sender := &KindleSender{
+				kindleSends: &fakeKindleSendRepository{
+					feeds: []domain.Feed{feed},
+					items: map[string][]domain.FeedItem{feed.ID: {item}},
+				},
+				feedItems:        feedItems,
+				webpageExtractor: extractor,
+			}
 
-			if got := sender.feedItemBody(context.Background(), feed, item); got != defaultBody {
-				t.Fatalf("article body = %q, want %q", got, defaultBody)
+			article, ok, err := sender.loadArticle(context.Background(), domain.KindleArticleRef{ID: item.ID}, domain.KindleLanguageEnglish)
+			if err != nil || !ok {
+				t.Fatalf("loadArticle() = %v, %v, want an article", ok, err)
+			}
+
+			if article.HTMLBody != defaultBody {
+				t.Fatalf("article body = %q, want %q", article.HTMLBody, defaultBody)
+			}
+
+			if article.URL != tc.wantURL {
+				t.Fatalf("article URL = %q, want %q", article.URL, tc.wantURL)
 			}
 
 			if fetched := extractor.callList(); !slices.Equal(fetched, []string{item.URL.Raw()}) {
@@ -225,7 +255,7 @@ func TestExtractFeedItemKeepsConcurrentWinnerContent(t *testing.T) {
 			now := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
 			feed := domain.Feed{ID: "feed-1", Title: "Feed", ReaderMode: domain.ReaderModeExtracted, Order: domain.SortOrderNewest}
 			// The unread snapshot predates the winner's write, so it carries no extracted content.
-			item := domain.FeedItem{ID: "item-1", FeedID: "feed-1", URL: testURL(t, "https://example.com/item"), Title: "Item"}
+			item := domain.FeedItem{ID: "item-1", FeedID: "feed-1", URL: ptrTo(testURL(t, "https://example.com/item")), Title: "Item"}
 
 			sends := &fakeKindleSendRepository{
 				feeds: []domain.Feed{feed},
@@ -273,8 +303,8 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 	feed := domain.Feed{ID: "feed-1", Title: "Feed", Order: domain.SortOrderOldest}
 	items := map[string][]domain.FeedItem{
 		"feed-1": {
-			{ID: "item-1", FeedID: "feed-1", URL: testURL(t, "https://example.com/i1"), Title: "I1", Content: ptrTo("<p>i1</p>")},
-			{ID: "item-2", FeedID: "feed-1", URL: testURL(t, "https://example.com/i2"), Title: "I2", Content: ptrTo("<p>i2</p>")},
+			{ID: "item-1", FeedID: "feed-1", URL: ptrTo(testURL(t, "https://example.com/i1")), Title: "I1", Content: ptrTo("<p>i1</p>")},
+			{ID: "item-2", FeedID: "feed-1", URL: ptrTo(testURL(t, "https://example.com/i2")), Title: "I2", Content: ptrTo("<p>i2</p>")},
 		},
 	}
 

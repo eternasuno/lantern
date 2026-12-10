@@ -112,11 +112,34 @@ it.each([
     expect(cached.extractedContent).toBe(
       acceptsBody ? extractedContent : undefined
     );
-    expect(state.displayMode()).toBe(acceptsBody ? 'extracted' : 'default');
+    expect(state.displayMode()).toBe('default');
     expect(state.extracting()).toBe(false);
     expect(ui.currentToast()).toBeNull();
   }
 );
+
+it('discards extracted content when the refreshed item and response both omit the URL', async () => {
+  const { state, api, ui } = ctx;
+  await openReadFeedItem(ctx);
+  const article = makeItem({
+    id: uuid(1007),
+    feedId: uuid(1001),
+    read: true,
+    url: undefined,
+  });
+  const pending = deferResult(api.feedItemsApi.extract);
+  const extracting = state.toggleExtractedMode();
+
+  vi.mocked(api.feedItemsApi.getById).mockResolvedValueOnce(article);
+  await state.refreshOpenArticle(() => true);
+  pending.resolve({ ...article, extractedContent: '<p>Stale extraction</p>' });
+  await extracting;
+
+  expect(state.openArticle()?.url).toBeUndefined();
+  expect(state.openArticle()).not.toHaveProperty('extractedContent');
+  expect(state.displayMode()).toBe('default');
+  expect(ui.currentToast()).toBeNull();
+});
 
 it('does not let a stale extraction finally clear a newer extraction flag', async () => {
   const { state, solid } = ctx;

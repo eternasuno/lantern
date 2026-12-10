@@ -186,10 +186,13 @@ const mergeRecord = (
   const keepsExtractedContent =
     merged.kind === 'feed' &&
     existing?.kind === 'feed' &&
+    merged.url !== undefined &&
     merged.url === existing.url &&
     merged.extractedContent === undefined &&
     existing.extractedContent !== undefined;
-  if (keepsExtractedContent) {
+  if (merged.kind === 'feed' && merged.url === undefined) {
+    delete merged.extractedContent;
+  } else if (keepsExtractedContent) {
     merged.extractedContent = existing.extractedContent;
   }
 

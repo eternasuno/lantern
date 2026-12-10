@@ -102,7 +102,7 @@ export function ReaderView(props: ReaderViewProps): JSX.Element {
         onDelete={props.onDelete}
       />
       <Show
-        when={displayMode() === 'embedded'}
+        when={displayMode() === 'embedded' && props.article.url}
         fallback={
           <div
             ref={scrollRef}
@@ -126,10 +126,9 @@ export function ReaderView(props: ReaderViewProps): JSX.Element {
           </div>
         }
       >
-        <EmbeddedWebpageFrame
-          url={props.article.url}
-          title={props.article.title}
-        />
+        {(url) => (
+          <EmbeddedWebpageFrame url={url()} title={props.article.title} />
+        )}
       </Show>
     </div>
   );

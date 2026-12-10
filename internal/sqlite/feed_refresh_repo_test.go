@@ -149,7 +149,7 @@ func TestFeedRepoFinishForDeletedFeedIsIgnored(t *testing.T) {
 		t.Fatalf("delete feed: %v", err)
 	}
 
-	items := []domain.ParsedFeedEntry{{URL: mustURL(t, "https://example.com/a"), Title: "A"}}
+	items := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/a"), Title: "A"}}
 	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{Title: "Gone"}, items, refreshAt(2), refreshAt(32))
 	if err != nil {
 		t.Fatalf("succeed refresh for deleted feed: %v", err)
@@ -178,13 +178,13 @@ func TestFeedRepoFinishReplayHasNoSecondEffect(t *testing.T) {
 		t.Fatalf("update retention: %v", err)
 	}
 
-	first := []domain.ParsedFeedEntry{{URL: mustURL(t, "https://example.com/first"), Title: "First"}}
+	first := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/first"), Title: "First"}}
 	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{Title: "First sync"}, first, refreshAt(2), refreshAt(32))
 	if err != nil {
 		t.Fatalf("succeed refresh: %v", err)
 	}
 
-	second := []domain.ParsedFeedEntry{{URL: mustURL(t, "https://example.com/second"), Title: "Second"}}
+	second := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/second"), Title: "Second"}}
 	err = store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{Title: "Second sync"}, second, refreshAt(3), refreshAt(33))
 	if err != nil {
 		t.Fatalf("replay succeed refresh: %v", err)
@@ -257,7 +257,7 @@ func TestFeedRepoSucceedRefreshUsesRetentionAtCommit(t *testing.T) {
 	attemptID := startRefresh(t, store, feed, refreshAt(1))
 
 	entries := []domain.ParsedFeedEntry{
-		{URL: mustURL(t, "https://example.com/new-top"), Title: "New top"},
+		{URL: mustItemURL(t, "https://example.com/new-top"), Title: "New top"},
 		{URL: stored[2].URL, Title: "Duplicate of stored top"},
 		{URL: stored[0].URL, Title: "Previously oldest"},
 	}
@@ -298,7 +298,7 @@ func TestFeedRepoSucceedRefreshIsAtomic(t *testing.T) {
 		t.Fatalf("create trigger: %v", err)
 	}
 
-	items := []domain.ParsedFeedEntry{{URL: mustURL(t, "https://example.com/a"), Title: "A"}}
+	items := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/a"), Title: "A"}}
 	meta := domain.FeedSyncMeta{Title: "Synced", SiteURL: ptr("https://example.com/")}
 	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, meta, items, refreshAt(2), refreshAt(32))
 	requireCode(t, err, domain.ErrFeedRepositoryError)
@@ -334,8 +334,8 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 
 	publishedAt := time.Date(2024, 3, 1, 10, 30, 0, 0, time.UTC)
 	entries := []domain.ParsedFeedEntry{
-		{URL: mustURL(t, "https://example.com/a"), Title: "A", PublishedAt: &publishedAt},
-		{URL: mustURL(t, "https://example.com/b"), Title: "B"},
+		{URL: mustItemURL(t, "https://example.com/a"), Title: "A", PublishedAt: &publishedAt},
+		{URL: mustItemURL(t, "https://example.com/b"), Title: "B"},
 	}
 
 	meta := domain.FeedSyncMeta{Title: "Synced", SiteURL: ptr("https://example.com/"), IconURL: ptr("https://example.com/icon.png")}
@@ -364,7 +364,7 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 
 	stored := loadTestFeedItems(t, store, feed.ID)
 
-	if len(stored) != 2 || stored[0].URL != entries[0].URL || stored[1].URL != entries[1].URL {
+	if len(stored) != 2 || stored[0].URL == nil || stored[1].URL == nil || *stored[0].URL != *entries[0].URL || *stored[1].URL != *entries[1].URL {
 		t.Fatalf("synced items = %v, want A then B", stored)
 	}
 
@@ -372,7 +372,7 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 		t.Fatalf("stored published at = %v, want %v", stored[0].PublishedAt, publishedAt)
 	}
 
-	duplicate := []domain.ParsedFeedEntry{{URL: mustURL(t, "https://example.com/a"), Title: "A again"}}
+	duplicate := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/a"), Title: "A again"}}
 	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: "Synced"}, duplicate, finishedAt.Add(time.Minute))
 
 	cleared, err := store.Feeds().GetByID(ctx, feed.ID)
@@ -390,7 +390,7 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 		t.Fatalf("items after duplicate sync = %d, want 2", len(afterDuplicate))
 	}
 
-	if got := afterDuplicate[0]; got.ID != stored[0].ID || got.Title != "A again" || got.URL != stored[0].URL || got.PublishedAt != nil || got.Read {
+	if got := afterDuplicate[0]; got.ID != stored[0].ID || got.Title != "A again" || got.URL == nil || *got.URL != *stored[0].URL || got.PublishedAt != nil || got.Read {
 		t.Fatalf("matched item = %+v, want the original ID and URL with the updated title, no publication time, and unread state", got)
 	}
 }

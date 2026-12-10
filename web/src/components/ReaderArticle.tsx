@@ -37,8 +37,16 @@ export function ReaderArticleHeader(props: {
 }): JSX.Element {
   const article = () => props.article;
   const source = () => articleSource(article());
-  const hostname = () => hostnameOf(article().url);
-  const href = () => browserHref(article().url);
+  const href = () => {
+    const url = article().url;
+
+    return url === undefined ? undefined : browserHref(url);
+  };
+  const hostname = () => {
+    const url = article().url;
+
+    return url === undefined ? '' : hostnameOf(url);
+  };
 
   return (
     <header class="flex flex-col gap-3">

@@ -161,3 +161,21 @@ func TestKindleSendRepoListUnreadForKindleGroupsFoldersBeforeTopLevelFeeds(t *te
 		t.Fatalf("unread refs = %v, want %v", got, want)
 	}
 }
+
+func TestKindleSendRepoGetKindleArticleWithoutURL(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	feed := createFeed(t, store, "Example", nil)
+	item := domain.FeedItem{ID: domain.NewID(), Title: "Linkless", Content: ptr("<p>Body</p>")}
+	seedFeedItems(t, store, feed, []domain.FeedItem{item})
+
+	gotPage, gotFeed, gotItem, err := store.KindleSends().GetKindleArticle(context.Background(), domain.KindleArticleRef{ID: item.ID})
+	if err != nil || gotPage != nil || gotFeed == nil || gotFeed.ID != feed.ID || gotItem == nil || gotItem.ID != item.ID {
+		t.Fatalf("get Kindle article = (%+v, %+v, %+v, %v), want the feed and its item", gotPage, gotFeed, gotItem, err)
+	}
+
+	if gotItem.URL != nil || gotItem.Content == nil || *gotItem.Content != *item.Content {
+		t.Fatalf("Kindle item = %+v, want the original content and no URL", gotItem)
+	}
+}

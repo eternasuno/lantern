@@ -132,14 +132,14 @@ func listStoredRefsByFeed(ctx context.Context, querier rowsQuerier, feedID strin
 	for rows.Next() {
 		var ref domain.StoredRef
 		var guid sql.NullString
-		var rawURL string
+		var rawURL sql.NullString
 		if err := rows.Scan(&ref.ID, &guid, &rawURL); err != nil {
 			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
 		}
 
-		parsedURL, err := domain.ParseNormalizedURL(rawURL, domain.ErrFeedUrlInvalid)
+		parsedURL, err := parseStoredFeedItemURL(rawURL)
 		if err != nil {
-			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, errors.New("invalid stored feed item url"))
+			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
 		}
 
 		if guid.Valid {
@@ -259,7 +259,7 @@ func (r *FeedItemRepo) SaveExtractedContentIfEmpty(ctx context.Context, id strin
 type feedItemRow struct {
 	id               string
 	feedID           string
-	rawURL           string
+	rawURL           sql.NullString
 	title            string
 	description      *string
 	content          *string
@@ -273,9 +273,9 @@ func (r *feedItemRow) dest() []any {
 }
 
 func (r *feedItemRow) toDomain() (domain.FeedItem, error) {
-	parsedURL, err := domain.ParseNormalizedURL(r.rawURL, domain.ErrFeedUrlInvalid)
+	parsedURL, err := parseStoredFeedItemURL(r.rawURL)
 	if err != nil {
-		return domain.FeedItem{}, errors.New("invalid stored feed item url")
+		return domain.FeedItem{}, err
 	}
 
 	return domain.FeedItem{
@@ -289,6 +289,19 @@ func (r *feedItemRow) toDomain() (domain.FeedItem, error) {
 		PublishedAt:      optionalMillis(r.publishedAt),
 		Read:             intBool(r.read),
 	}, nil
+}
+
+func parseStoredFeedItemURL(rawURL sql.NullString) (*domain.NormalizedURL, error) {
+	if !rawURL.Valid {
+		return nil, nil
+	}
+
+	parsedURL, err := domain.ParseNormalizedURL(rawURL.String, domain.ErrFeedUrlInvalid)
+	if err != nil {
+		return nil, errors.New("invalid stored feed item url")
+	}
+
+	return &parsedURL, nil
 }
 
 func scanFeedItem(row interface{ Scan(...any) error }) (domain.FeedItem, error) {

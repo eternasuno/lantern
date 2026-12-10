@@ -16,7 +16,7 @@ import type { ReaderNav } from './readerNav';
 export const saveOpenArticle = async (
   article: LibraryArticle
 ): Promise<void> => {
-  if (article.kind !== 'feed') return;
+  if (article.kind !== 'feed' || article.url === undefined) return;
 
   await saveFeedItemToLater(article.id);
 };

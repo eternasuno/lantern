@@ -187,6 +187,7 @@ export interface MenuCheckboxProps {
   children?: JSX.Element;
   icon?: IconName;
   checked?: boolean;
+  disabled?: boolean;
   onSelect?: (checked: boolean) => void;
 }
 
@@ -196,6 +197,7 @@ export const MenuCheckbox = (props: MenuCheckboxProps): JSX.Element => (
     type="button"
     role="menuitemcheckbox"
     tabindex="-1"
+    disabled={props.disabled}
     aria-checked={props.checked ? 'true' : 'false'}
     class={ITEM_CLASSES}
     onClick={() => props.onSelect?.(!props.checked)}

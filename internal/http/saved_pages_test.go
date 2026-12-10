@@ -203,6 +203,32 @@ func TestSavedPageValidationAndUpstreamFailures(t *testing.T) {
 	}
 }
 
+func TestFeedItemSaveRejectsMissingURL(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	feed := h.seedFeed("Feed", "https://feeds.example.com/rss", nil)
+	item := h.seedItem(feed.ID, "", func(item *domain.FeedItem) {
+		item.Content = strPtr("<p>feed content</p>")
+	})
+
+	recorder := h.authed(http.MethodPost, "/api/feed-items/"+item.ID+"/save", nil)
+	requireAPIError(t, recorder, http.StatusBadRequest, "FeedItemUrlMissing")
+
+	if h.extractor.calls != 0 {
+		t.Fatalf("webpage extract calls = %d, want none", h.extractor.calls)
+	}
+
+	recorder = h.authed(http.MethodGet, "/api/saved-pages/order", nil)
+	requireStatus(t, recorder, http.StatusOK)
+
+	var saved savedPageSnapshotResponse
+	decodeBody(t, recorder, &saved)
+	if len(saved.IDs) != 0 {
+		t.Fatalf("saved page IDs = %v, want none", saved.IDs)
+	}
+}
+
 func TestFeedItemSave(t *testing.T) {
 	t.Parallel()
 

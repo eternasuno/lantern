@@ -12,13 +12,19 @@ import { ArticleBody } from '../src/components/ArticleBody';
 import { FONT_FAMILIES } from '../src/components/articleTypography';
 import { ReaderStoredBody } from '../src/components/ReaderArticle';
 import { ReaderPane } from '../src/components/ReaderPane';
+import { ReaderToolbar } from '../src/components/ReaderToolbar';
 import {
   deleteOpenArticle,
   saveOpenArticle,
 } from '../src/components/readerActions';
 import { setLocale } from '../src/i18n';
 import * as state from '../src/state';
-import { mount, setupInteractions } from './support/list-helpers';
+import {
+  ariaBtn,
+  clickAria,
+  mount,
+  setupInteractions,
+} from './support/list-helpers';
 import { makeItem, makePage, uuid } from './support/state-fixture';
 
 setupInteractions();
@@ -32,7 +38,7 @@ const typography = (body: HTMLElement) => ({
   lineHeight: body.style.getPropertyValue('--article-line-height'),
 });
 
-const makeFeedArticle = (id: string): state.LibraryArticle => ({
+const makeFeedArticle = (id: string): FeedItem & { kind: 'feed' } => ({
   ...makeItem({ id, feedId: 'f1', read: true }),
   kind: 'feed',
 });
@@ -66,6 +72,32 @@ beforeEach(() => {
 afterEach(() => {
   state.clearReaderState();
   vi.unstubAllGlobals();
+});
+
+it('keeps the URL-dependent toolbar and menu actions visible and disabled', async () => {
+  const article = { ...makeFeedArticle('i1'), url: undefined };
+  const root = mount(() => (
+    <ReaderToolbar article={article} nav={makeNav()} onDelete={vi.fn()} />
+  ));
+
+  expect(ariaBtn(root, '提取正文')?.disabled).toBe(true);
+  expect(ariaBtn(root, '保存到稍后阅读')?.disabled).toBe(true);
+  clickAria(root, '更多操作');
+
+  const menu = root.querySelector('[role="menu"]');
+  expect(menu?.getAttribute('aria-label')).toBe('更多操作');
+  for (const [role, name] of [
+    ['menuitem', '在新页面打开源网页'],
+    ['menuitemcheckbox', '内嵌网页视图'],
+  ]) {
+    const action = Array.from(
+      menu?.querySelectorAll<HTMLButtonElement>(`[role="${role}"]`) ?? []
+    ).find((button) => button.textContent?.trim() === name);
+    expect(action?.disabled).toBe(true);
+  }
+
+  await saveOpenArticle(article);
+  expect(savedPagesApi.saveFeedItem).not.toHaveBeenCalled();
 });
 
 describe('ArticleBody typography', () => {

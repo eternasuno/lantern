@@ -21,7 +21,7 @@ type fakeFeedItemRepository struct {
 	// extracted holds the content already persisted per item ID; a non-blank
 	// entry is a winner that SaveExtractedContentIfEmpty must preserve.
 	extracted   map[string]string
-	currentURLs map[string]domain.NormalizedURL
+	currentURLs map[string]*domain.NormalizedURL
 	saved       []savedExtraction
 }
 
@@ -33,7 +33,7 @@ func (r *fakeFeedItemRepository) SaveExtractedContentIfEmpty(_ context.Context, 
 		return nil, r.saveErr
 	}
 
-	item := &domain.FeedItem{ID: id, URL: sourceURL}
+	item := &domain.FeedItem{ID: id, URL: &sourceURL}
 	if currentURL, ok := r.currentURLs[id]; ok {
 		item.URL = currentURL
 	}
@@ -42,7 +42,7 @@ func (r *fakeFeedItemRepository) SaveExtractedContentIfEmpty(_ context.Context, 
 		item.ExtractedContent = &existing
 	}
 
-	if item.URL.Raw() != sourceURL.Raw() || item.ExtractedContent != nil {
+	if item.URL == nil || item.URL.Raw() != sourceURL.Raw() || item.ExtractedContent != nil {
 		return item, nil
 	}
 

@@ -107,12 +107,14 @@ function ReaderActionButtons(props: { article: LibraryArticle }): JSX.Element {
       <Show when={props.article.kind === 'feed'}>
         <ToolbarButton
           label={extractLabel()}
+          disabled={props.article.url === undefined}
           onClick={() => void toggleExtractedMode()}
         >
           <Icon name="extract" size={18} class={extractIconClass()} />
         </ToolbarButton>
         <ToolbarButton
           label={t('reader.saveToLater')}
+          disabled={props.article.url === undefined}
           onClick={() => void saveOpenArticle(props.article)}
         >
           <Icon name="bookmark" size={18} />

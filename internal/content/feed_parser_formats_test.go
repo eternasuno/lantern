@@ -26,7 +26,7 @@ const rssFixture = `<?xml version="1.0" encoding="UTF-8"?>
     </item>
     <item>
       <title>Missing link</title>
-      <description>Dropped entry</description>
+      <description>Description without a link</description>
     </item>
   </channel>
 </rss>`
@@ -139,8 +139,8 @@ func TestParseRSSEntries(t *testing.T) {
 		t.Fatalf("expected feed description %q", "Feed description")
 	}
 
-	if len(feed.Entries) != 2 {
-		t.Fatalf("expected 2 entries, got %d", len(feed.Entries))
+	if len(feed.Entries) != 3 {
+		t.Fatalf("expected 3 entries, got %d", len(feed.Entries))
 	}
 
 	first := feed.Entries[0]
@@ -169,6 +169,11 @@ func TestParseRSSEntries(t *testing.T) {
 
 	if second.PublishedAt != nil {
 		t.Fatalf("expected no published time, got %s", second.PublishedAt)
+	}
+
+	third := feed.Entries[2]
+	if third.Title != "Missing link" || third.URL != nil || third.GUID == nil {
+		t.Fatalf("expected URL-less RSS entry with generated GUID, got %+v", third)
 	}
 }
 
@@ -329,55 +334,6 @@ func TestParseAtomSummaryTypeSlotsAlign(t *testing.T) {
 	}
 }
 
-func TestParseRSSGUIDFallback(t *testing.T) {
-	t.Parallel()
-
-	body := `<rss version="2.0"><channel><title>Feed</title>
- <item><link>/preferred</link><guid> https://example.com/other </guid></item>
- <item><guid>https://example.com/fallback</guid></item>
- <item><guid isPermaLink=" FaLsE ">https://example.com/disabled</guid></item>
- <item><guid>123</guid></item>
- </channel></rss>`
-	feed := parseFeed(t, body, "https://example.com/feed.xml")
-	if len(feed.Entries) != 2 {
-		t.Fatalf("expected 2 entries, got %d", len(feed.Entries))
-	}
-
-	for i, want := range []struct{ url, guid string }{
-		{"https://example.com/preferred", "https://example.com/other"},
-		{"https://example.com/fallback", "https://example.com/fallback"},
-	} {
-		entry := feed.Entries[i]
-		if entry.URL.Raw() != want.url || entry.GUID == nil || *entry.GUID != want.guid {
-			t.Fatalf("entry %d: expected URL %q and GUID %q, got %+v", i, want.url, want.guid, entry)
-		}
-	}
-}
-
-func TestParseAtomIDFallback(t *testing.T) {
-	t.Parallel()
-
-	body := `<feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title>
- <entry><id>tag:example.com,2024:one</id><link rel="alternate" href="/preferred"/></entry>
- <entry><id>tag:example.com,2024:two</id></entry>
- <entry><id>https://example.com/fallback</id></entry>
- </feed>`
-	feed := parseFeed(t, body, "https://example.com/atom.xml")
-	if len(feed.Entries) != 2 {
-		t.Fatalf("expected 2 entries, got %d", len(feed.Entries))
-	}
-
-	for i, want := range []struct{ url, guid string }{
-		{"https://example.com/preferred", "tag:example.com,2024:one"},
-		{"https://example.com/fallback", "https://example.com/fallback"},
-	} {
-		entry := feed.Entries[i]
-		if entry.URL.Raw() != want.url || entry.GUID == nil || *entry.GUID != want.guid {
-			t.Fatalf("entry %d: expected URL %q and GUID %q, got %+v", i, want.url, want.guid, entry)
-		}
-	}
-}
-
 func TestParseJSONFeedIDs(t *testing.T) {
 	t.Parallel()
 
@@ -435,8 +391,8 @@ func TestParseJSONFeedEntries(t *testing.T) {
 		t.Fatalf("expected feed description %q", "JSON description")
 	}
 
-	if len(feed.Entries) != 2 {
-		t.Fatalf("expected 2 entries, got %d", len(feed.Entries))
+	if len(feed.Entries) != 3 {
+		t.Fatalf("expected 3 entries, got %d", len(feed.Entries))
 	}
 
 	first := feed.Entries[0]
@@ -461,5 +417,10 @@ func TestParseJSONFeedEntries(t *testing.T) {
 
 	if second.PublishedAt != nil {
 		t.Fatalf("expected unparseable date to stay absent, got %s", second.PublishedAt)
+	}
+
+	third := feed.Entries[2]
+	if third.URL != nil || third.GUID == nil || *third.GUID != "3" {
+		t.Fatalf("expected external-only entry with GUID 3 and no URL, got %+v", third)
 	}
 }

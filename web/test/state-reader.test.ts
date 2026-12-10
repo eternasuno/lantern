@@ -18,10 +18,16 @@ beforeEach(async () => {
 });
 
 it('clears the reader when the route has no article', async () => {
-  const { state, solid } = ctx;
+  const { api, state, solid } = ctx;
+  const page = makePage({ id: uuid(1018), read: true });
+  await ctx.queueLoadedLibrary({ scope: { kind: 'later' }, items: [page] });
+  vi.mocked(api.savedPagesApi.getById).mockResolvedValueOnce(page);
+  await state.openArticleByRoute({ kind: 'later' }, page.id);
+
   state.toggleEmbeddedMode();
   solid.flush();
   expect(state.displayMode()).toBe('embedded');
+  vi.mocked(api.savedPagesApi.getById).mockClear();
 
   await state.openArticleByRoute({ kind: 'later' }, null);
   solid.flush();

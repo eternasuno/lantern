@@ -27,6 +27,7 @@ export const enErrors: typeof zhErrors = {
   FeedItemBudgetExceeded:
     'Feed count × articles kept per feed cannot exceed 10,000',
   FeedItemNotFound: 'This article no longer exists or was deleted.',
+  FeedItemUrlMissing: 'This article has no original link',
   FeedRepositoryError:
     'Feeds are temporarily unavailable. Please try again later.',
   FeedItemRepositoryError:

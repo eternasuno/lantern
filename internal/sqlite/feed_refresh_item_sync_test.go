@@ -14,7 +14,7 @@ func TestFeedRepoSucceedRefreshPromotesLegacyUnreadItem(t *testing.T) {
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
 	legacy := domain.FeedItem{
 		ID:               domain.NewID(),
-		URL:              mustURL(t, "https://example.com/article"),
+		URL:              mustItemURL(t, "https://example.com/article"),
 		Title:            "Old title",
 		Description:      ptr("<p>Old summary</p>"),
 		Content:          ptr("<p>Old body</p>"),
@@ -39,7 +39,7 @@ func TestFeedRepoSucceedRefreshPromotesLegacyUnreadItem(t *testing.T) {
 	}
 
 	got := items[0]
-	if got.Read || got.URL != legacy.URL || got.Title != entry.Title || got.Description != nil || got.Content == nil || *got.Content != *entry.Content {
+	if got.Read || got.URL == nil || *got.URL != *legacy.URL || got.Title != entry.Title || got.Description != nil || got.Content == nil || *got.Content != *entry.Content {
 		t.Fatalf("promoted item = %+v, want updated source fields and unread state", got)
 	}
 
@@ -65,7 +65,7 @@ func TestFeedRepoSucceedRefreshUpdatesReadItemURLByGUID(t *testing.T) {
 	meta := domain.FeedSyncMeta{Title: feed.Title}
 	entry := domain.ParsedFeedEntry{
 		GUID:        ptr("g1"),
-		URL:         mustURL(t, "https://example.com/old"),
+		URL:         mustItemURL(t, "https://example.com/old"),
 		Title:       "Old title",
 		Description: ptr("<p>Old summary</p>"),
 		Content:     ptr("<p>Old body</p>"),
@@ -83,13 +83,13 @@ func TestFeedRepoSucceedRefreshUpdatesReadItemURLByGUID(t *testing.T) {
 		t.Fatalf("mark item read: %v", err)
 	}
 
-	if _, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, id, entry.URL, "<p>Cached body</p>"); err != nil {
+	if _, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, id, *entry.URL, "<p>Cached body</p>"); err != nil {
 		t.Fatalf("save extracted content: %v", err)
 	}
 
 	updated := domain.ParsedFeedEntry{
 		GUID:        entry.GUID,
-		URL:         mustURL(t, "https://example.com/new"),
+		URL:         mustItemURL(t, "https://example.com/new"),
 		Title:       "New title",
 		Description: ptr("<p>New summary</p>"),
 		Content:     ptr("<p>New body</p>"),
@@ -103,7 +103,7 @@ func TestFeedRepoSucceedRefreshUpdatesReadItemURLByGUID(t *testing.T) {
 	}
 
 	got := items[0]
-	if !got.Read || got.URL != updated.URL || got.ExtractedContent != nil {
+	if !got.Read || got.URL == nil || *got.URL != *updated.URL || got.ExtractedContent != nil {
 		t.Fatalf("refreshed item = %+v, want read with the new URL and cleared cache", got)
 	}
 
@@ -125,7 +125,7 @@ func TestFeedRepoSucceedRefreshSkipsUnchangedSourceRows(t *testing.T) {
 	meta := domain.FeedSyncMeta{Title: feed.Title}
 	entry := domain.ParsedFeedEntry{
 		GUID:  ptr("g1"),
-		URL:   mustURL(t, "https://example.com/article"),
+		URL:   mustItemURL(t, "https://example.com/article"),
 		Title: "Original title",
 	}
 	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(2))
@@ -164,7 +164,7 @@ func TestFeedRepoSucceedRefreshImportsDistinctGUIDsWithSharedURL(t *testing.T) {
 
 	store := newTestStore(t)
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
-	url := mustURL(t, "https://example.com/shared")
+	url := mustItemURL(t, "https://example.com/shared")
 	entries := []domain.ParsedFeedEntry{
 		{GUID: ptr("g1"), URL: url, Title: "First"},
 		{GUID: ptr("g2"), URL: url, Title: "Second"},
@@ -178,12 +178,75 @@ func TestFeedRepoSucceedRefreshImportsDistinctGUIDsWithSharedURL(t *testing.T) {
 
 	for i, item := range items {
 		entry := entries[i]
-		if item.URL != url || item.Title != entry.Title || item.Read || item.ExtractedContent != nil {
+		if item.URL == nil || *item.URL != *url || item.Title != entry.Title || item.Read || item.ExtractedContent != nil {
 			t.Fatalf("item %d = %+v, want %q with shared URL, unread and no cache", i, item, entry.Title)
 		}
 
 		if count := countRows(t, store, `SELECT COUNT(*) FROM feed_item WHERE id = ? AND guid = ?`, item.ID, entry.GUID); count != 1 {
 			t.Fatalf("rows for item %q with GUID %q = %d, want 1", item.ID, *entry.GUID, count)
 		}
+	}
+}
+
+func TestFeedRepoSucceedRefreshMatchesItemWithoutURLByGUID(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
+	meta := domain.FeedSyncMeta{Title: feed.Title}
+	entry := domain.ParsedFeedEntry{GUID: ptr("g1"), Title: "Original title"}
+	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(2))
+
+	items := loadTestFeedItems(t, store, feed.ID)
+	if len(items) != 1 || items[0].URL != nil || items[0].Title != entry.Title {
+		t.Fatalf("inserted items = %+v, want one item with title %q and no URL", items, entry.Title)
+	}
+
+	id := items[0].ID
+	if count := countRows(t, store, `SELECT COUNT(*) FROM feed_item WHERE id = ? AND guid = ? AND url IS NULL`, id, entry.GUID); count != 1 {
+		t.Fatalf("inserted rows with GUID and SQL NULL URL = %d, want 1", count)
+	}
+
+	entry.Title = "Updated title"
+	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(3))
+
+	items = loadTestFeedItems(t, store, feed.ID)
+	if len(items) != 1 || items[0].ID != id || items[0].URL != nil || items[0].Title != entry.Title {
+		t.Fatalf("refreshed items = %+v, want only item %q with title %q and no URL", items, id, entry.Title)
+	}
+}
+
+func TestFeedRepoSucceedRefreshClearsRemovedURLAndExtractedContent(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	ctx := context.Background()
+	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
+	meta := domain.FeedSyncMeta{Title: feed.Title}
+	entry := domain.ParsedFeedEntry{GUID: ptr("g1"), URL: mustItemURL(t, "https://example.com/article"), Title: "Article"}
+	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(2))
+
+	items := loadTestFeedItems(t, store, feed.ID)
+	if len(items) != 1 {
+		t.Fatalf("items before refresh = %d, want 1", len(items))
+	}
+
+	id := items[0].ID
+	const cachedContent = "<p>Cached body</p>"
+	cached, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, id, *entry.URL, cachedContent)
+	if err != nil || cached == nil || cached.ExtractedContent == nil || *cached.ExtractedContent != cachedContent {
+		t.Fatalf("save extracted content = (%+v, %v), want cached content", cached, err)
+	}
+
+	entry.URL = nil
+	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(3))
+
+	got, err := store.FeedItems().GetByID(ctx, id)
+	if err != nil || got == nil || got.URL != nil || got.ExtractedContent != nil {
+		t.Fatalf("item after URL removal = (%+v, %v), want original item with no URL or cache", got, err)
+	}
+
+	if count := countRows(t, store, `SELECT COUNT(*) FROM feed_item WHERE id = ? AND url IS NULL AND extracted_content IS NULL`, id); count != 1 {
+		t.Fatalf("updated rows with SQL NULL URL and extracted content = %d, want 1", count)
 	}
 }

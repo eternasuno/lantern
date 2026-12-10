@@ -92,6 +92,7 @@ func statusForCode(code domain.ErrorCode) int {
 	switch code {
 	case domain.ErrInvalidPageUrl,
 		domain.ErrFeedUrlInvalid,
+		domain.ErrFeedItemUrlMissing,
 		domain.ErrInvalidOpml,
 		domain.ErrInvalidFolderName,
 		domain.ErrInvalidRetention,

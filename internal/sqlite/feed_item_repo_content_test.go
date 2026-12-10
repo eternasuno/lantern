@@ -40,7 +40,7 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 			item := domain.FeedItem{
 				ID:               domain.NewID(),
 				FeedID:           feed.ID,
-				URL:              mustURL(t, "https://example.com/items/"+domain.NewID()),
+				URL:              mustItemURL(t, "https://example.com/items/"+domain.NewID()),
 				Title:            "Item",
 				ExtractedContent: tc.existing,
 			}
@@ -53,7 +53,7 @@ func TestFeedItemSaveExtractedContentIfEmpty(t *testing.T) {
 
 			const incoming = "<p>incoming</p>"
 
-			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, item.ID, item.URL, incoming)
+			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, item.ID, *item.URL, incoming)
 			if err != nil {
 				t.Fatalf("SaveExtractedContentIfEmpty: %v", err)
 			}
@@ -97,7 +97,7 @@ func TestFeedItemSaveExtractedContentIfEmptyReturnsCurrentItemOnURLMismatch(t *t
 		t.Fatalf("save returned (%+v, %v), want current item", result, err)
 	}
 
-	if result.ID != item.ID || result.URL.Raw() != item.URL.Raw() || result.Title != item.Title || result.ExtractedContent != nil {
+	if result.ID != item.ID || result.URL == nil || *result.URL != *item.URL || result.Title != item.Title || result.ExtractedContent != nil {
 		t.Fatalf("returned item = %+v, want the current row with no cache", result)
 	}
 
@@ -129,7 +129,7 @@ func TestFeedItemSaveExtractedContentIfEmptyConcurrentWritersAgree(t *testing.T)
 		go func() {
 			defer wg.Done()
 
-			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, items[0].ID, items[0].URL, fmt.Sprintf("<p>writer %d</p>", i))
+			result, err := store.FeedItems().SaveExtractedContentIfEmpty(ctx, items[0].ID, *items[0].URL, fmt.Sprintf("<p>writer %d</p>", i))
 			if err != nil {
 				t.Errorf("writer %d: %v", i, err)
 

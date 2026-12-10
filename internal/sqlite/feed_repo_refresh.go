@@ -208,7 +208,7 @@ const applySyncUpdateQuery = `
 UPDATE feed_item
 SET guid = ?1,
     url = ?2,
-    extracted_content = CASE WHEN url = ?2 THEN extracted_content ELSE NULL END,
+    extracted_content = CASE WHEN url IS ?2 THEN extracted_content ELSE NULL END,
     title = CASE WHEN read = 0 THEN ?3 ELSE title END,
     description = CASE WHEN read = 0 THEN ?4 ELSE description END,
     content = CASE WHEN read = 0 THEN ?5 ELSE content END,
@@ -224,7 +224,7 @@ func applySyncUpdates(ctx context.Context, tx *sql.Tx, feedID string, updates []
 			ctx,
 			applySyncUpdateQuery,
 			update.GUID,
-			update.URL.Raw(),
+			optionalFeedItemURL(update.URL),
 			update.Title,
 			update.Description,
 			update.Content,
@@ -248,7 +248,7 @@ func insertSyncItems(ctx context.Context, tx *sql.Tx, items []domain.NewFeedItem
 			item.ID,
 			item.FeedID,
 			item.GUID,
-			item.URL.Raw(),
+			optionalFeedItemURL(item.URL),
 			item.Title,
 			item.Description,
 			item.Content,
@@ -260,6 +260,14 @@ func insertSyncItems(ctx context.Context, tx *sql.Tx, items []domain.NewFeedItem
 	}
 
 	return nil
+}
+
+func optionalFeedItemURL(url *domain.NormalizedURL) any {
+	if url == nil {
+		return nil
+	}
+
+	return url.Raw()
 }
 
 func deleteSyncItems(ctx context.Context, tx *sql.Tx, feedID string, deleteIDs []string) error {

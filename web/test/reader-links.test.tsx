@@ -20,6 +20,23 @@ afterEach(() => {
   state.clearLibraryState();
 });
 
+it('shows plain title text and no hostname link for a feed item without a URL', () => {
+  const article: state.LibraryArticle = {
+    ...makeItem({
+      id: 'i1',
+      feedId: 'f1',
+      title: 'Post without a link',
+      url: undefined,
+    }),
+    kind: 'feed',
+  };
+
+  const container = mount(() => <ReaderArticleHeader article={article} />);
+
+  expect(container.querySelector('h1 > span')?.textContent).toBe(article.title);
+  expect(container.querySelectorAll('a')).toHaveLength(0);
+});
+
 describe('ReaderArticleHeader link fallback', () => {
   it('renders plain spans instead of anchors for unparsable scoped IPv6 URLs', () => {
     const article: state.LibraryArticle = {

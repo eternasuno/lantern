@@ -113,7 +113,7 @@ func TestOpenFreshDatabaseCreatesSchema(t *testing.T) {
 
 	store := newTestStore(t)
 
-	requireGooseVersions(t, store.ReadDB(), 0, 1, 2)
+	requireGooseVersions(t, store.ReadDB(), 0, 1, 2, 3)
 
 	wantTables := []string{"feed", "feed_item", "feed_refresh", "feed_schedule", "folder", "kindle_schedule", "kindle_send", "saved_page", "setting"}
 	if got := queryStrings(t, store.ReadDB(), `SELECT name FROM pragma_table_list WHERE schema = 'main' AND strict = 1 AND name NOT LIKE 'sqlite_%' ORDER BY name`); !slices.Equal(got, wantTables) {
@@ -175,11 +175,11 @@ func TestFeedItemGUIDMigrationPreservesExistingItems(t *testing.T) {
 
 	store, err := OpenMemory(ctx, name)
 	if err != nil {
-		t.Fatalf("open store with version 2 migration: %v", err)
+		t.Fatalf("upgrade version 1 database: %v", err)
 	}
 
 	t.Cleanup(func() { _ = store.Close() })
-	requireGooseVersions(t, db, 0, 1, 2)
+	requireGooseVersions(t, db, 0, 1, 2, 3)
 
 	preserved := queryStrings(t, db, `
 		SELECT id FROM feed_item
@@ -209,5 +209,59 @@ func TestFeedItemGUIDMigrationPreservesExistingItems(t *testing.T) {
 
 	if _, err := db.ExecContext(ctx, insertItem, "second-item", "second", "g1"); err != nil {
 		t.Fatalf("insert the same GUID under the second feed: %v", err)
+	}
+}
+
+func TestFeedItemOptionalURLMigrationPreservesExistingItems(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	name := testDatabaseName(t)
+	db := openRawMemoryDB(t, name)
+	provider, err := goose.NewProvider(
+		goose.DialectSQLite3,
+		db,
+		nil,
+		goose.WithDisableGlobalRegistry(true),
+		goose.WithGoMigrations(migrations.All()[:2]...),
+	)
+	if err != nil {
+		t.Fatalf("create version 2 migration provider: %v", err)
+	}
+
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("apply migrations through version 2: %v", err)
+	}
+
+	requireGooseVersions(t, db, 0, 1, 2)
+
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO feed (id, url, title) VALUES ('feed', 'https://example.com/feed', 'Feed');
+		INSERT INTO feed_item (id, feed_id, guid, url, title, description, content, extracted_content, published_at, read)
+		VALUES ('linked', 'feed', 'g1', 'https://example.com/item', 'Linked', '<p>Summary</p>', '<p>Body</p>', '<p>Cached</p>', 123, 1);`)
+	if err != nil {
+		t.Fatalf("seed version 2 feed and item: %v", err)
+	}
+
+	store, err := OpenMemory(ctx, name)
+	if err != nil {
+		t.Fatalf("upgrade version 2 database: %v", err)
+	}
+
+	t.Cleanup(func() { _ = store.Close() })
+	requireGooseVersions(t, db, 0, 1, 2, 3)
+
+	preserved := queryStrings(t, db, `
+		SELECT id FROM feed_item
+		WHERE feed_id = 'feed' AND guid = 'g1' AND url = 'https://example.com/item' AND title = 'Linked'
+		  AND description = '<p>Summary</p>' AND content = '<p>Body</p>' AND extracted_content = '<p>Cached</p>'
+		  AND published_at = 123 AND read = 1`)
+	if !slices.Equal(preserved, []string{"linked"}) {
+		t.Fatalf("preserved item IDs = %v, want [linked]", preserved)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO feed_item (id, feed_id, guid, title) VALUES ('linkless', 'feed', 'g2', 'Linkless')`); err != nil {
+		t.Fatalf("insert item without URL after migration: %v", err)
 	}
 }

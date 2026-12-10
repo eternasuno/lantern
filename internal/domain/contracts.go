@@ -28,6 +28,7 @@ const (
 	ErrFeedParserError           ErrorCode = "FeedParserError"
 	ErrFeedAlreadyExists         ErrorCode = "FeedAlreadyExists"
 	ErrFeedItemNotFound          ErrorCode = "FeedItemNotFound"
+	ErrFeedItemUrlMissing        ErrorCode = "FeedItemUrlMissing"
 	ErrFeedRepositoryError       ErrorCode = "FeedRepositoryError"
 	ErrFeedItemRepositoryError   ErrorCode = "FeedItemRepositoryError"
 	ErrInvalidOpml               ErrorCode = "InvalidOpml"
