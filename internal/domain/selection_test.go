@@ -72,11 +72,11 @@ func TestPlanFeedSyncSelectionKeepsPositionsAndPrunesOldest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			refs := selectionStoredRefs(t, strings.Fields(tc.stored))
 			entries := selectionEntries(t, strings.Fields(tc.source))
-			plan := PlanFeedSync("feed-1", entries, refs, tc.retention, selectionCounter(100))
+			plan := PlanFeedSync(entries, refs, tc.retention, selectionCounter(100))
 			newItems := plan.NewItems
 
 			wantNew := selectionEntries(t, strings.Fields(tc.wantNew))
-			if !slices.EqualFunc(newItems, wantNew, func(item NewFeedItem, entry ParsedFeedEntry) bool {
+			if !slices.EqualFunc(newItems, wantNew, func(item PlannedFeedItem, entry ParsedFeedEntry) bool {
 				return item.URL.Raw() == entry.URL.Raw()
 			}) {
 				t.Fatalf("new items = %v, want entries %q", newItems, tc.wantNew)
@@ -86,7 +86,7 @@ func TestPlanFeedSyncSelectionKeepsPositionsAndPrunesOldest(t *testing.T) {
 				t.Fatalf("new items must sort ahead of stored items: %v", newItems)
 			}
 
-			if !slices.EqualFunc(plan.Updates, tc.wantUpdates, func(update FeedItemSourceUpdate, id string) bool {
+			if !slices.EqualFunc(plan.Updates, tc.wantUpdates, func(update PlannedFeedItem, id string) bool {
 				return update.ID == id
 			}) {
 				t.Fatalf("updates = %v, want IDs %v", plan.Updates, tc.wantUpdates)
@@ -109,7 +109,7 @@ func TestPlanFeedSyncAssignsNewestFirstLargestIDs(t *testing.T) {
 		{URL: new(mustURL(t, "https://example.com/c")), Title: "Gamma"},
 	}
 
-	plan := PlanFeedSync("feed-7", entries, nil, 5, selectionCounter(500))
+	plan := PlanFeedSync(entries, nil, 5, selectionCounter(500))
 	newItems := plan.NewItems
 	if len(plan.DeleteIDs) != 0 {
 		t.Fatalf("deleteIDs = %v, want empty", plan.DeleteIDs)
@@ -123,10 +123,6 @@ func TestPlanFeedSyncAssignsNewestFirstLargestIDs(t *testing.T) {
 	for i, item := range newItems {
 		if item.Title != wantTitles[i] {
 			t.Fatalf("newItems[%d].Title = %q, want %q", i, item.Title, wantTitles[i])
-		}
-
-		if item.FeedID != "feed-7" {
-			t.Fatalf("newItems[%d].FeedID = %q, want %q", i, item.FeedID, "feed-7")
 		}
 	}
 
@@ -166,7 +162,7 @@ func TestPlanFeedSyncKeepsFirstDuplicateSourceEntry(t *testing.T) {
 		{URL: new(mustURL(t, "https://example.com/a")), Title: "a"},
 	}
 
-	plan := PlanFeedSync("feed-1", entries, nil, 3, selectionCounter(100))
+	plan := PlanFeedSync(entries, nil, 3, selectionCounter(100))
 	newItems := plan.NewItems
 	if len(plan.DeleteIDs) != 0 {
 		t.Fatalf("deleteIDs = %v, want empty", plan.DeleteIDs)
@@ -188,7 +184,7 @@ func TestPlanFeedSyncPrunesUnlistedStoredItems(t *testing.T) {
 	stored := selectionStoredRefs(t, []string{"e", "d", "c", "b", "a"})
 	entries := selectionEntries(t, []string{"e", "d"})
 
-	plan := PlanFeedSync("feed-1", entries, stored, 2, selectionCounter(100))
+	plan := PlanFeedSync(entries, stored, 2, selectionCounter(100))
 	if len(plan.NewItems) != 0 {
 		t.Fatalf("got %d new items, want none", len(plan.NewItems))
 	}
@@ -209,7 +205,7 @@ func TestPlanFeedSyncMatchesGUIDAndNormalizesUpdates(t *testing.T) {
 		Content: new("  "), PublishedAt: &published,
 	}}
 
-	plan := PlanFeedSync("feed-1", entries, stored, 1, selectionCounter(100))
+	plan := PlanFeedSync(entries, stored, 1, selectionCounter(100))
 	if len(plan.NewItems) != 0 || len(plan.DeleteIDs) != 0 || len(plan.Updates) != 1 {
 		t.Fatalf("plan = %+v, want only one update", plan)
 	}
@@ -239,8 +235,8 @@ func TestPlanFeedSyncDeduplicatesByIdentity(t *testing.T) {
 	}
 	want := []ParsedFeedEntry{entries[0], entries[2], entries[3]}
 
-	plan := PlanFeedSync("feed-1", entries, nil, 3, selectionCounter(100))
-	if !slices.EqualFunc(plan.NewItems, want, func(item NewFeedItem, entry ParsedFeedEntry) bool {
+	plan := PlanFeedSync(entries, nil, 3, selectionCounter(100))
+	if !slices.EqualFunc(plan.NewItems, want, func(item PlannedFeedItem, entry ParsedFeedEntry) bool {
 		return item.Title == entry.Title && item.URL.Raw() == entry.URL.Raw() && equalOptional(item.GUID, entry.GUID)
 	}) {
 		t.Fatalf("new items = %+v, want entries %+v", plan.NewItems, want)
@@ -259,21 +255,21 @@ func TestPlanFeedSyncMatchesGUIDOrUnclaimedLegacyURL(t *testing.T) {
 		name        string
 		entries     []ParsedFeedEntry
 		stored      []StoredRef
-		wantUpdates []FeedItemSourceUpdate
+		wantUpdates []PlannedFeedItem
 		wantNew     []ParsedFeedEntry
 		wantDelete  []string
 	}{
 		{
 			name: "assign GUID to legacy item", entries: []ParsedFeedEntry{g1}, stored: []StoredRef{legacy},
-			wantUpdates: []FeedItemSourceUpdate{{ID: legacy.ID, GUID: g1.GUID}},
+			wantUpdates: []PlannedFeedItem{{ID: legacy.ID, GUID: g1.GUID}},
 		},
 		{
 			name: "first GUID claims sole legacy item", entries: []ParsedFeedEntry{g1, g2}, stored: []StoredRef{legacy},
-			wantUpdates: []FeedItemSourceUpdate{{ID: legacy.ID, GUID: g1.GUID}}, wantNew: []ParsedFeedEntry{g2},
+			wantUpdates: []PlannedFeedItem{{ID: legacy.ID, GUID: g1.GUID}}, wantNew: []ParsedFeedEntry{g2},
 		},
 		{
 			name: "legacy items are claimed newest first", entries: []ParsedFeedEntry{g1, g2}, stored: []StoredRef{legacy, olderLegacy},
-			wantUpdates: []FeedItemSourceUpdate{{ID: legacy.ID, GUID: g1.GUID}, {ID: olderLegacy.ID, GUID: g2.GUID}},
+			wantUpdates: []PlannedFeedItem{{ID: legacy.ID, GUID: g1.GUID}, {ID: olderLegacy.ID, GUID: g2.GUID}},
 		},
 		{
 			name: "URL-only entry skips stored GUID", entries: []ParsedFeedEntry{withoutGUID}, stored: []StoredRef{withGUID},
@@ -285,20 +281,20 @@ func TestPlanFeedSyncMatchesGUIDOrUnclaimedLegacyURL(t *testing.T) {
 		},
 		{
 			name: "exact GUID takes precedence over legacy URL", entries: []ParsedFeedEntry{g1}, stored: []StoredRef{legacy, withGUID},
-			wantUpdates: []FeedItemSourceUpdate{{ID: withGUID.ID, GUID: g1.GUID}}, wantDelete: []string{legacy.ID},
+			wantUpdates: []PlannedFeedItem{{ID: withGUID.ID, GUID: g1.GUID}}, wantDelete: []string{legacy.ID},
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			plan := PlanFeedSync("feed-1", tc.entries, tc.stored, len(tc.entries), selectionCounter(100))
-			if !slices.EqualFunc(plan.Updates, tc.wantUpdates, func(update, want FeedItemSourceUpdate) bool {
+			plan := PlanFeedSync(tc.entries, tc.stored, len(tc.entries), selectionCounter(100))
+			if !slices.EqualFunc(plan.Updates, tc.wantUpdates, func(update, want PlannedFeedItem) bool {
 				return update.ID == want.ID && equalOptional(update.GUID, want.GUID)
 			}) {
 				t.Fatalf("updates = %+v, want %+v", plan.Updates, tc.wantUpdates)
 			}
 
-			if !slices.EqualFunc(plan.NewItems, tc.wantNew, func(item NewFeedItem, entry ParsedFeedEntry) bool {
+			if !slices.EqualFunc(plan.NewItems, tc.wantNew, func(item PlannedFeedItem, entry ParsedFeedEntry) bool {
 				return item.Title == entry.Title && equalOptional(item.GUID, entry.GUID)
 			}) {
 				t.Fatalf("new items = %+v, want entries %+v", plan.NewItems, tc.wantNew)
@@ -322,7 +318,7 @@ func TestPlanFeedSyncMatchesURLLessEntryByGUID(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stored := []StoredRef{{ID: "id-001", GUID: new("g1"), URL: tc.url}}
-			plan := PlanFeedSync("feed-1", []ParsedFeedEntry{entry}, stored, 1, selectionCounter(100))
+			plan := PlanFeedSync([]ParsedFeedEntry{entry}, stored, 1, selectionCounter(100))
 			if len(plan.NewItems) != 0 || len(plan.DeleteIDs) != 0 || len(plan.Updates) != 1 {
 				t.Fatalf("plan = %+v, want only one update", plan)
 			}
@@ -338,7 +334,7 @@ func TestPlanFeedSyncMatchesURLLessEntryByGUID(t *testing.T) {
 func TestPlanFeedSyncDoesNotMatchURLLessEntryToLegacyItem(t *testing.T) {
 	entry := ParsedFeedEntry{GUID: new("g1"), Title: "one"}
 	stored := []StoredRef{{ID: "id-001", URL: new(mustURL(t, "https://example.com/old"))}}
-	plan := PlanFeedSync("feed-1", []ParsedFeedEntry{entry}, stored, 2, selectionCounter(100))
+	plan := PlanFeedSync([]ParsedFeedEntry{entry}, stored, 2, selectionCounter(100))
 	if len(plan.Updates) != 0 || len(plan.DeleteIDs) != 0 || len(plan.NewItems) != 1 {
 		t.Fatalf("plan = %+v, want only one insertion", plan)
 	}

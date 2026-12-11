@@ -73,8 +73,8 @@ func NewError(code ErrorCode, cause error) *DomainError {
 	return &DomainError{Code: code, Cause: cause}
 }
 
-func NewConflictURL(code ErrorCode, redactedURL string) *DomainError {
-	return &DomainError{Code: code, URL: redactedURL}
+func NewFeedConflict(redactedURL string) *DomainError {
+	return &DomainError{Code: ErrFeedAlreadyExists, URL: redactedURL}
 }
 
 func NewSavedPageConflict(id string, redactedURL string) *DomainError {

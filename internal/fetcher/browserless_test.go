@@ -163,7 +163,11 @@ func TestFetchBrowserlessErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			server, _, _ := browserlessServer(t, tc.status, tc.response)
-			client := newTestClient(t, Config{MaxBodyBytes: tc.max}, server)
+			client := newTestClient(t, Config{}, server)
+			if tc.max != 0 {
+				client.maxBodyBytes = tc.max
+			}
+
 			service := domain.BrowserlessSettings{URL: server.URL, Token: new(testBrowserlessToken)}
 
 			body, finalURL, err := client.FetchBrowserless(context.Background(), mustNormalizedURL(t, testBrowserlessPage), service)

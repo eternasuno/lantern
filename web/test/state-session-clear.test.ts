@@ -22,7 +22,7 @@ beforeEach(async () => {
 const seedPopulatedSession = async (): Promise<void> => {
   const { state, solid } = ctx;
   state.markAuthenticated();
-  state.setSidebarCollapsedState(true);
+  state.toggleSidebarCollapse();
   state.toggleFolderCollapse('d1');
 
   ctx.queueSidebar({
@@ -227,8 +227,8 @@ it('ignores stale feed move, order, and reader mode changes after markUnauthenti
   const orderRes = deferResult(ctx.api.feedsApi.setOrder);
   const modeRes = deferResult(ctx.api.feedsApi.setReaderMode);
   const moving = state.moveFeedToFolder(feed, 'd2');
-  const ordering = state.changeFeedOrder(feed, 'oldest');
-  const moding = state.changeFeedReaderMode(feed, 'extracted');
+  const ordering = state.changeFeedOrder(feed.id, 'oldest');
+  const moding = state.changeFeedReaderMode(feed.id, 'extracted');
 
   state.markUnauthenticated();
   moveRes.resolve();
@@ -267,12 +267,12 @@ it('prevents stale read toggle failure from rolling back a later session', async
   );
 
   staleToggle.reject(new ctx.api.ApiError('RequestFailed', 500));
-  await expect(staleCall).resolves.toBe(false);
+  await staleCall;
   solid.flush();
 
   expect(state.articleById(uuid(1018))?.read).toBe(true);
 
   freshToggle.resolve();
-  await expect(freshCall).resolves.toBe(true);
+  await freshCall;
   expect(state.articleById(uuid(1018))?.read).toBe(true);
 });

@@ -45,9 +45,7 @@ it('saves SMTP settings, preserves passwordConfigured and omits blank password',
   fillSmtpDrafts(' smtp-secret ');
 
   vi.mocked(ctx.api.settingsApi.saveSmtp).mockResolvedValueOnce(undefined);
-  await expect(
-    ctx.state.saveSmtp(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.saveSmtp(fixture.drafts, fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.api.settingsApi.saveSmtp).toHaveBeenNthCalledWith(1, {
@@ -69,9 +67,7 @@ it('saves SMTP settings, preserves passwordConfigured and omits blank password',
 
   patchDrafts({ smtpPort: 587, smtpSecurity: 'starttls' });
   vi.mocked(ctx.api.settingsApi.saveSmtp).mockResolvedValueOnce(undefined);
-  await expect(
-    ctx.state.saveSmtp(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.saveSmtp(fixture.drafts, fixture.setDrafts);
   expect(ctx.api.settingsApi.saveSmtp).toHaveBeenNthCalledWith(2, {
     ...SMTP_REQ,
     port: 587,
@@ -86,9 +82,7 @@ it('SMTP save: omits whitespace-only password when no password is stored', async
   await load();
   fillSmtpDrafts('   ');
   vi.mocked(ctx.api.settingsApi.saveSmtp).mockResolvedValueOnce(undefined);
-  await expect(
-    ctx.state.saveSmtp(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.saveSmtp(fixture.drafts, fixture.setDrafts);
   expect(ctx.api.settingsApi.saveSmtp).toHaveBeenCalledWith({
     ...SMTP_REQ,
     user: 'user@example.com',
@@ -104,9 +98,7 @@ it('deletes stored password and shows error toast on failure', async () => {
   vi.mocked(ctx.api.settingsApi.deleteSmtpPassword).mockResolvedValueOnce(
     undefined
   );
-  await expect(ctx.state.removeSmtpPassword(fixture.setDrafts)).resolves.toBe(
-    true
-  );
+  await ctx.state.removeSmtpPassword(fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.api.settingsApi.deleteSmtpPassword).toHaveBeenCalledWith();
@@ -116,9 +108,7 @@ it('deletes stored password and shows error toast on failure', async () => {
   vi.mocked(ctx.api.settingsApi.deleteSmtpPassword).mockRejectedValueOnce(
     new ctx.api.ApiError('SettingRepositoryError', 500)
   );
-  await expect(ctx.state.removeSmtpPassword(fixture.setDrafts)).resolves.toBe(
-    false
-  );
+  await ctx.state.removeSmtpPassword(fixture.setDrafts);
   ctx.solid.flush();
   toastIs(ctx.i18n.translateErrorCode('SettingRepositoryError'));
 });
@@ -133,7 +123,7 @@ describe('removeSmtp', () => {
     );
 
     vi.mocked(ctx.api.settingsApi.deleteSmtp).mockResolvedValueOnce(undefined);
-    await expect(ctx.state.removeSmtp(fixture.setDrafts)).resolves.toBe(true);
+    await ctx.state.removeSmtp(fixture.setDrafts);
     ctx.solid.flush();
 
     expect(ctx.api.settingsApi.deleteSmtp).toHaveBeenCalledWith();
@@ -153,7 +143,7 @@ describe('removeSmtp', () => {
       new ctx.api.ApiError('SettingRepositoryError', 500)
     );
 
-    await expect(ctx.state.removeSmtp(fixture.setDrafts)).resolves.toBe(false);
+    await ctx.state.removeSmtp(fixture.setDrafts);
     ctx.solid.flush();
 
     expect(ctx.state.settings()?.smtp).toEqual(SMTP_VIEW);

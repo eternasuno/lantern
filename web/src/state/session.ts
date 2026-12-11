@@ -20,12 +20,8 @@ export { sessionErrorCode, sessionStatus };
 const sessionClearedListeners = new Set<() => void>();
 
 /** Registers a callback invoked whenever the session ends (logout or non-login `401`). */
-export const onSessionCleared = (listener: () => void): (() => void) => {
+export const onSessionCleared = (listener: () => void): void => {
   sessionClearedListeners.add(listener);
-
-  return () => {
-    sessionClearedListeners.delete(listener);
-  };
 };
 
 const notifySessionCleared = (): void => {

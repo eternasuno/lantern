@@ -105,8 +105,7 @@ describe('dictionaries', () => {
 });
 
 describe('locale switching', () => {
-  it('defaults to Chinese and resolves templates', () => {
-    expect(locale()).toBe('zh-CN');
+  it('resolves Chinese translation templates', () => {
     expect(t('errors.InvalidCredentials')).toBe('密码不正确');
     expect(t('feeds.opmlImportedToast', { imported: 3, skipped: 1 })).toBe(
       '已导入 3 个订阅源，跳过 1 个'

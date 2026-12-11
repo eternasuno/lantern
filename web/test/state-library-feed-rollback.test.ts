@@ -49,7 +49,7 @@ it('feed move rollback: keeps a read toggle that settled while the retained arti
   solid.flush();
 
   toggle.resolve();
-  await expect(toggling).resolves.toBe(true);
+  await toggling;
   solid.flush();
 
   move.reject(failed());
@@ -81,7 +81,7 @@ it('feed move rollback: keeps a read toggle on a dropped article after the reade
   solid.flush();
 
   toggle.resolve();
-  await expect(toggling).resolves.toBe(true);
+  await toggling;
   solid.flush();
 
   move.reject(failed());
@@ -112,7 +112,7 @@ it('overlapping feed move rollback: keeps a read toggle when the newer overlappi
   solid.flush();
 
   toggle.resolve();
-  await expect(toggling).resolves.toBe(true);
+  await toggling;
   solid.flush();
 
   secondMove.reject(failed());

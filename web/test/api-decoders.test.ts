@@ -159,23 +159,23 @@ describe('error mapping', () => {
     });
   });
 
-  it('keeps backend codes, conflict URLs, and conflict IDs', async () => {
+  it('keeps backend codes and conflict URLs and ignores conflict IDs', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ error: 'FeedAlreadyExists', url: PAGE }, 409)
     );
     await expect(feedsApi.create({ url: PAGE })).rejects.toMatchObject({
       code: 'FeedAlreadyExists',
       url: PAGE,
-      id: undefined,
     });
 
     const body = { error: 'SavedPageAlreadyExists', id: 'page-9', url: PAGE };
     fetchMock.mockResolvedValueOnce(jsonResponse(body, 409));
-    await expect(savedPagesApi.create(PAGE)).rejects.toMatchObject({
+    const duplicate = savedPagesApi.create(PAGE);
+    await expect(duplicate).rejects.toMatchObject({
       code: 'SavedPageAlreadyExists',
       url: PAGE,
-      id: 'page-9',
     });
+    await expect(duplicate).rejects.not.toHaveProperty('id');
   });
 });
 

@@ -57,6 +57,16 @@ func writeNoContent(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func writeMutationResult(w http.ResponseWriter, err error) {
+	if err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	writeNoContent(w)
+}
+
 func writeError(w http.ResponseWriter, err error) {
 	code := domain.ErrRequestFailed
 	status := http.StatusInternalServerError

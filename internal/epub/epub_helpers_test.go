@@ -347,15 +347,6 @@ func writePNGChunk(out *bytes.Buffer, chunkType string, data []byte) {
 	out.Write(lenBuf[:])
 }
 
-func corruptImagePayload(valid []byte, keepPrefix int) []byte {
-	out := slices.Clone(valid)
-	if len(out) <= keepPrefix {
-		return out
-	}
-
-	return out[:keepPrefix]
-}
-
 func corruptJPEGScanData(valid []byte) []byte {
 	out := slices.Clone(valid)
 	sosIdx := bytes.Index(out, []byte{0xff, 0xda})

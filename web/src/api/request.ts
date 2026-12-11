@@ -101,15 +101,6 @@ const parseJsonSafely = (text: string): unknown => {
   }
 };
 
-const nonEmptyString = (
-  record: Record<string, unknown>,
-  key: string
-): string | undefined => {
-  const value = record[key];
-
-  return typeof value === 'string' && value.length > 0 ? value : undefined;
-};
-
 const parseError = (payload: unknown): ErrorResponse => {
   if (
     payload === null ||
@@ -120,11 +111,12 @@ const parseError = (payload: unknown): ErrorResponse => {
   }
 
   const record = payload as Record<string, unknown>;
+  const { error } = record;
 
   return {
-    error: nonEmptyString(record, 'error') ?? 'RequestFailed',
+    error:
+      typeof error === 'string' && error.length > 0 ? error : 'RequestFailed',
     url: typeof record.url === 'string' ? record.url : undefined,
-    id: nonEmptyString(record, 'id'),
   };
 };
 
@@ -165,8 +157,7 @@ const unauthorizedError = (
   return new ApiError(
     parsed.error === 'RequestFailed' ? 'Unauthorized' : parsed.error,
     401,
-    parsed.url,
-    parsed.id
+    parsed.url
   );
 };
 
@@ -210,7 +201,7 @@ const throwErrorResponse = async (
   }
 
   const parsed = parseError(payload);
-  throw new ApiError(parsed.error, response.status, parsed.url, parsed.id);
+  throw new ApiError(parsed.error, response.status, parsed.url);
 };
 
 const executeRequest = async <T>(

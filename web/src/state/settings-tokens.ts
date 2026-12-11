@@ -33,30 +33,25 @@ export const loadApiTokens = async (): Promise<void> => {
   }
 };
 
-export const createApiToken = async (
-  name: string
-): Promise<string | undefined> => {
-  let secret: string | undefined;
-  await runSave('apiTokenCreate', async () => {
+export const createApiToken = (name: string): Promise<string | undefined> =>
+  runSave('apiTokenCreate', async () => {
     const session = sessionGeneration();
     try {
       const { item, token } = await settingsApi.createToken(name.trim());
-      if (sessionGeneration() !== session) return false;
+      if (sessionGeneration() !== session) return undefined;
 
       listGeneration += 1;
       setApiTokens((tokens) => [...(tokens ?? []), item]);
-      secret = token;
-      return true;
+
+      return token;
     } catch (error) {
-      return sessionGeneration() === session
-        ? toastSettingsError(error)
-        : false;
+      if (sessionGeneration() === session) toastSettingsError(error);
+
+      return undefined;
     }
   });
-  return secret;
-};
 
-export const revokeApiToken = (id: string): Promise<boolean> =>
+export const revokeApiToken = (id: string): Promise<void> =>
   runSave('apiTokenRevoke', () =>
     commitServiceCall(
       () => settingsApi.deleteToken(id),

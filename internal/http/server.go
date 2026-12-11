@@ -15,7 +15,7 @@ const (
 	maxRequestBodyBytes            = 10 << 20
 	maxLoginBodyBytes              = 4 << 10
 	maxConcurrentForegroundFetches = 4
-	defaultForegroundFetchTimeout  = 55 * time.Second
+	foregroundFetchTimeout         = 55 * time.Second
 
 	apiCacheControl       = "no-store"
 	immutableCacheControl = "public, max-age=31536000, immutable"
@@ -50,13 +50,12 @@ type KindleDispatcher interface {
 // Config carries the settings, repositories, adapters, and workers the HTTP
 // layer needs.
 type Config struct {
-	AppPassword            string
-	AppOrigin              domain.Origin
-	SessionSecret          []byte
-	Now                    domain.Clock
-	ForegroundFetchTimeout time.Duration
-	HealthCheck            func(ctx context.Context) error
-	StaticFS               fs.FS
+	AppPassword   string
+	AppOrigin     domain.Origin
+	SessionSecret []byte
+	Now           domain.Clock
+	HealthCheck   func(ctx context.Context) error
+	StaticFS      fs.FS
 
 	Folders     domain.FolderRepository
 	Feeds       domain.FeedRepository
@@ -74,20 +73,14 @@ type Config struct {
 	Kindle    KindleDispatcher
 }
 
-type Server struct {
+type server struct {
 	cfg      Config
 	limiter  *loginLimiter
 	fetchSem slotSemaphore
 	mux      *http.ServeMux
 }
 
-type server = Server
-
-func NewServer(cfg Config) *Server {
-	if cfg.ForegroundFetchTimeout <= 0 {
-		cfg.ForegroundFetchTimeout = defaultForegroundFetchTimeout
-	}
-
+func NewServer(cfg Config) http.Handler {
 	s := &server{
 		cfg:      cfg,
 		limiter:  newLoginLimiter(cfg.Now),
@@ -121,15 +114,17 @@ func (s *server) routes() *http.ServeMux {
 }
 
 func (s *server) registerSavedPageRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/saved-pages", s.handleSavedPageBatch)
+	mux.HandleFunc("GET /api/saved-pages", handleBatch(s.cfg.SavedPages.GetByIDs, toSavedPageJSON))
 	mux.HandleFunc("GET /api/saved-pages/order", s.handleSavedPageSnapshot)
-	mux.HandleFunc("POST /api/saved-pages", s.handleSavedPageCreate)
+	mux.HandleFunc("POST /api/saved-pages", func(w http.ResponseWriter, r *http.Request) {
+		s.handleSavedPageCreate(w, r, maxRequestBodyBytes)
+	})
 	mux.HandleFunc("GET /api/saved-pages/unread-count", s.handleSavedPageUnreadCount)
 	mux.HandleFunc("POST /api/saved-pages/read", handleMarkIDsRead(s.cfg.SavedPages))
 	mux.HandleFunc("POST /api/saved-pages/read-all", handleMarkAllRead(s.cfg.SavedPages))
 	mux.HandleFunc("GET /api/saved-pages/{id}", s.handleSavedPageGet)
 	mux.HandleFunc("PATCH /api/saved-pages/{id}", handleSetRead(s.cfg.SavedPages))
-	mux.HandleFunc("DELETE /api/saved-pages/{id}", s.handleSavedPageDelete)
+	mux.HandleFunc("DELETE /api/saved-pages/{id}", handleDeleteByID(s.cfg.SavedPages.Delete))
 }
 
 func (s *server) registerFeedRoutes(mux *http.ServeMux) {
@@ -142,10 +137,10 @@ func (s *server) registerFeedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/feeds/{id}/reader-mode", s.handleFeedReaderMode)
 	mux.HandleFunc("PUT /api/feeds/{id}/order", s.handleFeedOrder)
 	mux.HandleFunc("PATCH /api/feeds/{id}", s.handleFeedMove)
-	mux.HandleFunc("DELETE /api/feeds/{id}", s.handleFeedDelete)
+	mux.HandleFunc("DELETE /api/feeds/{id}", handleDeleteByID(s.cfg.Feeds.Delete))
 	mux.HandleFunc("POST /api/feeds/{id}/read-all", handleMarkScopeRead(s.cfg.FeedItems.MarkFeedRead))
 
-	mux.HandleFunc("GET /api/feed-items", s.handleFeedItemBatch)
+	mux.HandleFunc("GET /api/feed-items", handleBatch(s.cfg.FeedItems.GetByIDs, toFeedItemJSON))
 	mux.HandleFunc("GET /api/feed-items/order", s.handleAllFeedItemSnapshot)
 	mux.HandleFunc("POST /api/feed-items/read", handleMarkIDsRead(s.cfg.FeedItems))
 	mux.HandleFunc("POST /api/feed-items/read-all", handleMarkAllRead(s.cfg.FeedItems))
@@ -162,22 +157,34 @@ func (s *server) registerFolderAndSettingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/folders", s.handleFolderList)
 	mux.HandleFunc("POST /api/folders", s.handleFolderCreate)
 	mux.HandleFunc("PATCH /api/folders/{id}", s.handleFolderRename)
-	mux.HandleFunc("DELETE /api/folders/{id}", s.handleFolderDelete)
+	mux.HandleFunc("DELETE /api/folders/{id}", handleDeleteByID(s.cfg.Folders.Delete))
 	mux.HandleFunc("POST /api/folders/{id}/read-all", handleMarkScopeRead(s.cfg.FeedItems.MarkFolderRead))
 	mux.HandleFunc("GET /api/folders/{id}/items/order", s.handleFolderItemSnapshot)
 
 	mux.HandleFunc("GET /api/settings", s.handleSettingsGet)
 	mux.HandleFunc("PUT /api/settings/retention", s.handleRetentionUpdate)
 	mux.HandleFunc("PUT /api/settings/services/browserless", s.handleBrowserlessSave)
-	mux.HandleFunc("DELETE /api/settings/services/browserless", s.handleBrowserlessDelete)
-	mux.HandleFunc("DELETE /api/settings/services/browserless/token", s.handleBrowserlessTokenDelete)
+	mux.HandleFunc("DELETE /api/settings/services/browserless", handleSettingDelete(s.cfg.Settings.DeleteBrowserless))
+	mux.HandleFunc("DELETE /api/settings/services/browserless/token", handleSettingDelete(s.cfg.Settings.DeleteBrowserlessToken))
 	mux.HandleFunc("PUT /api/settings/services/smtp", s.handleSMTPSave)
-	mux.HandleFunc("DELETE /api/settings/services/smtp", s.handleSMTPDelete)
-	mux.HandleFunc("DELETE /api/settings/services/smtp/password", s.handleSMTPPasswordDelete)
+	mux.HandleFunc("DELETE /api/settings/services/smtp", handleSettingDelete(s.cfg.Settings.DeleteSMTP))
+	mux.HandleFunc("DELETE /api/settings/services/smtp/password", handleSettingDelete(s.cfg.Settings.DeleteSMTPPassword))
 	mux.HandleFunc("PUT /api/settings/kindle", s.handleKindleSettingsUpdate)
 
 	mux.HandleFunc("POST /api/kindle/send", s.handleKindleSend)
 	mux.HandleFunc("GET /api/kindle/sends", s.handleKindleSends)
+}
+
+func (s *server) registerAPITokenRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/settings/tokens", s.handleAPITokenList)
+	mux.HandleFunc("POST /api/settings/tokens", s.handleAPITokenCreate)
+	mux.HandleFunc("DELETE /api/settings/tokens/{id}", handleDeleteByID(s.cfg.APITokens.Delete))
+}
+
+func handleDeleteByID(deleteByID func(context.Context, string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		writeMutationResult(w, deleteByID(r.Context(), r.PathValue("id")))
+	}
 }
 
 func (s *server) handleHealthz(w http.ResponseWriter, r *http.Request) {

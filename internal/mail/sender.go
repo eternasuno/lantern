@@ -196,10 +196,6 @@ func (s *Sender) wrapSMTPConn(
 		return limited, nil
 	}
 
-	if _, alreadyTLS := rawConn.(*tls.Conn); alreadyTLS {
-		return limited, nil
-	}
-
 	tlsConn := tls.Client(limited, s.tlsConfigForHost(smtp.Host))
 	if err := tlsConn.HandshakeContext(dialCtx); err != nil {
 		_ = rawConn.Close()

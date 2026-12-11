@@ -8,25 +8,7 @@ import {
   makePage,
   uuid,
 } from './support/state-fixture';
-
-const touch = (clientX: number, clientY: number): Touch =>
-  ({ clientX, clientY }) as Touch;
-
-const dispatchTouch = (
-  target: HTMLElement,
-  type: 'touchstart' | 'touchmove' | 'touchend',
-  point: Touch
-): TouchEvent => {
-  const event = new TouchEvent(type, {
-    bubbles: true,
-    cancelable: true,
-    touches: type === 'touchend' ? [] : [point],
-    changedTouches: [point],
-  });
-  target.dispatchEvent(event);
-
-  return event;
-};
+import { dispatchTouch, touch } from './support/touch';
 
 beforeEach(() => {
   vi.stubGlobal('innerWidth', 400);

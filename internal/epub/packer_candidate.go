@@ -1,11 +1,13 @@
 package epub
 
 import (
+	"cmp"
 	"compress/flate"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/eternasuno/lantern/internal/domain"
 )
@@ -134,9 +136,10 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 	}
 
 	chapterName := oebpsPrefix + chapterHref(chapterIndex)
-	chapterDoc, hasRemoteResources := renderChapter(cand.chapter, chapterIndex, rewrites, p.locale)
+	title := cmp.Or(strings.TrimSpace(cand.chapter.article.Title), p.locale.untitled)
+	chapterDoc, hasRemoteResources := renderChapter(cand.chapter, chapterIndex, title, rewrites, p.locale)
 	chapterMetaItem := chapterMeta{
-		title:              chapterTitle(cand.chapter.article, p.locale),
+		title:              title,
 		section:            section,
 		sectionNumber:      sectionNumber,
 		hasRemoteResources: hasRemoteResources,

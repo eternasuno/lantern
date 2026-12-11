@@ -148,14 +148,6 @@ func (s *server) handleBrowserlessSave(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *server) handleBrowserlessDelete(w http.ResponseWriter, r *http.Request) {
-	runSettingUpdate(w, r, s.cfg.Settings.DeleteBrowserless)
-}
-
-func (s *server) handleBrowserlessTokenDelete(w http.ResponseWriter, r *http.Request) {
-	runSettingUpdate(w, r, s.cfg.Settings.DeleteBrowserlessToken)
-}
-
 func (s *server) handleSMTPSave(w http.ResponseWriter, r *http.Request) {
 	decodeAndSave(w, r, func(ctx context.Context, req smtpSettingsRequest) error {
 		validated, err := domain.ValidateSMTPSettings(domain.SMTPSettings(req))
@@ -165,14 +157,6 @@ func (s *server) handleSMTPSave(w http.ResponseWriter, r *http.Request) {
 
 		return s.cfg.Settings.UpdateSMTP(ctx, validated)
 	})
-}
-
-func (s *server) handleSMTPDelete(w http.ResponseWriter, r *http.Request) {
-	runSettingUpdate(w, r, s.cfg.Settings.DeleteSMTP)
-}
-
-func (s *server) handleSMTPPasswordDelete(w http.ResponseWriter, r *http.Request) {
-	runSettingUpdate(w, r, s.cfg.Settings.DeleteSMTPPassword)
 }
 
 func (s *server) handleKindleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
@@ -214,17 +198,11 @@ func decodeAndSave[Req any](w http.ResponseWriter, r *http.Request, save func(co
 		return
 	}
 
-	runSettingUpdate(w, r, func(ctx context.Context) error {
-		return save(ctx, req)
-	})
+	writeMutationResult(w, save(r.Context(), req))
 }
 
-func runSettingUpdate(w http.ResponseWriter, r *http.Request, update func(context.Context) error) {
-	if err := update(r.Context()); err != nil {
-		writeError(w, err)
-
-		return
+func handleSettingDelete(deleteSetting func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		writeMutationResult(w, deleteSetting(r.Context()))
 	}
-
-	writeNoContent(w)
 }

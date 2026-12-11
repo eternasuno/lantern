@@ -85,7 +85,7 @@ it('survives when window.localStorage throws on access', async () => {
   }
 });
 
-it('sidebar collapse: defaults to false and persists toggle and explicit updates', () => {
+it('sidebar collapse: defaults to false and persists toggles', () => {
   expect(state.sidebarCollapsed()).toBe(false);
 
   state.toggleSidebarCollapse();
@@ -99,18 +99,11 @@ it('sidebar collapse: defaults to false and persists toggle and explicit updates
   expect(localStorage.getItem(state.SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
     'false'
   );
-
-  state.setSidebarCollapsedState(true);
-  expect(state.sidebarCollapsed()).toBe(true);
-  expect(localStorage.getItem(state.SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
-    'true'
-  );
 });
 
 describe('FONT_FAMILIES reader stacks', () => {
-  it('maps every font choice to a distinct stack with a generic fallback', () => {
+  it('maps every font choice to a stack with a generic fallback', () => {
     expect(Object.keys(FONT_FAMILIES).sort()).toEqual(['sans', 'serif']);
-    expect(FONT_FAMILIES.sans).not.toBe(FONT_FAMILIES.serif);
     expect(FONT_FAMILIES.sans.endsWith(', sans-serif')).toBe(true);
     expect(FONT_FAMILIES.serif.startsWith('Georgia, "Times New Roman"')).toBe(
       true

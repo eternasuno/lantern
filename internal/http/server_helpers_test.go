@@ -197,21 +197,21 @@ func (h *harness) sessionCookie() *http.Cookie {
 		h.t.Fatalf("login failed: status %d body %s", recorder.Code, recorder.Body.String())
 	}
 
-	h.cookie = findCookie(h.t, recorder, sessionCookieName)
+	h.cookie = findCookie(h.t, recorder)
 
 	return h.cookie
 }
 
-func findCookie(t *testing.T, recorder *httptest.ResponseRecorder, name string) *http.Cookie {
+func findCookie(t *testing.T, recorder *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 
 	for _, cookie := range recorder.Result().Cookies() {
-		if cookie.Name == name {
+		if cookie.Name == sessionCookieName {
 			return cookie
 		}
 	}
 
-	t.Fatalf("response has no %s cookie", name)
+	t.Fatalf("response has no %s cookie", sessionCookieName)
 
 	return nil
 }

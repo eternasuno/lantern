@@ -28,9 +28,7 @@ const loadWithoutSchedule = (): Promise<void> =>
 const saveRereading = async (reread: Settings): Promise<void> => {
   vi.mocked(ctx.api.settingsApi.updateKindle).mockResolvedValueOnce(undefined);
   vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(reread);
-  await expect(
-    ctx.state.saveKindle(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.saveKindle(fixture.drafts, fixture.setDrafts);
   ctx.solid.flush();
 };
 
@@ -39,9 +37,7 @@ const saveWithoutReread = async (): Promise<void> => {
   vi.mocked(ctx.api.settingsApi.get).mockRejectedValueOnce(
     new ctx.api.ApiError('SettingRepositoryError', 500)
   );
-  await expect(
-    ctx.state.saveKindle(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.saveKindle(fixture.drafts, fixture.setDrafts);
   ctx.solid.flush();
 };
 
@@ -219,9 +215,7 @@ describe('kindle save failure', () => {
         new ctx.api.ApiError(error, status)
       );
 
-      await expect(
-        ctx.state.saveKindle(fixture.drafts, fixture.setDrafts)
-      ).resolves.toBe(false);
+      await ctx.state.saveKindle(fixture.drafts, fixture.setDrafts);
       ctx.solid.flush();
       expect(ctx.state.settings()?.kindle).toEqual(initial.kindle);
       expect(ctx.ui.currentToast()?.message).toBe(

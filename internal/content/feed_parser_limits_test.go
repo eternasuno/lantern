@@ -96,7 +96,10 @@ func TestParseJSONFeedAbortsEarlyOnItemLimit(t *testing.T) {
 			limits := feedLimits{maxItems: maxItems, maxOutputBytes: maxFeedOutputBytes}
 
 			parsed, err := parser.parseJSONFeedReader(reader, base, limits)
-			requireErrorCode(t, err, domain.ErrFeedParserError)
+			want := fmt.Sprintf("feed item count exceeds limit %d", maxItems)
+			if err == nil || err.Error() != want {
+				t.Fatalf("expected %q, got %v", want, err)
+			}
 
 			if len(parsed.Entries) != 0 {
 				t.Fatalf("expected zero partial entries on failure, got %d", len(parsed.Entries))
@@ -120,10 +123,7 @@ func TestParseJSONFeedEdgeCases(t *testing.T) {
 		t.Parallel()
 
 		body := `{"items":[{"url":"https://example.com/1","title":"One"}],"description":"Desc","title":"Before Header","version":"https://jsonfeed.org/version/1.1"}`
-		feed, err := parser.ParseFeed([]byte(body), "https://example.com/feed.json")
-		if err != nil {
-			t.Fatalf("ParseFeed failed: %v", err)
-		}
+		feed := parseFeed(t, body, "https://example.com/feed.json")
 
 		if feed.Title != "Before Header" || feed.Description == nil || *feed.Description != "Desc" || len(feed.Entries) != 1 {
 			t.Fatalf("unexpected parsed feed: %+v", feed)
@@ -134,10 +134,7 @@ func TestParseJSONFeedEdgeCases(t *testing.T) {
 		t.Parallel()
 
 		body := `{"version":"https://jsonfeed.org/version/1.1","title":"Empty","items":null}`
-		feed, err := parser.ParseFeed([]byte(body), "https://example.com/feed.json")
-		if err != nil {
-			t.Fatalf("ParseFeed failed: %v", err)
-		}
+		feed := parseFeed(t, body, "https://example.com/feed.json")
 
 		if len(feed.Entries) != 0 {
 			t.Fatalf("expected 0 entries, got %d", len(feed.Entries))
@@ -148,10 +145,7 @@ func TestParseJSONFeedEdgeCases(t *testing.T) {
 		t.Parallel()
 
 		body := `{"version":"https://jsonfeed.org/version/1.1","title":"Ext","expired":true,"authors":[{"name":"Alice"}],"_ext":{"nested":[1,true,{"k":"v"}]},"items":[{"url":"https://example.com/1","title":"One"}]}`
-		feed, err := parser.ParseFeed([]byte(body), "https://example.com/feed.json")
-		if err != nil {
-			t.Fatalf("ParseFeed failed: %v", err)
-		}
+		feed := parseFeed(t, body, "https://example.com/feed.json")
 
 		if len(feed.Entries) != 1 {
 			t.Fatalf("expected 1 entry, got %d", len(feed.Entries))
@@ -299,10 +293,7 @@ func TestParseFeedNonUTF8Encodings(t *testing.T) {
 			"<item><title>M\xfcnchen</title><link>https://example.com/cafe</link><description>Cr\xe8me br\xfbl\xe9e</description></item>" +
 			"</channel></rss>"
 
-		feed, err := parser.ParseFeed([]byte(body), "https://example.com/feed.xml")
-		if err != nil {
-			t.Fatalf("expected ISO-8859-1 feed to parse, got %v", err)
-		}
+		feed := parseFeed(t, body, "https://example.com/feed.xml")
 
 		if feed.Title != "Café Feed" {
 			t.Fatalf("expected title %q, got %q", "Café Feed", feed.Title)
@@ -326,10 +317,7 @@ func TestParseFeedNonUTF8Encodings(t *testing.T) {
 			"<entry><title>\xb2\xe2\xca\xd4</title><link rel=\"alternate\" href=\"https://example.com/gbk\"/><summary type=\"text\">\xd6\xd0\xce\xc4\xb2\xe2\xca\xd4</summary></entry>" +
 			"</feed>"
 
-		feed, err := parser.ParseFeed([]byte(body), "https://example.com/atom.xml")
-		if err != nil {
-			t.Fatalf("expected GBK feed to parse, got %v", err)
-		}
+		feed := parseFeed(t, body, "https://example.com/atom.xml")
 
 		if feed.Title != "中文" {
 			t.Fatalf("expected title %q, got %q", "中文", feed.Title)
@@ -363,12 +351,8 @@ func TestParseFeedNonUTF8Encodings(t *testing.T) {
 func TestParseJSONFeedIgnoresMalformedAuthors(t *testing.T) {
 	t.Parallel()
 
-	parser := NewFeedParser(NewSanitizer())
 	body := `{"version":"https://jsonfeed.org/version/1.1","authors":[null],"items":[{"url":"https://example.com/1","title":"One","authors":"oops"}]}`
-	feed, err := parser.ParseFeed([]byte(body), "https://example.com/feed.json")
-	if err != nil {
-		t.Fatalf("ParseFeed failed: %v", err)
-	}
+	feed := parseFeed(t, body, "https://example.com/feed.json")
 
 	if len(feed.Entries) != 1 || feed.Entries[0].Title != "One" {
 		t.Fatalf("expected item One, got %+v", feed.Entries)

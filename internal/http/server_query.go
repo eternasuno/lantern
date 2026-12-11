@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -71,6 +72,26 @@ func parseSnapshotFilter(query url.Values) (bool, string, error) {
 	}
 
 	return unread, keep, nil
+}
+
+func handleBatch[Item, JSON any](getByIDs func(context.Context, []string) ([]Item, error), convert func(Item) JSON) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ids, err := parseBatchIDs(r)
+		if err != nil {
+			writeError(w, err)
+
+			return
+		}
+
+		items, err := getByIDs(r.Context(), ids)
+		if err != nil {
+			writeError(w, err)
+
+			return
+		}
+
+		writeJSON(w, http.StatusOK, listResponse[JSON]{Items: mapSlice(items, convert)})
+	}
 }
 
 func parseBatchIDs(r *http.Request) ([]string, error) {

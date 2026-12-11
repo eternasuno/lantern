@@ -21,17 +21,25 @@ const toast = (message: string, variant: 'success' | 'error') => {
   expect(harness.modules.ui.currentToast()).toMatchObject({ message, variant });
 };
 
-const mountTokens = async (tokens: Array<ApiToken> = []) => {
-  const list = vi
-    .mocked(harness.api.settingsApi.listTokens)
-    .mockResolvedValue(tokens);
+const mountTokenSettings = async (tokens: Array<ApiToken> = []) => {
+  vi.mocked(harness.api.settingsApi.listTokens).mockResolvedValue(tokens);
   const { container } = harness.mountApp('/settings');
   await settle();
-  expect(list).not.toHaveBeenCalled();
+
+  return container;
+};
+
+const enterApiSection = async (container: ParentNode) => {
   click(apiTab(container));
   await settle();
-  expect(list).toHaveBeenCalledTimes(1);
-  return { container, panel: must(container, 'section[aria-label="API"]') };
+
+  return must(container, 'section[aria-label="API"]');
+};
+
+const mountTokens = async (tokens: Array<ApiToken> = []) => {
+  const container = await mountTokenSettings(tokens);
+
+  return { container, panel: await enterApiSection(container) };
 };
 
 const startCreate = (panel: ParentNode): HTMLInputElement => {
@@ -41,7 +49,11 @@ const startCreate = (panel: ParentNode): HTMLInputElement => {
 
 it('loads on every entry and switches without a draft prompt', async () => {
   const confirm = vi.spyOn(window, 'confirm');
-  const { container, panel } = await mountTokens();
+  const { listTokens } = harness.api.settingsApi;
+  const container = await mountTokenSettings();
+  expect(listTokens).not.toHaveBeenCalled();
+  const panel = await enterApiSection(container);
+  expect(listTokens).toHaveBeenCalledTimes(1);
   expect(panel.textContent).toContain('还没有 Token');
   expect(must(panel, 'pre code').textContent).toContain(
     `${window.location.origin}/external/api/saved-pages`
@@ -49,7 +61,7 @@ it('loads on every entry and switches without a draft prompt', async () => {
   click(findButton(must(container, 'nav'), '文章与订阅'));
   click(apiTab(container));
   await settle();
-  expect(harness.api.settingsApi.listTokens).toHaveBeenCalledTimes(2);
+  expect(listTokens).toHaveBeenCalledTimes(2);
   expect(confirm).not.toHaveBeenCalled();
 });
 

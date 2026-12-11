@@ -29,7 +29,7 @@ it('AddLinkDialog saves or reports duplicates with a toast and closes', async ()
 
   reset();
   vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-    new ApiError('SavedPageAlreadyExists', 409, undefined, 'existing')
+    new ApiError('SavedPageAlreadyExists', 409, undefined)
   );
   const found = await addLink(POST_URL);
 

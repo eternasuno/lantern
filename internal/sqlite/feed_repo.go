@@ -84,14 +84,14 @@ func (r *FeedRepo) Create(ctx context.Context, feed domain.Feed, now time.Time) 
 }
 
 func insertFeedSchedule(ctx context.Context, tx *sql.Tx, feedID string, now time.Time) error {
-	_, err := tx.ExecContext(ctx, insertFeedScheduleQuery, feedID, timeToMillis(now))
+	_, err := tx.ExecContext(ctx, insertFeedScheduleQuery, feedID, now.UnixMilli())
 
 	return err
 }
 
 func mapCreateFeedError(err error, url domain.NormalizedURL) error {
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.NewConflictURL(domain.ErrFeedAlreadyExists, url.RedactedString())
+		return domain.NewFeedConflict(url.RedactedString())
 	}
 
 	if isForeignKeyViolation(err) {

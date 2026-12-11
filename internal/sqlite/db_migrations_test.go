@@ -102,8 +102,8 @@ func TestOpenFailsAndRollsBackWhenInitMigrationFails(t *testing.T) {
 		t.Fatalf("error = %v, want migration error", err)
 	}
 
-	if got := tableCount(t, rawDB, "folder"); got != 0 {
-		t.Fatalf("folder table count = %d, want 0 after rollback", got)
+	if got := queryStrings(t, rawDB, `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, "folder"); len(got) != 0 {
+		t.Fatalf("folder table names = %v, want empty after rollback", got)
 	}
 
 	requireGooseVersions(t, rawDB, 0)

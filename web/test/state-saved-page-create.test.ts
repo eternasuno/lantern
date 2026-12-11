@@ -31,7 +31,7 @@ it('saveLinkToLater returns the created page with a success toast', async () => 
 
 it('saveLinkToLater resolves a duplicate to null with an info toast', async () => {
   vi.mocked(savedPagesApi.create).mockRejectedValueOnce(
-    new ApiError('SavedPageAlreadyExists', 409, page.url, page.id)
+    new ApiError('SavedPageAlreadyExists', 409, page.url)
   );
 
   await expect(saveLinkToLater(page.url)).resolves.toBeNull();

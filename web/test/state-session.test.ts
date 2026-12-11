@@ -23,7 +23,7 @@ describe('session checks', () => {
   it('clears session only on false or 401', async () => {
     const { api, state } = ctx;
     const cleared = vi.fn();
-    const unsub = state.onSessionCleared(cleared);
+    state.onSessionCleared(cleared);
 
     vi.mocked(api.authApi.getSession).mockResolvedValueOnce({
       authenticated: false,
@@ -39,7 +39,6 @@ describe('session checks', () => {
     await expect(state.checkSession()).resolves.toBe(false);
     expect(state.sessionStatus()).toBe('unauthenticated');
     expect(cleared).toHaveBeenCalledTimes(2);
-    unsub();
   });
 
   it('coalesces concurrent checkSession calls into one in-flight request', async () => {
@@ -64,7 +63,7 @@ describe('session checks', () => {
 it('session checks: moves to error without clearing session on 500 or NetworkError and recovers on retry', async () => {
   const { api, state } = ctx;
   const cleared = vi.fn();
-  const unsub = state.onSessionCleared(cleared);
+  state.onSessionCleared(cleared);
   state.markAuthenticated();
 
   vi.mocked(api.authApi.getSession).mockRejectedValueOnce(
@@ -89,7 +88,6 @@ it('session checks: moves to error without clearing session on 500 or NetworkErr
   await expect(state.checkSession()).resolves.toBe(true);
   expect(state.sessionStatus()).toBe('authenticated');
   expect(state.sessionErrorCode()).toBeNull();
-  unsub();
 });
 
 const seedSettings = async (): Promise<void> => {
@@ -106,7 +104,7 @@ const seedSettings = async (): Promise<void> => {
 it('signs out and clears local session state', async () => {
   const { api, state, solid } = ctx;
   const cleared = vi.fn();
-  const unsub = state.onSessionCleared(cleared);
+  state.onSessionCleared(cleared);
   state.markAuthenticated();
   await seedSettings();
   expect(state.settings()).not.toBeNull();
@@ -121,7 +119,6 @@ it('signs out and clears local session state', async () => {
   expect(cleared).toHaveBeenCalledTimes(1);
   expect(state.settings()).toBeNull();
   expect(state.kindleRunning()).toBe(false);
-  unsub();
 });
 
 describe('session 401 handling', () => {
@@ -140,7 +137,7 @@ describe('session 401 handling', () => {
     await seedSettings();
 
     const cleared = vi.fn();
-    const unsub = state.onSessionCleared(cleared);
+    state.onSessionCleared(cleared);
     stale.reject(new api.ApiError('Unauthorized', 401));
     await expect(check).resolves.toBe(true);
     solid.flush();
@@ -148,13 +145,12 @@ describe('session 401 handling', () => {
     expect(state.sessionStatus()).toBe('authenticated');
     expect(state.settings()).not.toBeNull();
     expect(cleared).not.toHaveBeenCalled();
-    unsub();
   });
 
   it('flips to unauthenticated and clears session state on an API unauthorized notification', async () => {
     const { api, state, solid } = ctx;
     const cleared = vi.fn();
-    const unsub = state.onSessionCleared(cleared);
+    state.onSessionCleared(cleared);
     state.markAuthenticated();
     await seedSettings();
 
@@ -166,6 +162,5 @@ describe('session 401 handling', () => {
     expect(state.sessionStatus()).toBe('unauthenticated');
     expect(cleared).toHaveBeenCalledTimes(1);
     expect(state.settings()).toBeNull();
-    unsub();
   });
 });

@@ -69,7 +69,7 @@ func TestFeedRepoClaimDueRefreshRecordsRunningAttempt(t *testing.T) {
 	requireFeedState(t, store, feed, nil, 1, new("boom"))
 
 	running := queryStrings(t, store.ReadDB(), `SELECT id || ':' || status || ':' || started_at || ':' || COALESCE(finished_at, 'null') FROM feed_refresh WHERE status = 'running'`)
-	if want := []string{fmt.Sprintf("%s:running:%d:null", attemptID, timeToMillis(claimedAt))}; !slices.Equal(running, want) {
+	if want := []string{fmt.Sprintf("%s:running:%d:null", attemptID, claimedAt.UnixMilli())}; !slices.Equal(running, want) {
 		t.Fatalf("running rows = %v, want %v", running, want)
 	}
 }
@@ -137,7 +137,7 @@ func requireRecoveredRefreshes(t *testing.T, store *Store, full, fresh domain.Fe
 	}
 
 	interrupted := queryStrings(t, store.ReadDB(), `SELECT error || ':' || finished_at FROM feed_refresh WHERE feed_id = ? AND status = 'failed' ORDER BY id DESC LIMIT 1`, full.ID)
-	if want := []string{fmt.Sprintf("interrupted:%d", timeToMillis(recoveredAt))}; !slices.Equal(interrupted, want) {
+	if want := []string{fmt.Sprintf("interrupted:%d", recoveredAt.UnixMilli())}; !slices.Equal(interrupted, want) {
 		t.Fatalf("newest attempt of the full feed = %v, want %v", interrupted, want)
 	}
 

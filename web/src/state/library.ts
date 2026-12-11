@@ -9,7 +9,7 @@
  */
 
 import { flush } from 'solid-js';
-import type { Feed, OrderParams, SavedPage, SortOrder } from '../api';
+import type { OrderParams, SavedPage, SortOrder } from '../api';
 import {
   errorCodeOf,
   feedItemsApi,
@@ -263,29 +263,29 @@ export const removeSavedPageLocal = (pageId: string): Promise<void> => {
 
 /** `FD-PREF-1`: changing order on the active single-feed list reloads its snapshot. */
 export const changeFeedOrder = async (
-  feed: Feed,
+  feedId: string,
   order: SortOrder
 ): Promise<void> => {
-  const token = feedOrderTokens.claim(feed.id);
+  const token = feedOrderTokens.claim(feedId);
   let current = false;
   try {
-    await feedsApi.setOrder(feed.id, order);
-    current = feedOrderTokens.isCurrent(feed.id, token);
+    await feedsApi.setOrder(feedId, order);
+    current = feedOrderTokens.isCurrent(feedId, token);
   } catch (error) {
-    if (feedOrderTokens.isCurrent(feed.id, token)) {
+    if (feedOrderTokens.isCurrent(feedId, token)) {
       showToast(errorText(error), 'error');
     }
 
     return;
   } finally {
-    feedOrderTokens.release(feed.id, token);
+    feedOrderTokens.release(feedId, token);
   }
 
   if (!current) return;
 
-  sidebar.updateFeedLocal(feed.id, { order });
+  sidebar.updateFeedLocal(feedId, { order });
   const scope = store.activeScope();
-  if (scope.kind === 'feed' && scope.feedId === feed.id) {
+  if (scope.kind === 'feed' && scope.feedId === feedId) {
     await loadScopeFirstPage(scope, store.activeUnreadOnly());
   }
 };

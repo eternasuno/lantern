@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -97,7 +98,7 @@ func run() (err error) {
 	defer closeOnExit(store.Close, "close database", &err)
 
 	clock := domain.Clock(time.Now)
-	if err := recoverStartupState(ctx, store, clock); err != nil {
+	if err := recoverStartupState(ctx, store, clock().UTC()); err != nil {
 		return err
 	}
 
@@ -151,9 +152,7 @@ func fatalExitError(runCtx context.Context, shutdownErr error) error {
 	return shutdownErr
 }
 
-func recoverStartupState(ctx context.Context, store *sqlite.Store, clock domain.Clock) error {
-	now := clock().UTC()
-
+func recoverStartupState(ctx context.Context, store *sqlite.Store, now time.Time) error {
 	// Mark leftover "running" Kindle sends as failed before workers start so a
 	// crash cannot leave an in-progress job blocking future deliveries.
 	if err := store.KindleSends().RecoverRunningOnStartup(ctx, now); err != nil {
@@ -219,7 +218,7 @@ func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.S
 	}
 }
 
-func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies, clock domain.Clock) (*httpserver.Server, error) {
+func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies, clock domain.Clock) (http.Handler, error) {
 	staticFS, err := fs.Sub(web.DistFS, staticAssetsDirectory)
 	if err != nil {
 		return nil, fmt.Errorf("prepare static assets: %w", err)
@@ -261,7 +260,7 @@ func loadConfig(getenv func(string) string) (envConfig, error) {
 		return envConfig{}, err
 	}
 
-	sessionSecret, err := loadSessionSecret(getenv)
+	sessionSecret, err := loadSessionSecret(getenv("SESSION_SECRET"))
 	if err != nil {
 		return envConfig{}, err
 	}
@@ -295,8 +294,8 @@ func parseAppOrigin(rawAppURL string) (domain.Origin, error) {
 	return appOrigin, nil
 }
 
-func loadSessionSecret(getenv func(string) string) ([]byte, error) {
-	sessionSecret := []byte(getenv("SESSION_SECRET"))
+func loadSessionSecret(value string) ([]byte, error) {
+	sessionSecret := []byte(value)
 	switch {
 	case len(sessionSecret) == 0:
 		sessionSecret = make([]byte, sessionSecretBytes)

@@ -30,7 +30,7 @@ it('reloads the active feed list when its order changes', async () => {
   const nextOrder = deferResult(ctx.api.feedsApi.itemsOrder);
   expect(state.listBoundary()).toBe(B);
 
-  const changing = state.changeFeedOrder(target, 'oldest');
+  const changing = state.changeFeedOrder(target.id, 'oldest');
   await vi.waitFor(() => expect(state.listBoundary()).toBeNull());
   nextOrder.resolve({ groups: [], boundary: nextBoundary });
   await changing;
@@ -60,7 +60,7 @@ it('updates the feed reader mode, reports failures, and discards stale responses
   solid.flush();
 
   vi.mocked(ctx.api.feedsApi.setReaderMode).mockResolvedValueOnce(undefined);
-  await state.changeFeedReaderMode(target, 'extracted');
+  await state.changeFeedReaderMode(target.id, 'extracted');
   solid.flush();
   expect(ctx.api.feedsApi.setReaderMode).toHaveBeenCalledExactlyOnceWith(
     target.id,
@@ -71,15 +71,15 @@ it('updates the feed reader mode, reports failures, and discards stale responses
   vi.mocked(ctx.api.feedsApi.setReaderMode).mockRejectedValueOnce(
     new ctx.api.ApiError('FeedRepositoryError', 500)
   );
-  await state.changeFeedReaderMode(target, 'default');
+  await state.changeFeedReaderMode(target.id, 'default');
   solid.flush();
   expect(state.feeds()[0].readerMode).toBe('extracted');
   expect(ui.currentToast()?.variant).toBe('error');
 
   const slow = deferResult(ctx.api.feedsApi.setReaderMode);
   const fast = deferResult(ctx.api.feedsApi.setReaderMode);
-  const first = state.changeFeedReaderMode(target, 'extracted');
-  const second = state.changeFeedReaderMode(target, 'default');
+  const first = state.changeFeedReaderMode(target.id, 'extracted');
+  const second = state.changeFeedReaderMode(target.id, 'default');
   fast.resolve();
   await second;
   slow.resolve();

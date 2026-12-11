@@ -113,10 +113,6 @@ func (s *server) storedFeedOrder(ctx context.Context, feedID string) (domain.Sor
 		return domain.SortOrderNewest, nil
 	}
 
-	if err := domain.ValidateSortOrder(feed.Order); err != nil {
-		return "", err
-	}
-
 	return feed.Order, nil
 }
 
@@ -136,24 +132,6 @@ func (s *server) handleAllFeedItemSnapshot(w http.ResponseWriter, r *http.Reques
 	}
 
 	writeJSON(w, http.StatusOK, toFeedItemSnapshot(groups, params.Boundary))
-}
-
-func (s *server) handleFeedItemBatch(w http.ResponseWriter, r *http.Request) {
-	ids, err := parseBatchIDs(r)
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	items, err := s.cfg.FeedItems.GetByIDs(r.Context(), ids)
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeJSON(w, http.StatusOK, listResponse[feedItemJSON]{Items: mapSlice(items, toFeedItemJSON)})
 }
 
 func (s *server) handleFeedItemGet(w http.ResponseWriter, r *http.Request) {

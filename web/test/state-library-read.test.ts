@@ -33,9 +33,7 @@ it('read toggle: marks a row read optimistically and keeps it under the unread f
   solid.flush();
 
   vi.mocked(ctx.api.savedPagesApi.setRead).mockResolvedValueOnce(undefined);
-  await expect(
-    state.toggleArticleRead(requireArticle(state, uuid(1018)), true)
-  ).resolves.toBe(true);
+  await state.toggleArticleRead(requireArticle(state, uuid(1018)), true);
   solid.flush();
 
   expect(state.rowIds()).toHaveLength(1);
@@ -57,9 +55,7 @@ it('marks a feed item read through the feed-items endpoint', async () => {
   });
 
   vi.mocked(ctx.api.feedItemsApi.setRead).mockResolvedValueOnce(undefined);
-  await expect(
-    state.toggleArticleRead(requireArticle(state, uuid(1007)), true)
-  ).resolves.toBe(true);
+  await state.toggleArticleRead(requireArticle(state, uuid(1007)), true);
   solid.flush();
 
   expect(ctx.api.feedItemsApi.setRead).toHaveBeenCalledExactlyOnceWith(
@@ -77,9 +73,7 @@ it('read toggle: is a no-op when the read state already matches', async () => {
     items: [makePage({ id: uuid(1018), read: true })],
   });
 
-  await expect(
-    state.toggleArticleRead(requireArticle(state, uuid(1018)), true)
-  ).resolves.toBe(true);
+  await state.toggleArticleRead(requireArticle(state, uuid(1018)), true);
   expect(ctx.api.savedPagesApi.setRead).not.toHaveBeenCalled();
   expect(ctx.api.savedPagesApi.order).toHaveBeenCalledTimes(1);
   expect(ctx.api.savedPagesApi.byIds).toHaveBeenCalledTimes(1);
@@ -107,7 +101,7 @@ it('restores the confirmed state and counts of a failed read toggle', async () =
   expect(state.savedUnreadCount()).toBe(0);
 
   req.reject(new ctx.api.ApiError('SavedPageRepositoryError', 500));
-  await expect(toggling).resolves.toBe(false);
+  await toggling;
   solid.flush();
 
   expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledExactlyOnceWith(

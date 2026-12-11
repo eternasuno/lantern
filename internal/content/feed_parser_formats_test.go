@@ -108,7 +108,7 @@ const jsonFixture = `{
       "summary": "Summary & <b>bold</b>",
       "content_html": "<p>HTML content</p>",
       "content_text": "ignored text",
-      "date_published": "2024-05-06T07:08:09Z",
+      "date_published": "2024-05-06T07:08:09.123456789Z",
       "date_modified": "2025-05-06T07:08:09Z"
     },
     {
@@ -406,7 +406,7 @@ func TestParseJSONFeedEntries(t *testing.T) {
 		t.Fatalf("expected content_html preferred over content_text, got %v", first.Content)
 	}
 
-	requireTime(t, first.PublishedAt, "2024-05-06T07:08:09Z")
+	requireTime(t, first.PublishedAt, "2024-05-06T07:08:09.123456789Z")
 
 	second := feed.Entries[1]
 	if second.Content == nil || *second.Content != "Plain &amp; &lt;i&gt;text&lt;/i&gt;" {

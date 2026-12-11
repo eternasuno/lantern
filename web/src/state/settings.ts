@@ -6,20 +6,18 @@
 
 import { flush, type StoreSetter } from 'solid-js';
 import type { Settings } from '../api';
-import { kindleApi, settingsApi } from '../api';
+import { settingsApi } from '../api';
 import { sessionGeneration } from './session';
 import type { SettingsDrafts, SettingsSection } from './settings-store';
 import {
   browserlessDraftsOf,
   commitServiceCall,
-  isCurrentKindleSendsGeneration,
+  fetchKindleSends,
   kindleDraftsOf,
   loadingSettings,
   nextKindleSendsGeneration,
   runSave,
   savingAction,
-  setKindleRunning,
-  setKindleSends,
   setLoadingSettings,
   setSettings,
   settings,
@@ -162,14 +160,14 @@ export const parseRetentionDraft = (draft: string): number | undefined => {
   return retention >= 1 && retention <= 10000 ? retention : undefined;
 };
 
-export const saveRetention = (drafts: SettingsDrafts): Promise<boolean> =>
+export const saveRetention = (draft: string): Promise<void> =>
   runSave('retention', async () => {
-    if (settings() === null) return false;
+    if (settings() === null) return;
 
-    const retention = parseRetentionDraft(drafts.retention);
-    if (retention === undefined) return false;
+    const retention = parseRetentionDraft(draft);
+    if (retention === undefined) return;
 
-    return commitServiceCall(
+    await commitServiceCall(
       () => settingsApi.updateRetention(retention),
       () => {
         const current = settings();
@@ -210,15 +208,5 @@ export const loadSettings = async (
   onLoaded?.(loaded);
   flush();
 
-  const sends = await kindleApi.listSends();
-  if (
-    sessionGeneration() !== startSession ||
-    !isCurrentKindleSendsGeneration(startSendsGeneration)
-  ) {
-    return;
-  }
-
-  setKindleSends(sends.items);
-  setKindleRunning(sends.running);
-  flush();
+  await fetchKindleSends(startSession, startSendsGeneration);
 };

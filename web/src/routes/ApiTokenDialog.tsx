@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, onCleanup, onSettled, Show } from 'solid-js';
 import { t } from '../i18n';
-import { createApiToken, isSaving, savingAction } from '../state';
+import { createApiToken, savingAction } from '../state';
 import { Button, Dialog, Input, showToast } from '../ui';
 
 function TokenNameForm(props: {
@@ -94,7 +94,6 @@ export function ApiTokenDialog(props: {
   });
 
   const create = async (name: string): Promise<void> => {
-    if (isSaving()) return;
     const token = await createApiToken(name);
     if (active && token !== undefined) setSecret(token);
   };

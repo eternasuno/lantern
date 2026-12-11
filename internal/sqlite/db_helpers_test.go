@@ -27,17 +27,6 @@ func openRawMemoryDB(t *testing.T, name string) *sql.DB {
 	return db
 }
 
-func tableCount(t *testing.T, db *sql.DB, name string) int {
-	t.Helper()
-
-	var count int
-	if err := db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&count); err != nil {
-		t.Fatalf("count table %s: %v", name, err)
-	}
-
-	return count
-}
-
 // requireSettingColumns pins the setting row layout: retention plus one
 // nullable JSON column per settings group.
 func requireSettingColumns(t *testing.T, db *sql.DB) {

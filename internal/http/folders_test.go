@@ -92,7 +92,8 @@ func TestFolderItemsAndReadAll(t *testing.T) {
 	recorder := h.authed(http.MethodGet, "/api/folders/"+folder.ID+"/items/order?unread", nil)
 	boundary := requireFeedItemSnapshot(t, recorder, []snapshotGroup{{FeedID: inFolder.ID, IDs: []string{unread.ID}}})
 
-	requireInvalidReadAllBodies(t, h, "/api/folders/"+folder.ID+"/read-all")
+	invalid := h.authed(http.MethodPost, "/api/folders/"+folder.ID+"/read-all", map[string]any{"before": "not-a-uuid"})
+	requireAPIError(t, invalid, http.StatusBadRequest, "RequestFailed")
 
 	if h.feedItemByID(unread.ID).Read {
 		t.Fatal("invalid folder read-all changed read state")

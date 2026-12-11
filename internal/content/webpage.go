@@ -40,7 +40,7 @@ func (e *WebpageExtractor) ExtractWebpage(ctx context.Context, target domain.Nor
 		return domain.ExtractedArticle{}, err
 	}
 
-	htmlBody, finalURL, err := e.fetchDirect(ctx, target, settings.Browserless)
+	htmlBody, finalURL, err := e.fetchDirect(ctx, target, settings.Browserless != nil)
 	switch {
 	case errors.Is(err, domain.ErrBlockedAddress):
 		return domain.ExtractedArticle{}, err
@@ -67,10 +67,10 @@ func (e *WebpageExtractor) ExtractWebpage(ctx context.Context, target domain.Nor
 	return e.extractBrowserless(ctx, target, *settings.Browserless)
 }
 
-func (e *WebpageExtractor) fetchDirect(ctx context.Context, target domain.NormalizedURL, browserless *domain.BrowserlessSettings) (string, string, error) {
+func (e *WebpageExtractor) fetchDirect(ctx context.Context, target domain.NormalizedURL, browserlessConfigured bool) (string, string, error) {
 	fetchCtx := ctx
 
-	if browserless != nil {
+	if browserlessConfigured {
 		var cancel context.CancelFunc
 
 		fetchCtx, cancel = context.WithTimeout(ctx, directFetchTimeoutWithBrowserless)

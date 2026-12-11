@@ -63,7 +63,7 @@ func (s *KindleSender) feedItemArticle(
 		section = *folderName
 	}
 
-	body, currentURL := s.feedItemBody(ctx, *feed, *item)
+	body, currentURL := s.feedItemBody(ctx, feed.ReaderMode, *item)
 	var articleURL string
 	if currentURL != nil {
 		articleURL = currentURL.RedactedString()
@@ -83,8 +83,8 @@ func (s *KindleSender) feedItemArticle(
 
 // feedItemBody resolves the article HTML per KD-TEXT-1: the extracted mode prefers
 // cached or freshly extracted content, then falls back to the default content.
-func (s *KindleSender) feedItemBody(ctx context.Context, feed domain.Feed, item domain.FeedItem) (string, *domain.NormalizedURL) {
-	if feed.ReaderMode != domain.ReaderModeExtracted || item.URL == nil {
+func (s *KindleSender) feedItemBody(ctx context.Context, readerMode domain.ReaderMode, item domain.FeedItem) (string, *domain.NormalizedURL) {
+	if readerMode != domain.ReaderModeExtracted || item.URL == nil {
 		return defaultFeedItemBody(item), item.URL
 	}
 

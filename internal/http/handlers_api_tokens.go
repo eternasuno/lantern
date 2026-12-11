@@ -25,12 +25,6 @@ func toAPITokenJSON(token domain.APIToken) apiTokenJSON {
 	return apiTokenJSON{ID: token.ID, Name: token.Name, CreatedAt: formatTimestamp(token.CreatedAt)}
 }
 
-func (s *server) registerAPITokenRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/settings/tokens", s.handleAPITokenList)
-	mux.HandleFunc("POST /api/settings/tokens", s.handleAPITokenCreate)
-	mux.HandleFunc("DELETE /api/settings/tokens/{id}", s.handleAPITokenDelete)
-}
-
 func (s *server) handleAPITokenList(w http.ResponseWriter, r *http.Request) {
 	tokens, err := s.cfg.APITokens.List(r.Context())
 	if err != nil {
@@ -68,14 +62,4 @@ func (s *server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusCreated, apiTokenCreateResponse{Item: toAPITokenJSON(created), Token: secret})
-}
-
-func (s *server) handleAPITokenDelete(w http.ResponseWriter, r *http.Request) {
-	if err := s.cfg.APITokens.Delete(r.Context(), r.PathValue("id")); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
 }

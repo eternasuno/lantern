@@ -37,9 +37,7 @@ it('Browserless save: saves URL, untrimmed token and proxy, updates state, clear
   vi.mocked(ctx.api.settingsApi.saveBrowserless).mockResolvedValueOnce(
     undefined
   );
-  await expect(
-    ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.api.settingsApi.saveBrowserless).toHaveBeenCalledWith({
@@ -70,9 +68,7 @@ it('Browserless save: omits a blank token and keeps tokenConfigured when a token
   vi.mocked(ctx.api.settingsApi.saveBrowserless).mockResolvedValueOnce(
     undefined
   );
-  await expect(
-    ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.api.settingsApi.saveBrowserless).toHaveBeenCalledWith({
@@ -98,9 +94,7 @@ it('Browserless save: omits a whitespace-only token when no token is stored', as
   vi.mocked(ctx.api.settingsApi.saveBrowserless).mockResolvedValueOnce(
     undefined
   );
-  await expect(
-    ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.api.settingsApi.saveBrowserless).toHaveBeenCalledWith({
@@ -123,9 +117,7 @@ it('Browserless save failure: keeps settings and drafts and shows an error toast
   vi.mocked(ctx.api.settingsApi.saveBrowserless).mockRejectedValueOnce(
     new ctx.api.ApiError('SettingRepositoryError', 500)
   );
-  await expect(
-    ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(false);
+  await ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.state.settings()?.browserless).toEqual(BL_VIEW);
@@ -141,9 +133,7 @@ it('Browserless token removal: deletes the stored token, keeps the other fields 
   vi.mocked(ctx.api.settingsApi.deleteBrowserlessToken).mockResolvedValueOnce(
     undefined
   );
-  await expect(
-    ctx.state.removeBrowserlessToken(fixture.setDrafts)
-  ).resolves.toBe(true);
+  await ctx.state.removeBrowserlessToken(fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.api.settingsApi.deleteBrowserlessToken).toHaveBeenCalledWith();
@@ -164,12 +154,12 @@ describe('removeBrowserlessToken edge cases', () => {
     vi.mocked(ctx.api.settingsApi.deleteBrowserlessToken).mockResolvedValueOnce(
       undefined
     );
-    await expect(
-      ctx.state.removeBrowserlessToken(fixture.setDrafts)
-    ).resolves.toBe(true);
+    await ctx.state.removeBrowserlessToken(fixture.setDrafts);
     ctx.solid.flush();
 
+    expect(ctx.api.settingsApi.deleteBrowserlessToken).toHaveBeenCalledWith();
     expect(ctx.state.settings()?.browserless).toBeUndefined();
+    toastIs(String(ctx.i18n.t('settings.browserlessTokenDeletedToast')));
   });
 
   it('shows an error toast and keeps the token flag on failure', async () => {
@@ -178,9 +168,7 @@ describe('removeBrowserlessToken edge cases', () => {
     vi.mocked(ctx.api.settingsApi.deleteBrowserlessToken).mockRejectedValueOnce(
       new ctx.api.ApiError('SettingRepositoryError', 500)
     );
-    await expect(
-      ctx.state.removeBrowserlessToken(fixture.setDrafts)
-    ).resolves.toBe(false);
+    await ctx.state.removeBrowserlessToken(fixture.setDrafts);
     ctx.solid.flush();
 
     expect(ctx.state.settings()?.browserless?.tokenConfigured).toBe(true);
@@ -197,9 +185,7 @@ it('clears Browserless settings and resets its drafts', async () => {
   vi.mocked(ctx.api.settingsApi.deleteBrowserless).mockResolvedValueOnce(
     undefined
   );
-  await expect(ctx.state.removeBrowserless(fixture.setDrafts)).resolves.toBe(
-    true
-  );
+  await ctx.state.removeBrowserless(fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.api.settingsApi.deleteBrowserless).toHaveBeenCalledWith();
@@ -217,9 +203,7 @@ it('Browserless removal failure: keeps settings and drafts and shows an error to
     new ctx.api.ApiError('SettingRepositoryError', 500)
   );
 
-  await expect(ctx.state.removeBrowserless(fixture.setDrafts)).resolves.toBe(
-    false
-  );
+  await ctx.state.removeBrowserless(fixture.setDrafts);
   ctx.solid.flush();
 
   expect(ctx.state.settings()?.browserless).toEqual(BL_VIEW);

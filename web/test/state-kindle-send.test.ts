@@ -33,7 +33,7 @@ it('queues a manual Kindle send and prepends it to the history', async () => {
   };
   vi.mocked(ctx.api.kindleApi.sendNow).mockResolvedValueOnce(record);
 
-  await expect(ctx.state.triggerKindleSend()).resolves.toBe(true);
+  await ctx.state.triggerKindleSend();
   ctx.solid.flush();
 
   expect(ctx.api.kindleApi.sendNow).toHaveBeenCalledWith();
@@ -58,12 +58,20 @@ it('recovers the running state after a 409 send conflict', async () => {
   vi.mocked(ctx.api.kindleApi.sendNow).mockRejectedValueOnce(
     new ctx.api.ApiError('KindleSendInProgress', 409)
   );
-  vi.mocked(ctx.api.kindleApi.listSends).mockResolvedValueOnce({
-    running: true,
-    items: [running],
-  });
+  const history = Promise.withResolvers<{
+    running: boolean;
+    items: Array<KindleSendRecord>;
+  }>();
+  vi.mocked(ctx.api.kindleApi.listSends).mockReturnValueOnce(history.promise);
 
-  await expect(ctx.state.triggerKindleSend()).resolves.toBe(false);
+  const sending = ctx.state.triggerKindleSend();
+  await vi.waitFor(() =>
+    expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(2)
+  );
+  expect(ctx.state.kindleSending()).toBe(false);
+
+  history.resolve({ running: true, items: [running] });
+  await sending;
   ctx.solid.flush();
 
   expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(2);
@@ -87,7 +95,7 @@ it('does not queue a second send while one is in flight', async () => {
   ctx.solid.flush();
   expect(ctx.state.kindleSending()).toBe(true);
 
-  await expect(ctx.state.triggerKindleSend()).resolves.toBe(false);
+  await ctx.state.triggerKindleSend();
   expect(ctx.api.kindleApi.sendNow).toHaveBeenCalledTimes(1);
   expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(1);
   expect(ctx.api.kindleApi.listSends).toHaveBeenCalledTimes(1);

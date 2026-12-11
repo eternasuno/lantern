@@ -59,7 +59,7 @@ it('reloads page 1 of an active aggregate scope after deleting a feed', async ()
     items: remaining.filter(({ id }) => ids.includes(id)),
   }));
 
-  await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
+  await expect(state.unsubscribeFeed(feedA.id)).resolves.toBe(true);
   solid.flush();
 
   const { feedsApi, feedItemsApi } = context.api;
@@ -101,7 +101,7 @@ it('unsubscribeFeed: skips the page-1 reload when unmounted', async () => {
   vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
   queueItems([makeItem({ id: uuid(1013), feedId: uuid(1006) })]);
 
-  await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
+  await expect(state.unsubscribeFeed(feedA.id)).resolves.toBe(true);
   solid.flush();
 
   expect(context.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith(feedA.id);
@@ -128,7 +128,7 @@ it('discards in-flight content requested before the feed was deleted', async () 
 
   vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
   queueItems([kept]);
-  await expect(state.unsubscribeFeed(feedA)).resolves.toBe(true);
+  await expect(state.unsubscribeFeed(feedA.id)).resolves.toBe(true);
   lateBatch.resolve({ items: [stale] });
   await lateBatch.promise;
 
@@ -153,7 +153,7 @@ it('unsubscribeFeed: returns false, shows an error toast, and keeps the feed on 
     new context.api.ApiError('FeedRepositoryError', 500)
   );
 
-  await expect(state.unsubscribeFeed(feedA)).resolves.toBe(false);
+  await expect(state.unsubscribeFeed(feedA.id)).resolves.toBe(false);
   solid.flush();
 
   expect(context.api.feedsApi.remove).toHaveBeenCalledExactlyOnceWith(feedA.id);

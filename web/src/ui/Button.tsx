@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { omit, Show } from 'solid-js';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'icon';
-export type ButtonSize = 'sm' | 'md';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'icon';
+type ButtonSize = 'sm' | 'md';
 
-export interface ButtonProps
+interface ButtonProps
   extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, 'class'> {
   variant?: ButtonVariant;
   size?: ButtonSize;

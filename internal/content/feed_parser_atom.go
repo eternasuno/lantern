@@ -15,19 +15,19 @@ import (
 func (p *Parser) parseAtomFeed(payload []byte, base *url.URL, scan payloadScan, budget *byteBudget) (domain.ParsedFeed, error) {
 	feed, err := (&atom.Parser{}).Parse(bytes.NewReader(payload))
 	if err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	title := feedTitle(feed.Title, base)
 	description := optionalText(feed.Subtitle)
 
 	if err := consumeFeedHeader(title, description, budget); err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	entries, err := p.parseAtomEntries(feed.Entries, scan, base, budget)
 	if err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	return domain.ParsedFeed{

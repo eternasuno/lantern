@@ -22,7 +22,7 @@ function RetentionGroup(props: SettingsDraftProps): JSX.Element {
             controlsDisabled() ||
             parseRetentionDraft(props.drafts.retention) === undefined
           }
-          onClick={() => void saveRetention(props.drafts)}
+          onClick={() => void saveRetention(props.drafts.retention)}
         >
           {t('settings.saveArticles')}
         </Button>

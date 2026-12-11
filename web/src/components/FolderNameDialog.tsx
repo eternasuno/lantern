@@ -3,8 +3,8 @@ import { createSignal, untrack } from 'solid-js';
 import { type Folder, foldersApi } from '../api';
 import { t } from '../i18n';
 import { errorText } from '../state';
-import { Dialog, Input, showToast } from '../ui';
-import { DialogActions } from './DialogActions';
+import { Dialog, showToast } from '../ui';
+import { SingleFieldFormBody } from './SingleFieldFormBody';
 
 export type FolderNameDialogProps = {
   opener?: HTMLElement;
@@ -13,7 +13,7 @@ export type FolderNameDialogProps = {
   | { mode: 'create'; onSaved: (folder: Folder) => void }
   | {
       mode: 'rename';
-      initialName?: string;
+      initialName: string;
       folderId: string;
       onSaved: () => void;
     }
@@ -21,7 +21,7 @@ export type FolderNameDialogProps = {
 
 const useFolderNameDialogForm = (props: FolderNameDialogProps) => {
   const [name, setName] = createSignal(
-    untrack(() => (props.mode === 'rename' ? (props.initialName ?? '') : ''))
+    untrack(() => (props.mode === 'rename' ? props.initialName : ''))
   );
   const [submitting, setSubmitting] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>(undefined);
@@ -71,19 +71,14 @@ export function FolderNameDialog(props: FolderNameDialogProps): JSX.Element {
         class="flex flex-col gap-4"
         onSubmit={(event) => void form.submit(event)}
       >
-        <Input
+        <SingleFieldFormBody
           type="text"
-          required
           label={t('folders.folderNameLabel')}
           placeholder={t('folders.folderNamePlaceholder')}
           value={form.name()}
-          disabled={form.submitting()}
           error={form.error()}
-          onInput={(event) => form.setName(event.currentTarget.value)}
-        />
-        <DialogActions
+          onInput={form.setName}
           busy={form.submitting()}
-          cancelLabel={t('common.cancel')}
           submitLabel={t(
             form.submitting() ? 'folders.savingFolder' : 'folders.saveFolder'
           )}

@@ -121,16 +121,6 @@ func (s *server) createFeedSubscription(ctx context.Context, feedURL domain.Norm
 	return created, nil
 }
 
-func (s *server) handleFeedDelete(w http.ResponseWriter, r *http.Request) {
-	if err := s.cfg.Feeds.Delete(r.Context(), r.PathValue("id")); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
-}
-
 func (s *server) handleFeedRefresh(w http.ResponseWriter, r *http.Request) {
 	if err := s.cfg.Feeds.RequestRefresh(r.Context(), r.PathValue("id"), s.cfg.Now().UTC()); err != nil {
 		writeError(w, err)

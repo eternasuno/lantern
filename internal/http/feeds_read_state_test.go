@@ -104,7 +104,9 @@ func TestFeedReadAllValidationAndBoundary(t *testing.T) {
 	boundary := domain.NewID()
 	afterItem := h.seedItem(feed.ID, "https://example.com/after", nil)
 
-	requireInvalidReadAllBodies(t, h, "/api/feeds/"+feed.ID+"/read-all", "/api/feed-items/read-all")
+	requireInvalidReadAllBodies(t, h, "/api/feeds/"+feed.ID+"/read-all")
+	invalid := h.authed(http.MethodPost, "/api/feed-items/read-all", map[string]any{"before": "not-a-uuid"})
+	requireAPIError(t, invalid, http.StatusBadRequest, "RequestFailed")
 
 	if h.feedItemByID(beforeItem.ID).Read || h.feedItemByID(afterItem.ID).Read {
 		t.Fatal("invalid read-all payloads changed read state")
@@ -128,7 +130,7 @@ func TestFeedReadAllValidationAndBoundary(t *testing.T) {
 	}
 }
 
-func requireInvalidReadAllBodies(t *testing.T, h *harness, endpoints ...string) {
+func requireInvalidReadAllBodies(t *testing.T, h *harness, endpoint string) {
 	t.Helper()
 
 	invalidID := "019363b8-0000-7000-8000-00000000abcd"
@@ -145,10 +147,8 @@ func requireInvalidReadAllBodies(t *testing.T, h *harness, endpoints ...string) 
 		`{"before":"` + invalidID + `"} trailing`,
 	}
 
-	for _, endpoint := range endpoints {
-		requireAPIError(t, h.authed(http.MethodPost, endpoint, nil), http.StatusBadRequest, "RequestFailed")
-		for _, body := range badBodies {
-			requireAPIError(t, h.do(h.rawRequest(http.MethodPost, endpoint, body)), http.StatusBadRequest, "RequestFailed")
-		}
+	requireAPIError(t, h.authed(http.MethodPost, endpoint, nil), http.StatusBadRequest, "RequestFailed")
+	for _, body := range badBodies {
+		requireAPIError(t, h.do(h.rawRequest(http.MethodPost, endpoint, body)), http.StatusBadRequest, "RequestFailed")
 	}
 }

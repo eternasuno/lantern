@@ -34,10 +34,6 @@ type Sanitizer struct {
 }
 
 func NewSanitizer() *Sanitizer {
-	return &Sanitizer{policy: buildHTMLPolicy()}
-}
-
-func buildHTMLPolicy() *bluemonday.Policy {
 	policy := bluemonday.NewPolicy()
 	policy.AllowStandardAttributes()
 	policy.RequireParseableURLs(true)
@@ -48,7 +44,7 @@ func buildHTMLPolicy() *bluemonday.Policy {
 	allowMediaElements(policy)
 	allowLinkElements(policy)
 
-	return policy
+	return &Sanitizer{policy: policy}
 }
 
 func allowContentElements(policy *bluemonday.Policy) {

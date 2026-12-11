@@ -4,9 +4,9 @@ import type { SavedPage } from '../api';
 import { t } from '../i18n';
 import { errorText } from '../state';
 import { saveLinkToLater } from '../state/saved-page-create';
-import { Dialog, Input } from '../ui';
+import { Dialog } from '../ui';
 import { createOpenReset } from './createOpenReset';
-import { DialogActions } from './DialogActions';
+import { SingleFieldFormBody } from './SingleFieldFormBody';
 
 interface AddLinkDialogProps {
   open: boolean;
@@ -73,19 +73,14 @@ export function AddLinkDialog(props: AddLinkDialogProps): JSX.Element {
         class="flex flex-col gap-4"
         onSubmit={(event) => void form.submit(event)}
       >
-        <Input
+        <SingleFieldFormBody
           type="url"
-          required
           label={t('later.urlLabel')}
           placeholder={t('later.urlPlaceholder')}
           value={form.url()}
-          disabled={form.submitting()}
           error={form.error()}
-          onInput={(event) => form.setUrl(event.currentTarget.value)}
-        />
-        <DialogActions
+          onInput={form.setUrl}
           busy={form.submitting()}
-          cancelLabel={t('common.cancel')}
           submitLabel={t(
             form.submitting() ? 'later.adding' : 'later.addSubmit'
           )}

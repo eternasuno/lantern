@@ -4,11 +4,9 @@ import {
   authApi,
   errorCodeOf,
   feedsApi,
-  foldersApi,
   onUnauthorized,
   RequestTimeoutError,
   savedPagesApi,
-  settingsApi,
 } from '../src/api';
 import {
   DEFAULT_TIMEOUT_MS,
@@ -20,7 +18,6 @@ import { jsonResponse } from './support/api-responses';
 
 vi.unmock(import('../src/api/client'));
 vi.unmock(import('../src/api/feeds'));
-vi.unmock(import('../src/api/settings'));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -116,7 +113,9 @@ describe('request timeouts', () => {
     const unsubscribe = onUnauthorized(unauthorized);
     fetchMock.mockImplementation(stalledFetch);
 
-    const settled = captureError(feedsApi.list({ timeoutMs: 250 }));
+    const settled = captureError(
+      request('/test', () => undefined, { timeoutMs: 250 })
+    );
     await vi.advanceTimersByTimeAsync(250);
 
     const error = await settled;
@@ -132,7 +131,9 @@ describe('request timeouts', () => {
     vi.useFakeTimers();
     fetchMock.mockImplementationOnce(stalledBody(200));
 
-    const settled = captureError(settingsApi.get({ timeoutMs: 100 }));
+    const settled = captureError(
+      request('/test', () => undefined, { timeoutMs: 100 })
+    );
     await vi.advanceTimersByTimeAsync(100);
 
     const error = await settled;
@@ -164,7 +165,7 @@ describe('external AbortSignal', () => {
     controller.abort('cancelled');
 
     const error = await captureError(
-      feedsApi.list({ signal: controller.signal })
+      request('/test', () => undefined, { signal: controller.signal })
     );
 
     expect(fetchMock).not.toHaveBeenCalled();
@@ -179,7 +180,10 @@ describe('external AbortSignal', () => {
     fetchMock.mockImplementation(stalledFetch);
 
     const settled = captureError(
-      savedPagesApi.order({}, { signal: controller.signal, timeoutMs: 1_000 })
+      savedPagesApi.byIds(['019363b8-0000-7000-8000-000000000000'], {
+        signal: controller.signal,
+        timeoutMs: 1_000,
+      })
     );
 
     controller.abort();
@@ -200,7 +204,9 @@ describe('external AbortSignal vs response and timeout', () => {
     const controller = new AbortController();
     fetchMock.mockImplementationOnce(stalledBody(401));
 
-    const settled = captureError(feedsApi.list({ signal: controller.signal }));
+    const settled = captureError(
+      request('/test', () => undefined, { signal: controller.signal })
+    );
     await vi.advanceTimersByTimeAsync(0);
     controller.abort();
 
@@ -215,7 +221,10 @@ describe('external AbortSignal vs response and timeout', () => {
     fetchMock.mockImplementation(stalledFetch);
 
     const settled = captureError(
-      foldersApi.list({ signal: controller.signal, timeoutMs: 50 })
+      request('/test', () => undefined, {
+        signal: controller.signal,
+        timeoutMs: 50,
+      })
     );
     await vi.advanceTimersByTimeAsync(50);
     controller.abort();
@@ -254,7 +263,9 @@ describe('401 handling with empty, unreadable, or non-JSON bodies', () => {
     const unsubscribe = onUnauthorized(unauthorized);
     fetchMock.mockImplementationOnce(stalledBody(401));
 
-    const settled = captureError(feedsApi.list({ timeoutMs: 50 }));
+    const settled = captureError(
+      request('/test', () => undefined, { timeoutMs: 50 })
+    );
     await vi.advanceTimersByTimeAsync(50);
 
     expect(await settled).toMatchObject({ code: 'Unauthorized', status: 401 });

@@ -3,9 +3,9 @@ import { For } from 'solid-js';
 
 export type IconName = keyof typeof SHAPES;
 
-export interface IconProps {
+interface IconProps {
   name: IconName;
-  size?: number;
+  size: number;
   strokeWidth?: number;
   class?: string;
 }
@@ -19,10 +19,11 @@ type IconShape =
       y: number;
       width: number;
       height: number;
-      rx?: number;
+      rx: number;
     };
 
 const p = (d: string): IconShape => ({ kind: 'path', d });
+
 const c = (cx: number, cy: number, r: number, filled = false): IconShape => ({
   kind: 'circle',
   cx,
@@ -30,19 +31,19 @@ const c = (cx: number, cy: number, r: number, filled = false): IconShape => ({
   r,
   filled,
 });
+
 const rect = (
   x: number,
   y: number,
   width: number,
-  height: number,
-  rx = 0
+  height: number
 ): IconShape => ({
   kind: 'rect',
   x,
   y,
   width,
   height,
-  rx,
+  rx: 2,
 });
 
 const SHAPES = {
@@ -106,7 +107,7 @@ const SHAPES = {
     p('M2 12h20'),
   ],
   close: [p('M18 6 6 18'), p('m6 6 12 12')],
-  mail: [rect(2, 4, 20, 16, 2), p('m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7')],
+  mail: [rect(2, 4, 20, 16), p('m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7')],
   refresh: [
     p('M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'),
     p('M21 3v5h-5'),
@@ -122,7 +123,7 @@ const SHAPES = {
     p('m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16'),
     p('M3.304 13h6.392'),
   ],
-  sidebar: [rect(3, 3, 18, 18, 2), p('M9 3v18'), p('m16 15-3-3 3-3')],
+  sidebar: [rect(3, 3, 18, 18), p('M9 3v18'), p('m16 15-3-3 3-3')],
   filter: [p('M3 6h18'), p('M7 12h10'), p('M10 18h4')],
   logout: [
     p('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'),
@@ -135,7 +136,7 @@ const SHAPES = {
     p('m14 18 4 4 4-4'),
     p('M18 14v8'),
   ],
-  checkbox: [rect(3, 3, 18, 18, 2)],
+  checkbox: [rect(3, 3, 18, 18)],
   'checkbox-checked': [
     p('M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344'),
     p('m9 11 3 3L22 4'),
@@ -192,20 +193,21 @@ function renderShape(shape: IconShape): JSX.Element {
 }
 
 export function Icon(props: IconProps): JSX.Element {
-  const size = () => props.size ?? 20;
-
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 24 24"
-      width={size()}
-      height={size()}
+      width={props.size}
+      height={props.size}
       fill="none"
       stroke="currentColor"
       stroke-width={props.strokeWidth ?? 1.75}
       stroke-linecap="round"
       stroke-linejoin="round"
-      style={{ width: `${size() / 16}rem`, height: `${size() / 16}rem` }}
+      style={{
+        width: `${props.size / 16}rem`,
+        height: `${props.size / 16}rem`,
+      }}
       class={['inline-block shrink-0', props.class]}
       aria-hidden="true"
     >

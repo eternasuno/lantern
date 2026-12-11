@@ -117,7 +117,7 @@ it('coalesces later toggles for an uncached ID without changing the badge', asyn
   );
 
   second.resolve();
-  await expect(Promise.all(toggles)).resolves.toEqual([true, false, true]);
+  await Promise.all(toggles);
   expect(ctx.ui.currentToast()).toBeNull();
   expect(state.savedUnreadCount()).toBe(1);
   expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledTimes(2);
@@ -169,7 +169,7 @@ it('keeps at most two of five chunks in flight and orders mark-all after them', 
   await vi.waitFor(() =>
     expect(setRead).toHaveBeenCalledExactlyOnceWith(ids[0], false)
   );
-  await expect(toggled).resolves.toBe(true);
+  await toggled;
   await marking;
 });
 

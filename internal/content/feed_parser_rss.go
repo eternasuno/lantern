@@ -15,7 +15,7 @@ import (
 func (p *Parser) parseRSSFeed(payload []byte, base *url.URL, root string, budget *byteBudget) (domain.ParsedFeed, error) {
 	feed, err := (&rss.Parser{}).Parse(bytes.NewReader(payload))
 	if err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	isRDF := strings.EqualFold(root, "RDF") || feed.Version == "1.0"
@@ -23,12 +23,12 @@ func (p *Parser) parseRSSFeed(payload []byte, base *url.URL, root string, budget
 	description := optionalText(feed.Description)
 
 	if err := consumeFeedHeader(title, description, budget); err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	entries, err := p.parseRSSItems(feed.Items, base, isRDF, budget)
 	if err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	return domain.ParsedFeed{

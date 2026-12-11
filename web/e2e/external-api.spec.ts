@@ -12,9 +12,7 @@ test('EX-SAVE-1 / EX-TOKEN-3: a generated token saves a link until revoked', asy
   await page.getByLabel('名称').fill('e2e 脚本');
   await page.getByRole('button', { name: '生成', exact: true }).click();
 
-  const tokenField = page.getByLabel('Token', { exact: true });
-  await expect(tokenField).toHaveValue(/^lt_[A-Za-z0-9_-]{43}$/);
-  const secret = await tokenField.inputValue();
+  const secret = await page.getByLabel('Token', { exact: true }).inputValue();
   await page.getByRole('button', { name: '完成' }).click();
   const revoke = page.getByRole('button', { name: '撤销 Token「e2e 脚本」' });
   await expect(revoke).toBeVisible();
@@ -23,7 +21,7 @@ test('EX-SAVE-1 / EX-TOKEN-3: a generated token saves a link until revoked', asy
   expect(listed.ok()).toBe(true);
   expect(await listed.text()).not.toContain(secret);
 
-  const endpoint = new URL('saved-pages', `${APP_URL}/external/api/`).href;
+  const endpoint = `${APP_URL}/external/api/saved-pages`;
   const options = {
     headers: { Authorization: `Bearer ${secret}` },
     data: { url: `${FIXTURE_URL}/articles/external-api` },

@@ -71,20 +71,8 @@ type StoredRef struct {
 	URL  *NormalizedURL
 }
 
-// NewFeedItem is a feed item a sync imports; it starts unread with no extracted content.
-type NewFeedItem struct {
-	ID          string
-	FeedID      string
-	GUID        *string
-	URL         *NormalizedURL
-	Title       string
-	Description *string
-	Content     *string
-	PublishedAt *time.Time
-}
-
-// FeedItemSourceUpdate carries a retained item's current source values (FD-SYNC-2).
-type FeedItemSourceUpdate struct {
+// PlannedFeedItem carries source values for a sync insert or update.
+type PlannedFeedItem struct {
 	ID          string
 	GUID        *string
 	URL         *NormalizedURL
@@ -95,8 +83,8 @@ type FeedItemSourceUpdate struct {
 }
 
 type FeedSyncPlan struct {
-	NewItems  []NewFeedItem
-	Updates   []FeedItemSourceUpdate
+	NewItems  []PlannedFeedItem
+	Updates   []PlannedFeedItem
 	DeleteIDs []string
 }
 

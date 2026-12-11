@@ -21,7 +21,6 @@ var (
 	errFeedBudgetExceeded = errors.New("feed parse budget exceeded")
 	dateLayouts           = []string{
 		time.RFC3339,
-		time.RFC3339Nano,
 		"2006-01-02T15:04:05Z0700",
 		"2006-01-02T15:04:05",
 		"2006-01-02 15:04:05",
@@ -61,12 +60,21 @@ func (p *Parser) parseFeedWithLimits(body []byte, baseURL string, limits feedLim
 
 	base := parseBaseURL(baseURL)
 
+	var parsed domain.ParsedFeed
+	var err error
+
 	switch payload[0] {
 	case '{':
-		return p.parseJSONFeedReader(bytes.NewReader(payload), base, limits)
+		parsed, err = p.parseJSONFeedReader(bytes.NewReader(payload), base, limits)
 	case '<':
-		return p.parseXMLFeed(payload, base, limits)
+		parsed, err = p.parseXMLFeed(payload, base, limits)
 	default:
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, errors.New("unsupported feed payload"))
+		err = errors.New("unsupported feed payload")
 	}
+
+	if err != nil {
+		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+	}
+
+	return parsed, nil
 }

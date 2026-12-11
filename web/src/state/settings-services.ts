@@ -47,11 +47,12 @@ const browserlessFromInput = (
 export const saveBrowserless = (
   drafts: SettingsDrafts,
   setDrafts: StoreSetter<SettingsDrafts>
-): Promise<boolean> =>
+): Promise<void> =>
   runSave('browserless', async () => {
-    if (settings() === null) return false;
+    if (settings() === null) return;
+
     const input = browserlessInputOf(drafts);
-    return commitServiceCall(
+    await commitServiceCall(
       () => settingsApi.saveBrowserless(input),
       () => {
         const current = settings();
@@ -71,7 +72,7 @@ export const saveBrowserless = (
 
 export const removeBrowserlessToken = (
   setDrafts: StoreSetter<SettingsDrafts>
-): Promise<boolean> =>
+): Promise<void> =>
   runSave('browserless-token', () =>
     commitServiceCall(
       () => settingsApi.deleteBrowserlessToken(),
@@ -91,7 +92,7 @@ export const removeBrowserlessToken = (
 
 export const removeBrowserless = (
   setDrafts: StoreSetter<SettingsDrafts>
-): Promise<boolean> =>
+): Promise<void> =>
   runSave('browserless', () =>
     commitServiceCall(
       () => settingsApi.deleteBrowserless(),
@@ -134,11 +135,12 @@ const smtpFromInput = (
 export const saveSmtp = (
   drafts: SettingsDrafts,
   setDrafts: StoreSetter<SettingsDrafts>
-): Promise<boolean> =>
+): Promise<void> =>
   runSave('smtp', async () => {
-    if (settings() === null) return false;
+    if (settings() === null) return;
+
     const input = smtpInputOf(drafts);
-    return commitServiceCall(
+    await commitServiceCall(
       () => settingsApi.saveSmtp(input),
       () => {
         const current = settings();
@@ -155,7 +157,7 @@ export const saveSmtp = (
 
 export const removeSmtpPassword = (
   setDrafts: StoreSetter<SettingsDrafts>
-): Promise<boolean> =>
+): Promise<void> =>
   runSave('smtp-password', () =>
     commitServiceCall(
       () => settingsApi.deleteSmtpPassword(),
@@ -175,7 +177,7 @@ export const removeSmtpPassword = (
 
 export const removeSmtp = (
   setDrafts: StoreSetter<SettingsDrafts>
-): Promise<boolean> =>
+): Promise<void> =>
   runSave('smtp', () =>
     commitServiceCall(
       () => settingsApi.deleteSmtp(),

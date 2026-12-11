@@ -218,7 +218,7 @@ it('does not let a failed bulk request overwrite a newer toggle on a row', async
   expect(state.articleById(uuid(1018))?.read).toBe(false);
 
   bulkReq.reject(new ctx.api.ApiError('SavedPageRepositoryError', 500));
-  await expect(toggling).resolves.toBe(true);
+  await toggling;
   solid.flush();
 
   expect(state.rowIds().map((id) => state.articleById(id)?.read)).toEqual([

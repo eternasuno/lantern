@@ -118,8 +118,7 @@ func nodeAttr(node *html.Node, key string) string {
 	return ""
 }
 
-func renderChapter(ch chapterInput, index int, rewrites map[string]string, locale bookLocale) ([]byte, bool) {
-	title := chapterTitle(ch.article, locale)
+func renderChapter(ch chapterInput, index int, title string, rewrites map[string]string, locale bookLocale) ([]byte, bool) {
 	tocLink := `<a href="../` + navHref + `#` + tocEntryID(index) + `">` + locale.toc + `</a>`
 
 	cw := chapterWriter{
@@ -139,7 +138,9 @@ func renderChapter(ch chapterInput, index int, rewrites map[string]string, local
 	cw.writeChildren(ch.root)
 	cw.out.WriteString("</div>\n<p class=\"article-nav\">" + tocLink)
 	if articleURL := strings.TrimSpace(ch.article.URL); articleURL != "" {
-		cw.out.WriteString(" · <a href=\"" + escapeXMLAttr(articleURL) + "\">" + locale.originalLink + "</a>")
+		cw.out.WriteString(" · <a")
+		writeXMLAttr(&cw.out, "href", articleURL)
+		cw.out.WriteString(">" + locale.originalLink + "</a>")
 	}
 
 	cw.out.WriteString("</p>\n</body>\n</html>\n")
@@ -167,14 +168,6 @@ func writeChapterMeta(out *strings.Builder, article domain.KindleArticle, tocLin
 
 	parts = append(parts, tocLink)
 	out.WriteString("<p class=\"article-meta\">" + strings.Join(parts, " · ") + "</p>\n")
-}
-
-func chapterTitle(article domain.KindleArticle, locale bookLocale) string {
-	if title := strings.TrimSpace(article.Title); title != "" {
-		return title
-	}
-
-	return locale.untitled
 }
 
 func (cw *chapterWriter) writeChildren(parent *html.Node) {
@@ -388,13 +381,6 @@ func writeEscapedAttr(out xmlWriter, text string) {
 func escapeXMLText(text string) string {
 	var out strings.Builder
 	writeEscapedText(builderXMLWriter{sb: &out}, text)
-
-	return out.String()
-}
-
-func escapeXMLAttr(text string) string {
-	var out strings.Builder
-	writeEscapedAttr(builderXMLWriter{sb: &out}, text)
 
 	return out.String()
 }

@@ -24,12 +24,12 @@ type payloadScan struct {
 func (p *Parser) parseXMLFeed(payload []byte, base *url.URL, limits feedLimits) (domain.ParsedFeed, error) {
 	feedType := gofeed.DetectFeedType(bytes.NewReader(payload))
 	if feedType != gofeed.FeedTypeRSS && feedType != gofeed.FeedTypeAtom {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, errors.New("unsupported feed format"))
+		return domain.ParsedFeed{}, errors.New("unsupported feed format")
 	}
 
 	scan, err := validateXMLPayload(payload, limits.maxItems)
 	if err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	budget := byteBudget{remaining: limits.maxOutputBytes}
@@ -46,7 +46,7 @@ type xmlPayloadValidator struct {
 	itemCount    int
 	depth        int
 	inChannel    bool
-	entryDepth   int
+	inEntry      bool
 	summaryFound bool
 	contentFound bool
 }
@@ -165,7 +165,7 @@ func (v *xmlPayloadValidator) setRoot(name string) error {
 
 func (v *xmlPayloadValidator) trackAtomEntry(element xml.StartElement) {
 	if v.isNewAtomEntry(element) {
-		v.entryDepth = v.depth
+		v.inEntry = true
 		v.summaryFound = false
 		v.contentFound = false
 		v.scan.summaryTypes = append(v.scan.summaryTypes, "")
@@ -175,37 +175,34 @@ func (v *xmlPayloadValidator) trackAtomEntry(element xml.StartElement) {
 	}
 
 	if v.isEntrySummary(element) {
-		v.scan.summaryTypes[len(v.scan.summaryTypes)-1] = xmlAttributeValue(element, "type")
+		v.scan.summaryTypes[len(v.scan.summaryTypes)-1] = xmlTypeAttribute(element)
 		v.summaryFound = true
 
 		return
 	}
 
 	if v.isEntryContent(element) {
-		v.scan.contentTypes[len(v.scan.contentTypes)-1] = xmlAttributeValue(element, "type")
+		v.scan.contentTypes[len(v.scan.contentTypes)-1] = xmlTypeAttribute(element)
 		v.contentFound = true
 	}
 }
 
 func (v *xmlPayloadValidator) isNewAtomEntry(element xml.StartElement) bool {
-	return strings.EqualFold(v.scan.root, "feed") && v.depth == 2 && v.entryDepth == 0 && isAtomElement(element.Name, "entry")
+	return strings.EqualFold(v.scan.root, "feed") && v.depth == 2 && isAtomElement(element.Name, "entry")
 }
 
 func (v *xmlPayloadValidator) isEntrySummary(element xml.StartElement) bool {
-	return v.entryDepth == 2 && v.depth == 3 && !v.summaryFound && isAtomElement(element.Name, "summary")
+	return v.inEntry && v.depth == 3 && !v.summaryFound && isAtomElement(element.Name, "summary")
 }
 
 func (v *xmlPayloadValidator) isEntryContent(element xml.StartElement) bool {
-	return v.entryDepth == 2 && v.depth == 3 && !v.contentFound && isAtomElement(element.Name, "content")
+	return v.inEntry && v.depth == 3 && !v.contentFound && isAtomElement(element.Name, "content")
 }
 
 func (v *xmlPayloadValidator) handleEnd() {
 	if v.depth == 2 {
 		v.inChannel = false
-	}
-
-	if v.depth == v.entryDepth {
-		v.entryDepth = 0
+		v.inEntry = false
 	}
 
 	v.depth--
@@ -230,9 +227,9 @@ func validateRootElement(name string) error {
 	return fmt.Errorf("unsupported xml root element %q", name)
 }
 
-func xmlAttributeValue(element xml.StartElement, key string) string {
+func xmlTypeAttribute(element xml.StartElement) string {
 	for _, attr := range element.Attr {
-		if attr.Name.Space == "" && attr.Name.Local == key {
+		if attr.Name.Space == "" && attr.Name.Local == "type" {
 			return attr.Value
 		}
 	}

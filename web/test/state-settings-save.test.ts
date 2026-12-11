@@ -18,7 +18,7 @@ it('saves retention and clears the dirty state', async () => {
   solid.flush();
 
   vi.mocked(api.settingsApi.updateRetention).mockResolvedValueOnce(undefined);
-  await expect(state.saveRetention(fixture.drafts)).resolves.toBe(true);
+  await state.saveRetention(fixture.drafts.retention);
   solid.flush();
 
   expect(api.settingsApi.updateRetention).toHaveBeenCalledWith(50);
@@ -37,7 +37,7 @@ describe('retention failure', () => {
     fixture.setDrafts((d) => ({ ...d, retention: '1e3' }));
     solid.flush();
 
-    await expect(state.saveRetention(fixture.drafts)).resolves.toBe(false);
+    await state.saveRetention(fixture.drafts.retention);
     expect(api.settingsApi.updateRetention).not.toHaveBeenCalled();
     expect(state.settings()?.retention).toBe(100);
   });
@@ -51,7 +51,7 @@ describe('retention failure', () => {
     vi.mocked(api.settingsApi.updateRetention).mockRejectedValueOnce(
       new api.ApiError('FeedItemBudgetExceeded', 400)
     );
-    await expect(state.saveRetention(fixture.drafts)).resolves.toBe(false);
+    await state.saveRetention(fixture.drafts.retention);
     solid.flush();
 
     expect(state.settings()?.retention).toBe(100);
@@ -75,9 +75,7 @@ it('reports an invalid Browserless URL and keeps the saved settings', async () =
   vi.mocked(api.settingsApi.saveBrowserless).mockRejectedValueOnce(
     new api.ApiError('InvalidBrowserlessSetting', 400)
   );
-  await expect(
-    state.saveBrowserless(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(false);
+  await state.saveBrowserless(fixture.drafts, fixture.setDrafts);
   solid.flush();
 
   expect(api.settingsApi.saveBrowserless).toHaveBeenCalledWith({
@@ -104,7 +102,7 @@ it('prevents an old in-flight save from releasing a newer session lock', async (
   vi.mocked(api.settingsApi.updateRetention).mockReturnValueOnce(
     oldRequest.promise
   );
-  const oldSave = state.saveRetention(fixture.drafts);
+  const oldSave = state.saveRetention(fixture.drafts.retention);
   solid.flush();
   expect(state.savingAction()).toBe('retention');
 
@@ -126,14 +124,14 @@ it('prevents an old in-flight save from releasing a newer session lock', async (
   expect(state.savingAction()).toBe('browserless');
 
   oldRequest.resolve();
-  await expect(oldSave).resolves.toBe(false);
+  await oldSave;
   solid.flush();
   expect(state.isSaving()).toBe(true);
   expect(state.savingAction()).toBe('browserless');
   expect(state.settings()?.retention).toBe(100);
 
   newRequest.resolve();
-  await expect(newSave).resolves.toBe(true);
+  await newSave;
   solid.flush();
   expect(state.isSaving()).toBe(false);
   expect(state.savingAction()).toBeNull();

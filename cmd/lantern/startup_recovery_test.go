@@ -57,7 +57,7 @@ func TestRecoverStartupStateRecoversRunningWork(t *testing.T) {
 	}
 
 	recoveredAt := startedAt.Add(time.Minute)
-	if err := recoverStartupState(ctx, store, func() time.Time { return recoveredAt }); err != nil {
+	if err := recoverStartupState(ctx, store, recoveredAt); err != nil {
 		t.Fatalf("recoverStartupState() error = %v", err)
 	}
 

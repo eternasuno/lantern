@@ -14,10 +14,10 @@ interface FieldExtras {
   class?: string;
 }
 
-export type InputProps = FieldExtras &
+type InputProps = FieldExtras &
   Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'class' | 'aria-describedby'>;
 
-export type SelectProps = Omit<FieldExtras, 'error' | 'containerClass'> &
+type SelectProps = Omit<FieldExtras, 'error' | 'containerClass'> &
   Omit<
     JSX.SelectHTMLAttributes<HTMLSelectElement>,
     'class' | 'children' | 'aria-describedby'

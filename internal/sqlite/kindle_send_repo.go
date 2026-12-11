@@ -29,7 +29,7 @@ func (r *KindleSendRepo) RecoverRunningOnStartup(ctx context.Context, now time.T
 			ctx,
 			`UPDATE kindle_send SET status = 'failed', error = ?, finished_at = ? WHERE status = 'running'`,
 			"server restarted while send was in progress",
-			timeToMillis(now),
+			now.UnixMilli(),
 		)
 		if err != nil {
 			return err
@@ -138,7 +138,7 @@ func claimDueSendInTx(ctx context.Context, tx *sql.Tx, sendID string, now time.T
 		return domain.ClaimedKindleSend{}, err
 	}
 
-	nextSendAt := timeToMillis(domain.NextKindleOccurrence(schedule, loc, now))
+	nextSendAt := domain.NextKindleOccurrence(schedule, loc, now).UnixMilli()
 	if _, err := tx.ExecContext(ctx, `UPDATE kindle_schedule SET next_send_at = ? WHERE setting_id = 1`, nextSendAt); err != nil {
 		return domain.ClaimedKindleSend{}, err
 	}
@@ -172,7 +172,7 @@ func startKindleSendInTx(ctx context.Context, tx *sql.Tx, settings domain.Settin
 		created.ID,
 		string(created.Trigger),
 		string(created.Status),
-		timeToMillis(created.StartedAt),
+		created.StartedAt.UnixMilli(),
 	); err != nil {
 		return domain.ClaimedKindleSend{}, err
 	}
@@ -336,7 +336,7 @@ func (r *KindleSendRepo) CompleteSend(ctx context.Context, sendID string, status
 			`UPDATE kindle_send SET status = ?, error = ?, finished_at = ? WHERE id = ?`,
 			string(status),
 			summary,
-			timeToMillis(finishedAt),
+			finishedAt.UnixMilli(),
 			sendID,
 		)
 		if err != nil {

@@ -2,7 +2,6 @@ package fetcher
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -60,7 +59,6 @@ type browserlessUnblockResponse struct {
 
 type Config struct {
 	AllowPrivateNetwork bool
-	MaxBodyBytes        int64
 }
 
 type Client struct {
@@ -88,7 +86,7 @@ func newWithDialer(cfg Config, newDialer dialerFactory) *Client {
 	return &Client{
 		httpClient:        newHTTPClient(cfg.AllowPrivateNetwork, newDialer),
 		browserlessClient: newBrowserlessClient(newDialer),
-		maxBodyBytes:      cmp.Or(cfg.MaxBodyBytes, defaultMaxBodyBytes),
+		maxBodyBytes:      defaultMaxBodyBytes,
 	}
 }
 

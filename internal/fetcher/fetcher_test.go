@@ -301,7 +301,9 @@ func TestFetchBoundaries(t *testing.T) {
 			t.Run(kind+"/"+scenario, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					server := serveHTTP(t, publicTestAddress, handler)
-					client := newTestClient(t, Config{MaxBodyBytes: 4}, server)
+					client := newTestClient(t, Config{}, server)
+					client.maxBodyBytes = 4
+
 					target := strings.Replace(server.URL, "http://", "http://user:secret@", 1) + "/" + scenario
 					var err error
 					switch kind {

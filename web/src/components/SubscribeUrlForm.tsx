@@ -1,7 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { t } from '../i18n';
-import { Input } from '../ui';
-import { DialogActions } from './DialogActions';
+import { SingleFieldFormBody } from './SingleFieldFormBody';
 import { useSubscribeFieldFocus } from './useSubscribeFieldFocus';
 
 interface SubscribeUrlFormProps {
@@ -26,20 +25,15 @@ export function SubscribeUrlForm(props: SubscribeUrlFormProps): JSX.Element {
         props.onSubmit();
       }}
     >
-      <Input
-        ref={fieldRef}
+      <SingleFieldFormBody
+        inputRef={fieldRef}
         type="url"
-        required
         label={t('feeds.feedUrlLabel')}
         placeholder={t('feeds.feedUrlPlaceholder')}
         value={props.url}
-        disabled={props.busy}
         error={props.error}
-        onInput={(event) => props.onUrl(event.currentTarget.value)}
-      />
-      <DialogActions
+        onInput={props.onUrl}
         busy={props.busy}
-        cancelLabel={t('common.cancel')}
         submitLabel={t(
           props.previewing ? 'feeds.previewing' : 'feeds.previewSubmit'
         )}

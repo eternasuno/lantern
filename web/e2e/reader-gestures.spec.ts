@@ -1,5 +1,6 @@
 import { type CDPSession, expect, type Page, test } from '@playwright/test';
 import { APP_URL, FIXTURE_URL } from './env';
+import { seedFeed } from './helpers';
 
 test.use({
   hasTouch: true,
@@ -71,14 +72,10 @@ const openFirstArticle = async (page: Page) => {
 };
 
 test.beforeAll(async ({ request }) => {
-  const response = await request.post('/api/feeds', {
-    data: {
-      url: `${FIXTURE_URL}/feeds/gesture-notes.xml`,
-      title: 'Gesture Notes',
-    },
-    headers: { Origin: APP_URL },
+  const response = await seedFeed(request, {
+    url: `${FIXTURE_URL}/feeds/gesture-notes.xml`,
+    title: 'Gesture Notes',
   });
-  expect(response.status()).toBe(201);
   const { item } = await response.json();
   feedListURL = `${APP_URL}/feed/${item.id}?all`;
 });

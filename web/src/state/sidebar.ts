@@ -74,14 +74,11 @@ function loadSidebarCollapsed(): boolean {
   return getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
 }
 
-export const setSidebarCollapsedState = (collapsed: boolean): void => {
+export const toggleSidebarCollapse = (): void => {
+  const collapsed = !sidebarCollapsed();
   setSidebarCollapsed(collapsed);
   setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(collapsed));
   flush();
-};
-
-export const toggleSidebarCollapse = (): void => {
-  setSidebarCollapsedState(!sidebarCollapsed());
 };
 
 // Derived helpers stay plain accessors: they read the reactive signals and are recomputed only
