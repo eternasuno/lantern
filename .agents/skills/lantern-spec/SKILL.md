@@ -15,12 +15,13 @@ Read this file plus the domain file(s) the change touches:
 | --- | --- | --- |
 | [auth.md](auth.md) | Single-password authentication & sessions | `/login`, session cookie, sign-out, auth middleware |
 | [library.md](library.md) | Library shell, scopes, ID snapshots, read state, toasts | layout, sidebar, article list, unread filter, marking read, URL sync |
-| [later.md](later.md) | Saved pages (`稍后阅读`), rules `SP-` | adding links, bookmarklet `/save`, saving feed items, removing pages |
+| [later.md](later.md) | Saved pages (`稍后阅读`), rules `SP-` | adding links, saving feed items, removing pages |
 | [feeds.md](feeds.md) | Feeds, items & OPML, rules `FD-` | preview, subscribe, unsubscribe, item lists, unread counts, extraction, OPML |
 | [feeds-refresh.md](feeds-refresh.md) | Background refresh & parser (`FD-PARSE`, `FD-SEL`, `FD-SYNC`, `FD-SCHED`) | feed fetching, parsing, retention pruning, scheduler |
 | [folders.md](folders.md) | Folders (`目录`), rules `FD-FOLDER`, `FD-MOVE` | creating, renaming, deleting folders, moving feeds, folder scope |
 | [reader.md](reader.md) | Reader pane, rules `RD-` | content display, extracted view, embedded iframe, prev/next navigation |
-| [settings.md](settings.md) | Settings, rules `SET-` | retention, Browserless fallback, OPML/bookmarklet UI, Kindle configuration |
+| [settings.md](settings.md) | Settings, rules `SET-` | retention, Browserless fallback, OPML UI, Kindle configuration |
+| [external-api.md](external-api.md) | External API & API tokens, rules `EX-` | `/external/api/*`, Bearer token auth, token management section |
 | [kindle.md](kindle.md) | Send to Kindle, rules `KD-` | EPUB 3 generation, splitting, SMTP mailing, daily schedule |
 
 ## Routes
@@ -31,7 +32,6 @@ Every scope and open article has its own URL so reloads and browser history rest
 | --- | --- |
 | `/` | redirects to `/all` (the library home; unknown paths and invalid `?next` fall back there too) |
 | `/login` | password sign-in page (public) |
-| `/save` | quick-save landing route for `#url=...` (requires session, strips draft into memory, and redirects back after login) |
 | `/later`, `/later/:pageId` | saved pages; with `:pageId`, that page open in the reader |
 | `/all`, `/all/:itemId` | all feed items |
 | `/feed/:feedId`, `/feed/:feedId/:itemId` | one feed's items |
@@ -44,6 +44,7 @@ Every scope and open article has its own URL so reloads and browser history rest
 ## API & Client Conventions
 
 - **JSON over `/api/*`**: all endpoints (except `/api/auth/login`, `/api/auth/logout`, `/api/auth/session`, `/healthz`) require a valid session cookie; missing/invalid session answers `401` with `{ "error": "Unauthorized" }`.
+- **External API `/external/api/*`**: authenticated only by `Authorization: Bearer <token>` (never the session cookie), exempt from the CSRF origin check, same error format ([external-api.md](external-api.md)).
 - **CSRF protection**: every state-changing `/api/*` request (`POST`, `PUT`, `PATCH`, `DELETE`) must carry an `Origin` (or `Referer`) matching `APP_URL`'s origin; missing or mismatched origin answers `403` with `{ "error": "Forbidden" }`.
 - **Error format**: `{ "error": "<ErrorCode>" }` with semantic HTTP status (`400` validation/decode, `404` missing required target, `409` duplicate, `422` upstream/extraction/mail failure, `429` rate limit, `500` storage/internal failure). Backend emits codes only; client maps `<ErrorCode>` to the active locale (`zh-CN` / `en`) in one dictionary. Secrets never appear in responses or logs.
 - **Optional fields & JSON `null`**: absent optional fields are omitted in JSON. The only explicit `null` values in JSON are `{ "item": null }` on missing single-item `GET` / lookup endpoints, and `{ "folderId": null }` when moving a feed to top level. Dates are RFC 3339 / ISO 8601 UTC strings.
@@ -77,7 +78,7 @@ Every scope and open article has its own URL so reloads and browser history rest
 - `CM-FETCH-3`: Nothing is saved if fetch, parse, extraction, or empty-content check fails.
 
 ### CM-PWA — Installable App
-- `CM-PWA-1`: The SPA is an installable PWA named `Lantern` (`web/public/manifest.webmanifest`, standalone display, icons incl. maskable). `web/public/sw.js` (registered in production builds only, with a build-generated precache manifest and `lantern-<hash>` cache name covering the manifest and `sw.js` source injected by `web/vite.config.ts`) atomically precaches only public shell/assets (`/`, hashed `/assets/*`, icons, `manifest.webmanifest`) during `install` (`credentials: 'omit'`, `redirect: 'error'`, `response.ok && response.type === 'basic' && !response.redirected`), deleting any partial cache and failing the install on error, allows updates to wait until the previous worker has no clients, prunes obsolete `lantern-*` caches and claims clients on `activate`, serves only exact manifest pathnames without query strings cache-first from that build cache (bypassing query-string variants and non-manifest paths), and uses network-first with cached-shell fallback for navigation; it never intercepts `/api/*`, `/healthz`, non-GET, or cross-origin requests, so authenticated data is never cached. Offline navigation falls back to the cached shell, which then shows the normal network-error state.
+- `CM-PWA-1`: The SPA is an installable PWA named `Lantern` (`web/public/manifest.webmanifest`, standalone display, icons incl. maskable). `web/public/sw.js` (registered in production builds only, with a build-generated precache manifest and `lantern-<hash>` cache name covering the manifest and `sw.js` source injected by `web/vite.config.ts`) atomically precaches only public shell/assets (`/`, hashed `/assets/*`, icons, `manifest.webmanifest`) during `install` (`credentials: 'omit'`, `redirect: 'error'`, `response.ok && response.type === 'basic' && !response.redirected`), deleting any partial cache and failing the install on error, allows updates to wait until the previous worker has no clients, prunes obsolete `lantern-*` caches and claims clients on `activate`, serves only exact manifest pathnames without query strings cache-first from that build cache (bypassing query-string variants and non-manifest paths), and uses network-first with cached-shell fallback for navigation; it never intercepts `/api/*`, `/external/api/*`, `/healthz`, non-GET, or cross-origin requests, so authenticated data is never cached. Offline navigation falls back to the cached shell, which then shows the normal network-error state.
 - `CM-PWA-2`: Static files outside `/assets/` (including `sw.js` and `manifest.webmanifest`) are served `Cache-Control: no-cache`; `.webmanifest` is served as `application/manifest+json`.
 
 ## Shared Messages & Localization (`CM-I18N`)

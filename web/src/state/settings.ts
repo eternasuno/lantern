@@ -38,7 +38,7 @@ export {
 } from './settings-store';
 
 const sectionDraftPatch = (
-  section: SettingsSection,
+  section: Exclude<SettingsSection, 'api'>,
   loaded: Settings
 ): Partial<SettingsDrafts> => {
   switch (section) {
@@ -63,7 +63,7 @@ export const resetSectionDraft = (
   setDrafts: StoreSetter<SettingsDrafts>,
   loaded: Settings | null = settings()
 ): void => {
-  if (loaded === null) return;
+  if (loaded === null || section === 'api') return;
 
   const patch = sectionDraftPatch(section, loaded);
   setDrafts((draft) => ({ ...draft, ...patch }));
@@ -131,6 +131,8 @@ export const isSectionDirty = (
       return kindleDirty(drafts, loaded.kindle);
     case 'services':
       return servicesDirty(drafts, loaded);
+    case 'api':
+      return false;
   }
 };
 

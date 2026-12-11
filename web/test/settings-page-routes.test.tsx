@@ -71,7 +71,7 @@ const confirmPair = () =>
     .mockReturnValueOnce(false)
     .mockReturnValueOnce(true);
 
-it('settings: mounts 3 sections, renders Kindle history, and guards edits', async () => {
+it('settings: renders Kindle history and guards edits', async () => {
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const { container, history } = await mountSettings();
   expect(container.textContent).toContain('已发送 3 篇（1 封邮件）');

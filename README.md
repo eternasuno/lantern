@@ -2,7 +2,7 @@
 
 A lightweight, single-user, self-hosted RSS reader and read-later app with Send-to-Kindle.
 
-- **Read later**: save a URL (or use the bookmarklet) and read a cleaned-up version of the article.
+- **Read later**: save a URL (in the app or through the external API) and read a cleaned-up version of the article.
 - **Feeds**: RSS / Atom / RDF / JSON Feed, single-level folders, OPML import/export, per-feed sort order and default view, automatic pruning to the latest N articles per feed.
 - **Unread filter**: the open article stays in the list after you read it, even if you reload the page.
 - **Send to Kindle**: bundle unread articles into EPUB 3 (split at 20 MiB) and mail them over SMTP daily or on demand.
@@ -66,6 +66,15 @@ Without devenv, run `pnpm --dir web dev` and `APP_PASSWORD=dev-password APP_URL=
 
 Development variables live in `secretspec.toml` (values in the gitignored `.env`). Inside the devenv shell, `check` runs golangci-lint and the web typecheck/lint, and `tests` runs the Go (race) and web tests. End-to-end tests are opt-in: `devenv --profile e2e shell` adds a headless browser and the `e2e` command, which builds the app and runs the Playwright tests. Without devenv, install the browser once with `pnpm --dir web exec playwright install --only-shell chromium`.
 
-## Quick-save bookmarklet
+## External API
 
-In **Settings → Articles & feeds**, copy the bookmarklet to your bookmarks bar, or open `<APP_URL>/save#url=<encoded_url>`.
+Generate a token in **Settings → API** (up to 20; each token is shown once). Scripts, iOS Shortcuts, or browser extensions can then add a link to Read Later:
+
+```sh
+curl -X POST <APP_URL>/external/api/saved-pages \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/post"}'
+```
+
+It answers `201` with the saved page, `409` if the URL is already saved, and `401` for a missing or revoked token.

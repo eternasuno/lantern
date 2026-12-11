@@ -3,7 +3,7 @@ import { createUniqueId } from 'solid-js';
 import { feedsApi } from '../api';
 import { t } from '../i18n';
 import { parseRetentionDraft, saveRetention, savingAction } from '../state';
-import { Button, Icon, Input, SettingsGroup, SettingsRow } from '../ui';
+import { Button, Input, SettingsGroup, SettingsRow } from '../ui';
 import { useOpmlImport } from './importOpml';
 import { controlsDisabled, type SettingsDraftProps } from './settingsHelpers';
 
@@ -84,34 +84,12 @@ function OpmlGroup(): JSX.Element {
   );
 }
 
-function BookmarkletGroup(): JSX.Element {
-  const href = (): string =>
-    `javascript:location.href='${window.location.origin}/save#url='+encodeURIComponent(location.href)`;
-
-  return (
-    <SettingsGroup title={t('settings.bookmarkletHeading')}>
-      <SettingsRow description={t('settings.bookmarkletHint')}>
-        <a
-          class="btn btn-sm cursor-grab border-dashed border-base-content/30 bg-base-100 active:cursor-grabbing"
-          href={href()}
-          draggable="true"
-          onClick={(event) => event.preventDefault()}
-        >
-          <Icon name="bookmark" size={16} class="text-brand" />
-          {t('settings.bookmarkletLabel')}
-        </a>
-      </SettingsRow>
-    </SettingsGroup>
-  );
-}
-
-/** `settings.md:18`: articles & subscriptions: retention, OPML import/export, and the save bookmarklet. */
+/** `settings.md:18`: articles & subscriptions: retention and OPML import/export. */
 export function ArticlesSection(props: SettingsDraftProps): JSX.Element {
   return (
     <div class="flex flex-col gap-6">
       <RetentionGroup drafts={props.drafts} setDrafts={props.setDrafts} />
       <OpmlGroup />
-      <BookmarkletGroup />
     </div>
   );
 }

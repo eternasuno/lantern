@@ -37,6 +37,7 @@ type Store struct {
 	savedPages  *SavedPageRepo
 	settings    *SettingRepo
 	kindleSends *KindleSendRepo
+	apiTokens   *APITokenRepo
 }
 
 func Open(ctx context.Context, dbPath string) (*Store, error) {
@@ -119,6 +120,7 @@ func initialize(ctx context.Context, writeDB *sql.DB, readDSN, dbPath string) (*
 	store.savedPages = &SavedPageRepo{read: readDB, write: writeDB}
 	store.settings = &SettingRepo{read: readDB, write: writeDB}
 	store.kindleSends = &KindleSendRepo{read: readDB, write: writeDB}
+	store.apiTokens = &APITokenRepo{read: readDB, write: writeDB}
 
 	return store, nil
 }
@@ -185,6 +187,10 @@ func (s *Store) SavedPages() *SavedPageRepo {
 
 func (s *Store) Settings() *SettingRepo {
 	return s.settings
+}
+
+func (s *Store) APITokens() *APITokenRepo {
+	return s.apiTokens
 }
 
 func (s *Store) KindleSends() *KindleSendRepo {

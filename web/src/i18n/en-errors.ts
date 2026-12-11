@@ -49,4 +49,8 @@ export const enErrors: typeof zhErrors = {
   KindleNotConfigured: 'Configure SMTP and your Kindle email address first.',
   KindleSendInProgress:
     'A send is already in progress. Please try again later.',
+  InvalidAPITokenName: 'Enter a name of 1–64 characters.',
+  APITokenLimitExceeded: 'You can create up to 20 tokens.',
+  APITokenRepositoryError:
+    'API tokens are temporarily unavailable. Please try again later.',
 };

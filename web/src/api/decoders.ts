@@ -1,4 +1,5 @@
 import type {
+  ApiToken,
   Feed,
   FeedItem,
   FeedItemGroup,
@@ -247,6 +248,31 @@ export const decodeSettings: Decoder<Settings> = (payload, status) => {
 
   return payload as unknown as Settings;
 };
+
+const isApiToken = (value: unknown): value is ApiToken =>
+  isRecord(value) &&
+  isUuidV7(value.id) &&
+  isString(value.name) &&
+  isString(value.createdAt);
+
+const tokenMetadata = ({ id, name, createdAt }: ApiToken): ApiToken => ({
+  id,
+  name,
+  createdAt,
+});
+
+export const decodeApiTokens: Decoder<Array<ApiToken>> = (payload, status) =>
+  decodeField('items', isArrayOf(isApiToken))(payload, status).map(
+    tokenMetadata
+  );
+
+export const decodeCreatedApiToken: Decoder<{
+  item: ApiToken;
+  token: string;
+}> = (payload, status) => ({
+  item: tokenMetadata(decodeField('item', isApiToken)(payload, status)),
+  token: decodeField('token', isNonEmptyString)(payload, status),
+});
 
 export const isKindleSendRecord: TypeGuard<KindleSendRecord> = (
   value

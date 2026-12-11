@@ -36,4 +36,7 @@ export const zhErrors = {
   SettingRepositoryError: '暂时无法访问设置，请稍后重试',
   KindleNotConfigured: '请先配置 SMTP 和 Kindle 接收邮箱',
   KindleSendInProgress: '正在发送，请稍后再试',
+  InvalidAPITokenName: '请输入 1–64 个字符的名称',
+  APITokenLimitExceeded: '最多只能创建 20 个 Token',
+  APITokenRepositoryError: '暂时无法访问 API Token，请稍后重试',
 };

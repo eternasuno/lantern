@@ -167,6 +167,12 @@ export interface Settings {
   kindle?: KindleSettingsView;
 }
 
+export type ApiToken = {
+  id: string;
+  name: string;
+  createdAt: string;
+};
+
 export interface KindleSendRecord {
   id: string;
   trigger: KindleTrigger;

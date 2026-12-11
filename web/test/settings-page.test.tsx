@@ -44,7 +44,8 @@ const sendsCalls = (): number =>
 
 it('marks exactly one settings section as current when navigating', async () => {
   const { container } = await mountSettings();
-  const names = ['文章与订阅', 'Kindle', '外部服务'];
+  vi.mocked(harness.api.settingsApi.listTokens).mockResolvedValue([]);
+  const names = ['文章与订阅', 'Kindle', '外部服务', 'API'];
   expect(
     Array.from(container.querySelectorAll('nav button'), (b) => b.textContent)
   ).toEqual(names);

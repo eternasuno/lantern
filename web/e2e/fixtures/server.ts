@@ -67,6 +67,7 @@ const pages: Record<string, Article> = Object.fromEntries(
   [
     ...Object.values(feeds).flatMap((feed) => feed.articles),
     article('slow-reading', 'The Art of Slow Reading'),
+    article('external-api', 'Saved Through The External API'),
   ].map((entry) => [entry.slug, entry])
 );
 

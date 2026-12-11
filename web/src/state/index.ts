@@ -11,5 +11,6 @@ export * from './session';
 export * from './settings';
 export * from './settings-kindle';
 export * from './settings-services';
+export * from './settings-tokens';
 export * from './sidebar';
 export * from './viewport';

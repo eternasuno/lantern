@@ -86,6 +86,8 @@ self.addEventListener('fetch', (event) => {
   if (
     url.pathname === '/api' ||
     url.pathname.startsWith('/api/') ||
+    url.pathname === '/external/api' ||
+    url.pathname.startsWith('/external/api/') ||
     url.pathname === '/healthz'
   ) {
     return;

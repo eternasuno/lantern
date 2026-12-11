@@ -1,11 +1,11 @@
 # Saved Pages (`稍后阅读`)
 
-Independent read-later pages added via URL, browser bookmarklet, or copied from a feed item.
+Independent read-later pages added via URL (in the app or through the external API, `EX-SAVE-1`), or copied from a feed item.
 
 ## Rules
 
 - `SP-ID-1`: Saved pages are unique per normalized URL (`CM-URL`). Saving a feed item copies its metadata/content into a new unread saved page; subsequent edits, retention pruning, or unsubscribing on the feed side never affect the saved page.
-- `SP-ADD-1`: Adding a URL checks duplicates by normalized URL before fetching (`CM-FETCH-1`). No save entry point navigates. On duplicate (`409 SavedPageAlreadyExists`), every entry point (dialog, `/save`, feed item) shows toast `该文章已在稍后阅读中` instead of an error and stays where it is.
+- `SP-ADD-1`: Adding a URL checks duplicates by normalized URL before fetching (`CM-FETCH-1`). No save entry point navigates. On duplicate (`409 SavedPageAlreadyExists`), every in-app entry point (dialog, feed item) shows toast `该文章已在稍后阅读中` instead of an error and stays where it is.
 - `SP-ADD-2`: Stored `url` is the submitted normalized URL (not a redirect target). Fetch/extract failure or empty content saves nothing.
 - `SP-SAVE-1`: Saving a feed item reuses `extractedContent`, else feed `content`, and fetches (`CM-FETCH-1`) only when the item has neither. Missing item fails `404 FeedItemNotFound`; an item without a URL fails `400 FeedItemUrlMissing` (saved pages require a URL).
 - `SP-LIST-1`: The saved-page snapshot is a flat list of IDs in `id DESC` order (`CM-PAGE-1`). In an active `稍后阅读` list, prepend the newly saved page’s ID, deduplicate by ID, and cache its record.
@@ -16,7 +16,6 @@ Independent read-later pages added via URL, browser bookmarklet, or copied from 
 ## Interface
 
 - **Add dialog (`新增文章链接`)**: triggered from `稍后阅读` row/list menu or empty state; requires `http`/`https` URL. Shows `添加中…` while fetching; on success closes, shows `文章已添加`, and stays on the current page (the new unread page is prepended when `稍后阅读` is the active list); on duplicate closes with `该文章已在稍后阅读中`.
-- **Bookmarklet quick-save (`/save#url=...`)**: does **not** mutate state automatically on `GET` (preventing external link-based CSRF). Instead, it consumes the URL from `#url=` into tab-scoped in-memory state, strips it from the address bar via `history.replaceState`, and pre-fills an editable URL form with a focused `确认保存` submit button (Enter or one click invokes `POST /api/saved-pages`). On success it shows toast `文章已添加` and clears the form, on duplicate (`409 SavedPageAlreadyExists`) it shows toast `该文章已在稍后阅读中`, staying on `/save` in both cases; other failures show inline for retry/editing. If the session is missing or expires during submit, `401 Unauthorized` redirects to `/login?next=%2Fsave` without copying the target URL into `?next` and keeps the draft in memory until returning to `/save`.
 - **Feed item reader header**: `保存到稍后阅读` button saves the open item without navigating away (`已保存到稍后阅读`).
 - **Delete**: `删除` in the saved-page reader overflow menu asks `window.confirm` before deleting and returning to `/later`.
 
@@ -53,13 +52,13 @@ Independent read-later pages added via URL, browser bookmarklet, or copied from 
 
 ```gherkin
 Feature: Saved pages
-  Scenario: Adding a link via dialog or /save stays on the current page
-    When I add "https://example.com/post" via the dialog or confirm "/save#url=https%3A%2F%2Fexample.com%2Fpost"
+  Scenario: Adding a link via the dialog stays on the current page
+    When I add "https://example.com/post" via the dialog
     Then toast "文章已添加" appears, the page stays unread, and the URL does not change
 
-  Scenario: Adding an already-saved URL via dialog or /save reports the duplicate
+  Scenario: Adding an already-saved URL via the dialog reports the duplicate
     Given "https://example.com/post" is already saved
-    When I submit "https://example.com/post?utm_source=x" or confirm "/save#url=https%3A%2F%2Fexample.com%2Fpost"
+    When I submit "https://example.com/post?utm_source=x"
     Then no duplicate is created, toast "该文章已在稍后阅读中" appears, and the URL does not change
 
   Scenario: Saving a feed item that has feed content does not fetch the webpage

@@ -51,8 +51,8 @@ it('library route parsing: rejects unknown, incomplete and over-long paths', () 
 });
 
 it('only accepts same-origin relative next paths', () => {
-  expect(state.sanitizeNextPath('/save?url=https%3A%2F%2Fexample.com')).toBe(
-    '/save?url=https%3A%2F%2Fexample.com'
+  expect(state.sanitizeNextPath('/later?query=first%20second')).toBe(
+    '/later?query=first%20second'
   );
   expect(state.sanitizeNextPath(' /later ')).toBe('/later');
   expect(state.sanitizeNextPath('//evil.example')).toBe('/all');

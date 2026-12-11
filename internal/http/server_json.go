@@ -96,6 +96,8 @@ func statusForCode(code domain.ErrorCode) int {
 		domain.ErrInvalidBrowserlessSetting,
 		domain.ErrInvalidSMTPSetting,
 		domain.ErrInvalidKindleSetting,
+		domain.ErrInvalidAPITokenName,
+		domain.ErrAPITokenLimitExceeded,
 		domain.ErrSavedPageLimitExceeded,
 		domain.ErrFeedItemBudgetExceeded,
 		domain.ErrRequestFailed:

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { APP_URL, FIXTURE_URL } from './env';
+import { FIXTURE_URL } from './env';
 
 test('SP: an added link stays put, opens extracted, and saving it again reuses the page', async ({
   page,
@@ -30,8 +30,15 @@ test('SP: an added link stays put, opens extracted, and saving it again reuses t
   ).toBeVisible();
 
   const tracked = `${articleUrl}?utm_source=newsletter`;
-  await page.goto(`/save#url=${encodeURIComponent(tracked)}`);
-  await page.getByRole('button', { name: '确认保存' }).click();
+  await page.goto('/later');
+  await page
+    .getByRole('region', { name: '稍后阅读' })
+    .getByRole('button', { name: '更多操作' })
+    .click();
+  await page.getByRole('menuitem', { name: '新增文章链接' }).click();
+  await dialog.getByLabel('文章链接').fill(tracked);
+  const urlBeforeSubmit = page.url();
+  await dialog.getByRole('button', { name: '添加' }).click();
   await expect(page.getByText('该文章已在稍后阅读中')).toBeVisible();
-  await expect(page).toHaveURL(`${APP_URL}/save`);
+  await expect(page).toHaveURL(urlBeforeSubmit);
 });

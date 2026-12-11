@@ -278,23 +278,20 @@ describe('sidebar polling by route', () => {
   it('starts polling only after SessionGuard verifies auth and stops on unmount', () =>
     verifyLibraryPollingLifecycle(harness));
 
-  it.each(['/settings', '/save'])(
-    'never polls sidebar counts on %s',
-    async (path) => {
-      vi.useFakeTimers();
-      const { history } = harness.mountApp(path);
-      await vi.advanceTimersByTimeAsync(10);
-      harness.modules.solid.flush();
+  it('never polls sidebar counts on /settings', async () => {
+    vi.useFakeTimers();
+    const { history } = harness.mountApp('/settings');
+    await vi.advanceTimersByTimeAsync(10);
+    harness.modules.solid.flush();
 
-      expect(history.get()).toBe(path);
-      const { authApi, feedsApi, foldersApi, savedPagesApi } = harness.api;
-      expect(authApi.getSession).toHaveBeenCalled();
+    expect(history.get()).toBe('/settings');
+    const { authApi, feedsApi, foldersApi, savedPagesApi } = harness.api;
+    expect(authApi.getSession).toHaveBeenCalled();
 
-      await vi.advanceTimersByTimeAsync(180_000);
-      expect(feedsApi.list).not.toHaveBeenCalled();
-      expect(feedsApi.unreadCounts).not.toHaveBeenCalled();
-      expect(foldersApi.list).not.toHaveBeenCalled();
-      expect(savedPagesApi.unreadCount).not.toHaveBeenCalled();
-    }
-  );
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(feedsApi.list).not.toHaveBeenCalled();
+    expect(feedsApi.unreadCounts).not.toHaveBeenCalled();
+    expect(foldersApi.list).not.toHaveBeenCalled();
+    expect(savedPagesApi.unreadCount).not.toHaveBeenCalled();
+  });
 });

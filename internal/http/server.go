@@ -64,6 +64,7 @@ type Config struct {
 	SavedPages  domain.SavedPageRepository
 	Settings    domain.SettingRepository
 	KindleSends domain.KindleSendRepository
+	APITokens   domain.APITokenRepository
 
 	FeedFetcher      domain.FeedFetcher
 	FeedParser       domain.FeedParser
@@ -110,6 +111,7 @@ func (s *server) routes() *http.ServeMux {
 	s.registerSavedPageRoutes(mux)
 	s.registerFeedRoutes(mux)
 	s.registerFolderAndSettingRoutes(mux)
+	s.registerAPITokenRoutes(mux)
 
 	mux.HandleFunc("/api", s.handleAPINotFound)
 	mux.HandleFunc("/api/", s.handleAPINotFound)
