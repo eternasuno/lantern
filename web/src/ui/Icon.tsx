@@ -75,6 +75,7 @@ const SHAPES = {
   circle: [c(12, 12, 7)],
   'circle-filled': [c(12, 12, 7, true)],
   'arrow-left': [p('m12 19-7-7 7-7'), p('M19 12H5')],
+  'arrow-right': [p('m12 5 7 7-7 7'), p('M5 12h14')],
   'external-link': [
     p('M15 3h6v6'),
     p('M10 14 21 3'),

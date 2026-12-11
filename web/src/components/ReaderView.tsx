@@ -16,7 +16,7 @@ import { ReaderArticleHeader, ReaderStoredBody } from './ReaderArticle';
 import { ReaderToolbar } from './ReaderToolbar';
 import { goToAdjacentArticle } from './readerActions';
 import { bindReaderGestures } from './readerGestureBinding';
-import { PULL } from './readerGestures';
+import { PULL, SWIPE } from './readerGestures';
 import type { ReaderNav } from './readerNav';
 
 interface ReaderViewProps {
@@ -92,6 +92,7 @@ type ReaderGestureVisuals = {
   swipeOffset: () => number;
   swipeDragging: () => boolean;
   pull: () => number;
+  paneWidth: () => number;
 };
 
 function useReaderGestures(
@@ -133,18 +134,26 @@ function useReaderGestures(
     { name: 'readerGestureBinding' }
   );
 
-  return { swipeOffset, swipeDragging, pull };
+  return {
+    swipeOffset,
+    swipeDragging,
+    pull,
+    paneWidth: () => scrollRef()?.clientWidth ?? 0,
+  };
 }
 
-function ReaderPullHint(props: { pull: number }): JSX.Element {
-  const ready = () => props.pull >= PULL.threshold;
+function ReaderPullHint(props: {
+  gestures: ReaderGestureVisuals;
+}): JSX.Element {
+  const pull = () => props.gestures.pull();
+  const ready = () => pull() >= PULL.threshold;
 
   return (
-    <Show when={props.pull > 0}>
+    <Show when={pull() > 0}>
       <div
         aria-hidden="true"
         class="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
-        style={{ opacity: Math.min(1, props.pull / PULL.threshold) }}
+        style={{ opacity: Math.min(1, pull() / PULL.threshold) }}
       >
         <div
           class={[
@@ -154,6 +163,44 @@ function ReaderPullHint(props: { pull: number }): JSX.Element {
         >
           <Icon name="chevron-up" size={16} />
           {t(ready() ? 'reader.releaseForNext' : 'reader.pullForNext')}
+        </div>
+      </div>
+    </Show>
+  );
+}
+
+function ReaderSwipeHint(props: {
+  gestures: ReaderGestureVisuals;
+}): JSX.Element {
+  const offset = () => props.gestures.swipeOffset();
+  const back = () => offset() > 0;
+  const visible = () =>
+    props.gestures.swipeDragging() &&
+    offset() !== 0 &&
+    (back() || adjacentArticleIds().nextId !== null);
+  const progress = () =>
+    Math.min(
+      1,
+      Math.abs(offset()) / (SWIPE.commitFraction * props.gestures.paneWidth())
+    );
+
+  return (
+    <Show when={visible()}>
+      <div
+        aria-hidden="true"
+        class={[
+          'pointer-events-none absolute inset-y-0 flex items-center px-3',
+          back() ? 'left-0' : 'right-0',
+        ]}
+        style={{ opacity: progress() }}
+      >
+        <div
+          class={[
+            'flex size-10 items-center justify-center rounded-full bg-base-200 shadow',
+            progress() >= 1 ? 'text-primary' : 'text-base-content/70',
+          ]}
+        >
+          <Icon name={back() ? 'arrow-left' : 'arrow-right'} size={20} />
         </div>
       </div>
     </Show>
@@ -231,9 +278,7 @@ export function ReaderView(props: ReaderViewProps): JSX.Element {
         fallback={
           <>
             <div
-              ref={(element) => {
-                setScrollRef(element);
-              }}
+              ref={setScrollRef}
               class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
               onScroll={(event) =>
                 setScrolled(event.currentTarget.scrollTop > 4)
@@ -244,7 +289,8 @@ export function ReaderView(props: ReaderViewProps): JSX.Element {
                 gestures={gestures}
               />
             </div>
-            <ReaderPullHint pull={gestures.pull()} />
+            <ReaderPullHint gestures={gestures} />
+            <ReaderSwipeHint gestures={gestures} />
           </>
         }
       >
