@@ -10,6 +10,7 @@ import { jsonResponse, noContentResponse } from './support/api-responses';
 vi.unmock(import('../src/api/settings'));
 
 const SETTINGS = '/api/settings';
+const TOKENS = `${SETTINGS}/tokens`;
 
 const SERVICES = `${SETTINGS}/services`;
 
@@ -44,7 +45,16 @@ const VALID_SEND = {
   bookCount: 0,
 };
 
+const TOKEN_ITEM = {
+  id: '019363b8-0000-7000-8000-000000000001',
+  name: 'Shortcut',
+  createdAt: '2026-12-10T00:00:00Z',
+};
+const CREATED_TOKEN = { item: TOKEN_ITEM, token: 'lt_test_secret' };
+
 const RESPONSES: Record<string, unknown> = {
+  [`GET ${TOKENS}`]: { items: [TOKEN_ITEM] },
+  [`POST ${TOKENS}`]: CREATED_TOKEN,
   [`GET ${SETTINGS}`]: { retention: 100 },
   'POST /api/kindle/send': { item: VALID_SEND },
   'GET /api/kindle/sends': { running: false, items: [] },
@@ -67,6 +77,20 @@ type Shape = [string, () => Promise<unknown>, string, string, unknown?];
 
 const SHAPES: Array<Shape> = [
   ['settings', () => settingsApi.get(), SETTINGS, 'GET'],
+  ['list tokens', () => settingsApi.listTokens(), TOKENS, 'GET'],
+  [
+    'create token',
+    () => settingsApi.createToken(TOKEN_ITEM.name),
+    TOKENS,
+    'POST',
+    { name: TOKEN_ITEM.name },
+  ],
+  [
+    'delete token',
+    () => settingsApi.deleteToken('a/b'),
+    `${TOKENS}/a%2Fb`,
+    'DELETE',
+  ],
   [
     'save retention',
     () => settingsApi.updateRetention(5),
@@ -123,4 +147,32 @@ it.each(SHAPES)('%s', async (_, run, url, method, body) => {
   expect(
     fetchMock.mock.calls.map(([url, init]) => [url, init?.method, init?.body])
   ).toEqual([[url, method, JSON.stringify(body)]]);
+});
+
+it('decodes token metadata and returns the secret only on create', async () => {
+  fetchMock.mockResolvedValueOnce(
+    jsonResponse({ items: [{ ...TOKEN_ITEM, token: CREATED_TOKEN.token }] })
+  );
+  await expect(settingsApi.listTokens()).resolves.toEqual([TOKEN_ITEM]);
+  await expect(settingsApi.createToken(TOKEN_ITEM.name)).resolves.toEqual(
+    CREATED_TOKEN
+  );
+});
+
+it('rejects a token list with a malformed ID', async () => {
+  fetchMock.mockResolvedValueOnce(
+    jsonResponse({ items: [{ ...TOKEN_ITEM, id: 'bad' }] })
+  );
+  await expect(settingsApi.listTokens()).rejects.toMatchObject({
+    code: 'InvalidResponse',
+  });
+});
+
+it('rejects a create response with an empty secret', async () => {
+  fetchMock.mockResolvedValueOnce(
+    jsonResponse({ item: TOKEN_ITEM, token: '' }, 201)
+  );
+  await expect(settingsApi.createToken(TOKEN_ITEM.name)).rejects.toMatchObject({
+    code: 'InvalidResponse',
+  });
 });

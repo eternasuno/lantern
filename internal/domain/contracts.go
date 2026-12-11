@@ -45,6 +45,9 @@ const (
 	ErrSettingRepositoryError    ErrorCode = "SettingRepositoryError"
 	ErrKindleNotConfigured       ErrorCode = "KindleNotConfigured"
 	ErrKindleSendInProgress      ErrorCode = "KindleSendInProgress"
+	ErrInvalidAPITokenName       ErrorCode = "InvalidAPITokenName"
+	ErrAPITokenLimitExceeded     ErrorCode = "APITokenLimitExceeded"   //nolint:gosec // G101: error code, not a credential.
+	ErrAPITokenRepositoryError   ErrorCode = "APITokenRepositoryError" //nolint:gosec // G101: error code, not a credential.
 )
 
 type DomainError struct {

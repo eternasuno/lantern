@@ -113,7 +113,11 @@ func (s *server) handleSavedPageCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pageURL, err := domain.ParseNormalizedURL(req.URL, domain.ErrInvalidPageUrl)
+	s.respondSavedPageCreate(w, r, req.URL)
+}
+
+func (s *server) respondSavedPageCreate(w http.ResponseWriter, r *http.Request, rawURL string) {
+	pageURL, err := domain.ParseNormalizedURL(rawURL, domain.ErrInvalidPageUrl)
 	if err != nil {
 		writeError(w, err)
 

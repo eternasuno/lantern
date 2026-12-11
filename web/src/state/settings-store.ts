@@ -17,7 +17,17 @@ import { browserTimezone } from './browserTimezone';
 import { errorText } from './errorText';
 import { onSessionCleared, sessionGeneration } from './session';
 
-export type SettingsSection = 'articles' | 'kindle' | 'services';
+export type SettingsSection = 'articles' | 'kindle' | 'services' | 'api';
+
+type SavingAction =
+  | 'retention'
+  | 'kindle'
+  | 'browserless'
+  | 'browserless-token'
+  | 'smtp'
+  | 'smtp-password'
+  | 'apiTokenCreate'
+  | 'apiTokenRevoke';
 
 export interface SettingsDrafts {
   retention: string;
@@ -121,7 +131,7 @@ export const clearSecretDrafts = (
 const [settings, setSettings] = createSignal<Settings | null>(null);
 const [loadingSettings, setLoadingSettings] = createSignal(false);
 
-const [savingAction, setSavingAction] = createSignal<string | null>(null);
+const [savingAction, setSavingAction] = createSignal<SavingAction | null>(null);
 const [kindleSending, setKindleSending] = createSignal(false);
 const [kindleSends, setKindleSends] = createSignal<
   ReadonlyArray<KindleSendRecord>
@@ -176,7 +186,8 @@ type ServiceToastKey =
   | 'settings.browserlessDeletedToast'
   | 'settings.smtpSavedToast'
   | 'settings.smtpPasswordDeletedToast'
-  | 'settings.smtpDeletedToast';
+  | 'settings.smtpDeletedToast'
+  | 'apiTokens.revokedToast';
 
 export const commitServiceCall = async (
   call: () => Promise<void>,
@@ -202,7 +213,7 @@ export const commitServiceCall = async (
 
 /** `settings.md:25`: only one save runs at a time; the guard never blocks Kindle sends. */
 export const runSave = async (
-  action: string,
+  action: SavingAction,
   work: () => Promise<boolean>
 ): Promise<boolean> => {
   if (savingAction() !== null) return false;

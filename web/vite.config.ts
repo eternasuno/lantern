@@ -91,6 +91,9 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8080',
       },
+      '/external/api': {
+        target: 'http://localhost:8080',
+      },
     },
   },
   test: {

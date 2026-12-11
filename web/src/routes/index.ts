@@ -6,12 +6,10 @@ import {
 import type { Component } from 'solid-js';
 import { LibraryPage } from './LibraryPage';
 import { LoginPage } from './LoginPage';
-import { QuickSavePage } from './QuickSavePage';
 import { RedirectToLibrary, withSession } from './SessionGuard';
 import { SettingsPage } from './SettingsPage';
 
 const ProtectedLibrary = withSession(LibraryPage);
-const ProtectedQuickSave = withSession(QuickSavePage);
 const ProtectedSettings = withSession(SettingsPage);
 const ScopeOutlet: Component = () => null;
 
@@ -26,7 +24,6 @@ const ScopeOutlet: Component = () => null;
 export const appRoutes = defineRoutes([
   { path: '/', component: RedirectToLibrary },
   { path: '/login', component: LoginPage },
-  { path: '/save', component: ProtectedQuickSave },
   { path: '/settings', component: ProtectedSettings },
   {
     component: ProtectedLibrary,

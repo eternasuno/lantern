@@ -1,3 +1,4 @@
+import { enApiTokens } from './en-api-tokens';
 import { enErrors } from './en-errors';
 import { enTimezones } from './en-timezones';
 import type { zhDict } from './zh';
@@ -7,6 +8,7 @@ export type Dict = typeof zhDict;
 export const enDict: Dict = {
   errors: enErrors,
   timezones: enTimezones,
+  apiTokens: enApiTokens,
   common: {
     brand: 'Lantern',
     checkingSession: 'Checking your session…',
@@ -64,9 +66,6 @@ export const enDict: Dict = {
     urlPlaceholder: 'https://example.com/article',
     addSubmit: 'Add',
     adding: 'Adding…',
-    quickSaveTitle: 'Save to Read Later',
-    confirmSave: 'Save',
-    saving: 'Saving…',
     addedToast: 'Article added',
     savedFromFeedToast: 'Saved to Read Later',
     emptyTitle: 'Save one for later',
@@ -183,6 +182,7 @@ export const enDict: Dict = {
     sectionArticles: 'Articles & feeds',
     sectionKindle: 'Kindle',
     sectionServices: 'External services',
+    sectionApi: 'API',
     retentionHeading: 'Retention',
     retentionLabel: 'Articles kept per feed',
     retentionHint:
@@ -191,10 +191,6 @@ export const enDict: Dict = {
     opmlHeading: 'OPML import & export',
     opmlHint:
       'Move subscriptions from another reader, or back up your current list.',
-    bookmarkletHeading: 'Quick-save bookmarklet',
-    bookmarkletHint:
-      'Drag the button to your browser bookmarks bar, then click it on any page to save to Read Later.',
-    bookmarkletLabel: 'Save to Lantern',
     statusConfigured: 'Saved',
     statusNotConfigured: 'Not saved',
     goToServices: 'Go to External services',

@@ -1,9 +1,11 @@
+import { zhApiTokens } from './zh-api-tokens';
 import { zhErrors } from './zh-errors';
 import { zhTimezones } from './zh-timezones';
 
 export const zhDict = {
   errors: zhErrors,
   timezones: zhTimezones,
+  apiTokens: zhApiTokens,
   common: {
     brand: 'Lantern',
     checkingSession: '正在确认登录状态…',
@@ -61,9 +63,6 @@ export const zhDict = {
     urlPlaceholder: 'https://example.com/article',
     addSubmit: '添加',
     adding: '添加中…',
-    quickSaveTitle: '保存到稍后阅读',
-    confirmSave: '确认保存',
-    saving: '保存中…',
     addedToast: '文章已添加',
     savedFromFeedToast: '已保存到稍后阅读',
     emptyTitle: '留一篇，慢慢读',
@@ -174,6 +173,7 @@ export const zhDict = {
     sectionArticles: '文章与订阅',
     sectionKindle: 'Kindle',
     sectionServices: '外部服务',
+    sectionApi: 'API',
     retentionHeading: '文章保留',
     retentionLabel: '每个订阅源保留文章数',
     retentionHint:
@@ -181,10 +181,6 @@ export const zhDict = {
     saveArticles: '保存文章设置',
     opmlHeading: 'OPML 导入与导出',
     opmlHint: '从其他阅读器迁移订阅，或备份当前的订阅列表。',
-    bookmarkletHeading: '快速保存 Bookmarklet',
-    bookmarkletHint:
-      '将按钮拖拽到浏览器书签栏，在任意网页点击即可保存到稍后阅读。',
-    bookmarkletLabel: '保存到 Lantern',
     statusConfigured: '已保存',
     statusNotConfigured: '未保存',
     goToServices: '前往外部服务',

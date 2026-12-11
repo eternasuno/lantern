@@ -114,9 +114,9 @@ func TestOpenFreshDatabaseCreatesSchema(t *testing.T) {
 
 	store := newTestStore(t)
 
-	requireGooseVersions(t, store.ReadDB(), 0, 1, 2, 3)
+	requireGooseVersions(t, store.ReadDB(), 0, 1, 2, 3, 4)
 
-	wantTables := []string{"feed", "feed_item", "feed_refresh", "feed_schedule", "folder", "kindle_schedule", "kindle_send", "saved_page", "setting"}
+	wantTables := []string{"api_token", "feed", "feed_item", "feed_refresh", "feed_schedule", "folder", "kindle_schedule", "kindle_send", "saved_page", "setting"}
 	if got := queryStrings(t, store.ReadDB(), `SELECT name FROM pragma_table_list WHERE schema = 'main' AND strict = 1 AND name NOT LIKE 'sqlite_%' ORDER BY name`); !slices.Equal(got, wantTables) {
 		t.Fatalf("strict tables = %v, want %v", got, wantTables)
 	}
@@ -142,6 +142,17 @@ func TestOpenFreshDatabaseCreatesSchema(t *testing.T) {
 	wantScheduleColumns := []string{"setting_id:INTEGER:1", "next_send_at:INTEGER:0"}
 	if got := queryStrings(t, store.ReadDB(), `SELECT name || ':' || type || ':' || pk FROM pragma_table_info('kindle_schedule') ORDER BY cid`); !slices.Equal(got, wantScheduleColumns) {
 		t.Fatalf("kindle_schedule columns = %v, want %v", got, wantScheduleColumns)
+	}
+}
+
+func TestOpenFreshDatabaseCreatesAPITokenColumns(t *testing.T) {
+	t.Parallel()
+
+	db := newTestStore(t).ReadDB()
+	want := []string{"id:TEXT:1:1", "name:TEXT:0:1", "token_hash:BLOB:0:1", "created_at:INTEGER:0:1"}
+	got := queryStrings(t, db, `SELECT name || ':' || type || ':' || pk || ':' || "notnull" FROM pragma_table_info('api_token') ORDER BY cid`)
+	if !slices.Equal(got, want) {
+		t.Fatalf("api_token columns = %v, want %v", got, want)
 	}
 }
 
@@ -188,7 +199,7 @@ func TestFeedItemGUIDMigrationPreservesExistingItems(t *testing.T) {
 	}
 
 	t.Cleanup(func() { _ = store.Close() })
-	requireGooseVersions(t, db, 0, 1, 2, 3)
+	requireGooseVersions(t, db, 0, 1, 2, 3, 4)
 
 	preserved := queryStrings(t, db, `
 		SELECT id FROM feed_item
@@ -243,7 +254,7 @@ func TestFeedItemOptionalURLMigrationPreservesExistingItems(t *testing.T) {
 	}
 
 	t.Cleanup(func() { _ = store.Close() })
-	requireGooseVersions(t, db, 0, 1, 2, 3)
+	requireGooseVersions(t, db, 0, 1, 2, 3, 4)
 
 	preserved := queryStrings(t, db, `
 		SELECT id FROM feed_item

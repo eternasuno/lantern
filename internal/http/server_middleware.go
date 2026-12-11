@@ -10,6 +10,16 @@ import (
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
+	if isExternalAPIPath(r.URL.Path) {
+		w.Header().Set("Cache-Control", apiCacheControl)
+
+		if s.authorizeExternal(w, r) {
+			s.serveExternal(w, r)
+		}
+
+		return
+	}
+
 	if isAPIPath(r.URL.Path) {
 		w.Header().Set("Cache-Control", apiCacheControl)
 

@@ -238,6 +238,7 @@ func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies, c
 		SavedPages:       store.SavedPages(),
 		Settings:         store.Settings(),
 		KindleSends:      store.KindleSends(),
+		APITokens:        store.APITokens(),
 		FeedFetcher:      deps.fetchClient,
 		FeedParser:       deps.feedParser,
 		WebpageExtractor: deps.webpageExtractor,

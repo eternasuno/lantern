@@ -18,12 +18,14 @@ import {
   hasAnyUnsavedChanges,
   isSaving,
   isSectionDirty,
+  loadApiTokens,
   loadSettings,
   refreshKindleSends,
   resetSectionDraft,
   settings,
 } from '../state';
 import { Button, Icon, type IconName, showToast } from '../ui';
+import { ApiTokensSection } from './ApiTokensSection';
 import { KindleSection } from './KindleSections';
 import { ServicesSection } from './ServicesSection';
 import { ArticlesSection } from './SettingsSections';
@@ -33,19 +35,29 @@ const SECTION_LABEL_KEYS = {
   articles: 'settings.sectionArticles',
   kindle: 'settings.sectionKindle',
   services: 'settings.sectionServices',
+  api: 'settings.sectionApi',
 } as const;
 
 const SECTION_ICONS = {
   articles: 'inbox',
   kindle: 'mail',
   services: 'globe',
+  api: 'key',
 } as const satisfies Record<SettingsSection, IconName>;
 
 const SECTIONS: ReadonlyArray<SettingsSection> = [
   'articles',
   'kindle',
   'services',
+  'api',
 ];
+
+const SECTION_LOADERS: Partial<
+  Record<SettingsSection, () => Promise<unknown>>
+> = {
+  kindle: refreshKindleSends,
+  api: loadApiTokens,
+};
 
 const sectionPanelClass = (active: boolean): string =>
   active ? 'block' : 'hidden';
@@ -76,7 +88,7 @@ interface SettingsNavProps {
 function SettingsNav(props: SettingsNavProps): JSX.Element {
   return (
     <nav
-      class="grid shrink-0 grid-cols-3 gap-1 md:sticky md:top-6 md:flex md:w-52 md:flex-col md:self-start"
+      class="grid shrink-0 grid-cols-4 gap-1 md:sticky md:top-6 md:flex md:w-52 md:flex-col md:self-start"
       aria-label={t('settings.title')}
     >
       <For each={SECTIONS}>
@@ -102,7 +114,7 @@ function SettingsNav(props: SettingsNavProps): JSX.Element {
   );
 }
 
-/** All three forms stay mounted so drafts survive section switches (`settings.md:25`). */
+/** Settings forms stay mounted so drafts survive section switches (`settings.md:25`). */
 function SettingsPanels(
   props: SettingsDraftProps & {
     active: SettingsSection;
@@ -132,6 +144,12 @@ function SettingsPanels(
         aria-label={t('settings.sectionServices')}
       >
         <ServicesSection drafts={props.drafts} setDrafts={props.setDrafts} />
+      </section>
+      <section
+        class={sectionPanelClass(props.active === 'api')}
+        aria-label={t('settings.sectionApi')}
+      >
+        <ApiTokensSection />
       </section>
     </>
   );
@@ -164,8 +182,8 @@ const useLeaveGuards = (isDirty: () => boolean): void => {
 };
 
 /**
- * `settings.md:16-25`: one page with three sections in order (articles & subscriptions,
- * Kindle, external services), sidebar navigation on wide screens, and unsaved-change guards
+ * `settings.md:16-25`: one page with four sections in order (articles & subscriptions,
+ * Kindle, external services, API), sidebar navigation on wide screens, and unsaved-change guards
  * for both section switches and leaving the page.
  */
 export function SettingsPage(): JSX.Element {
@@ -204,7 +222,7 @@ export function SettingsPage(): JSX.Element {
     }
 
     setActiveSection(next);
-    if (next === 'kindle') void refreshKindleSends();
+    void SECTION_LOADERS[next]?.();
   };
 
   return (

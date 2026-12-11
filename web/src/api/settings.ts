@@ -1,10 +1,13 @@
 import {
+  decodeApiTokens,
+  decodeCreatedApiToken,
   decodeKindleSends,
   decodeSettings,
   isKindleSendRecord,
 } from './decoders';
 import { item, request, requestNoContent } from './request';
 import type {
+  ApiToken,
   BrowserlessSettingsInput,
   KindleSendRecord,
   KindleSends,
@@ -14,7 +17,20 @@ import type {
   SmtpSettingsInput,
 } from './types';
 
+const TOKENS_PATH = '/api/settings/tokens';
+
 export const settingsApi = {
+  listTokens: (options?: RequestCallOptions): Promise<Array<ApiToken>> =>
+    request(TOKENS_PATH, decodeApiTokens, options),
+  createToken: (name: string): Promise<{ item: ApiToken; token: string }> =>
+    request(TOKENS_PATH, decodeCreatedApiToken, {
+      method: 'POST',
+      body: { name },
+    }),
+  deleteToken: (id: string): Promise<void> =>
+    requestNoContent(`${TOKENS_PATH}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   get: (options?: RequestCallOptions): Promise<Settings> =>
     request('/api/settings', decodeSettings, options),
   updateRetention: (

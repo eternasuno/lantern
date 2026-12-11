@@ -18,7 +18,6 @@ import {
   sessionStatus,
   sidebarCollapsed,
 } from '../state';
-import { consumeQuickSaveLocation } from '../state/saved-page-create';
 import { Button, Icon } from '../ui';
 import { AppSkeleton } from './AppSkeleton';
 
@@ -68,8 +67,6 @@ export function SessionGuard(props: SessionGuardProps): JSX.Element {
   const navigate = useNavigate();
   const [verified, setVerified] = createSignal(false);
 
-  const currentPath = (): string => `${location.pathname}${location.search}`;
-
   let active = true;
   onCleanup(() => {
     active = false;
@@ -92,14 +89,9 @@ export function SessionGuard(props: SessionGuardProps): JSX.Element {
     (status) => {
       if (status !== 'unauthenticated') return;
 
-      const next = untrack(() => {
-        const stripped = consumeQuickSaveLocation(
-          location.pathname,
-          location.search,
-          location.hash
-        );
-        return sanitizeNextPath(stripped ?? currentPath());
-      });
+      const next = untrack(() =>
+        sanitizeNextPath(`${location.pathname}${location.search}`)
+      );
       navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true });
     }
   );

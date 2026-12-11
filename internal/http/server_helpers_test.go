@@ -114,6 +114,7 @@ func newHarnessWith(t *testing.T, configure func(*Config)) *harness {
 		SavedPages:  db.SavedPages(),
 		Settings:    db.Settings(),
 		KindleSends: db.KindleSends(),
+		APITokens:   db.APITokens(),
 
 		FeedFetcher:      h.feedFetcher,
 		FeedParser:       h.feedParser,
