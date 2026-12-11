@@ -13,7 +13,6 @@ export type RequestCallOptions = {
 export interface ErrorResponse {
   error: string;
   url?: string;
-  id?: string;
 }
 
 export interface Session {
@@ -193,15 +192,13 @@ export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
   readonly url?: string;
-  readonly id?: string;
 
-  constructor(code: string, status: number, url?: string, id?: string) {
+  constructor(code: string, status: number, url?: string) {
     super(code);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
     this.url = url;
-    this.id = id;
   }
 }
 

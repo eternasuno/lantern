@@ -12,7 +12,7 @@ import (
 // RequestRefresh makes the feed due at now unless it is already due, and ignores a
 // missing feed. A running attempt overwrites next_refresh_at when it finishes.
 func (r *FeedRepo) RequestRefresh(ctx context.Context, feedID string, now time.Time) error {
-	if _, err := r.write.ExecContext(ctx, requestRefreshQuery, timeToMillis(now), feedID, timeToMillis(now)); err != nil {
+	if _, err := r.write.ExecContext(ctx, requestRefreshQuery, now.UnixMilli(), feedID, now.UnixMilli()); err != nil {
 		return domain.NewError(domain.ErrFeedRepositoryError, err)
 	}
 
@@ -43,8 +43,8 @@ func claimDueRefreshInTx(ctx context.Context, tx *sql.Tx, attemptID string, now 
 		claimDueRefreshQuery,
 		attemptID,
 		string(domain.FeedRefreshRunning),
-		timeToMillis(now),
-		timeToMillis(now),
+		now.UnixMilli(),
+		now.UnixMilli(),
 		string(domain.FeedRefreshRunning),
 	).Scan(&feedID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -77,7 +77,7 @@ func (r *FeedRepo) SucceedRefresh(ctx context.Context, attemptID string, feedID 
 			return err
 		}
 
-		_, err = tx.ExecContext(ctx, succeedFeedScheduleQuery, timeToMillis(nextRefreshAt), timeToMillis(finishedAt), feedID)
+		_, err = tx.ExecContext(ctx, succeedFeedScheduleQuery, nextRefreshAt.UnixMilli(), finishedAt.UnixMilli(), feedID)
 		if err != nil {
 			return err
 		}
@@ -101,7 +101,7 @@ func (r *FeedRepo) FailRefresh(ctx context.Context, attemptID string, feedID str
 			return err
 		}
 
-		_, err = tx.ExecContext(ctx, failFeedScheduleQuery, timeToMillis(nextRefreshAt), summary, feedID)
+		_, err = tx.ExecContext(ctx, failFeedScheduleQuery, nextRefreshAt.UnixMilli(), summary, feedID)
 		if err != nil {
 			return err
 		}
@@ -124,7 +124,7 @@ func (r *FeedRepo) RecoverRunningRefreshes(ctx context.Context, now time.Time) e
 			return err
 		}
 
-		_, err := tx.ExecContext(ctx, interruptFeedRefreshesQuery, string(domain.FeedRefreshFailed), interruptedRefreshError, timeToMillis(now), running)
+		_, err := tx.ExecContext(ctx, interruptFeedRefreshesQuery, string(domain.FeedRefreshFailed), interruptedRefreshError, now.UnixMilli(), running)
 
 		return err
 	})
@@ -143,7 +143,7 @@ func finishFeedRefresh(ctx context.Context, tx *sql.Tx, attemptID string, feedID
 		finishFeedRefreshQuery,
 		string(status),
 		errSummary,
-		timeToMillis(finishedAt),
+		finishedAt.UnixMilli(),
 		attemptID,
 		feedID,
 		string(domain.FeedRefreshRunning),
@@ -175,7 +175,7 @@ func applyFeedSync(ctx context.Context, tx *sql.Tx, feedID string, meta domain.F
 		return err
 	}
 
-	plan := domain.PlanFeedSync(feedID, entries, storedRefs, retention, domain.NewID)
+	plan := domain.PlanFeedSync(entries, storedRefs, retention, domain.NewID)
 	if err := updateFeedSyncMeta(ctx, tx, feedID, meta); err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func applyFeedSync(ctx context.Context, tx *sql.Tx, feedID string, meta domain.F
 		return err
 	}
 
-	if err := insertSyncItems(ctx, tx, plan.NewItems); err != nil {
+	if err := insertSyncItems(ctx, tx, feedID, plan.NewItems); err != nil {
 		return err
 	}
 
@@ -218,7 +218,7 @@ WHERE id = ?7 AND feed_id = ?8
     title IS NOT ?3 OR description IS NOT ?4 OR content IS NOT ?5 OR published_at IS NOT ?6
   )))`
 
-func applySyncUpdates(ctx context.Context, tx *sql.Tx, feedID string, updates []domain.FeedItemSourceUpdate) error {
+func applySyncUpdates(ctx context.Context, tx *sql.Tx, feedID string, updates []domain.PlannedFeedItem) error {
 	for _, update := range updates {
 		_, err := tx.ExecContext(
 			ctx,
@@ -240,13 +240,13 @@ func applySyncUpdates(ctx context.Context, tx *sql.Tx, feedID string, updates []
 	return nil
 }
 
-func insertSyncItems(ctx context.Context, tx *sql.Tx, items []domain.NewFeedItem) error {
+func insertSyncItems(ctx context.Context, tx *sql.Tx, feedID string, items []domain.PlannedFeedItem) error {
 	for _, item := range items {
 		_, err := tx.ExecContext(
 			ctx,
 			`INSERT INTO feed_item (id, feed_id, guid, url, title, description, content, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			item.ID,
-			item.FeedID,
+			feedID,
 			item.GUID,
 			optionalFeedItemURL(item.URL),
 			item.Title,

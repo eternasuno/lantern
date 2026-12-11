@@ -12,7 +12,6 @@ import type {
   KindleSendRecord,
   KindleSends,
   KindleSettings,
-  RequestCallOptions,
   Settings,
   SmtpSettingsInput,
 } from './types';
@@ -20,8 +19,8 @@ import type {
 const TOKENS_PATH = '/api/settings/tokens';
 
 export const settingsApi = {
-  listTokens: (options?: RequestCallOptions): Promise<Array<ApiToken>> =>
-    request(TOKENS_PATH, decodeApiTokens, options),
+  listTokens: (): Promise<Array<ApiToken>> =>
+    request(TOKENS_PATH, decodeApiTokens),
   createToken: (name: string): Promise<{ item: ApiToken; token: string }> =>
     request(TOKENS_PATH, decodeCreatedApiToken, {
       method: 'POST',
@@ -31,72 +30,50 @@ export const settingsApi = {
     requestNoContent(`${TOKENS_PATH}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
-  get: (options?: RequestCallOptions): Promise<Settings> =>
-    request('/api/settings', decodeSettings, options),
-  updateRetention: (
-    retention: number,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  get: (): Promise<Settings> => request('/api/settings', decodeSettings),
+  updateRetention: (retention: number): Promise<void> =>
     requestNoContent('/api/settings/retention', {
-      ...options,
       method: 'PUT',
       body: { retention },
     }),
-  saveBrowserless: (
-    input: BrowserlessSettingsInput,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  saveBrowserless: (input: BrowserlessSettingsInput): Promise<void> =>
     requestNoContent('/api/settings/services/browserless', {
-      ...options,
       method: 'PUT',
       body: input,
     }),
-  deleteBrowserless: (options?: RequestCallOptions): Promise<void> =>
+  deleteBrowserless: (): Promise<void> =>
     requestNoContent('/api/settings/services/browserless', {
-      ...options,
       method: 'DELETE',
     }),
-  deleteBrowserlessToken: (options?: RequestCallOptions): Promise<void> =>
+  deleteBrowserlessToken: (): Promise<void> =>
     requestNoContent('/api/settings/services/browserless/token', {
-      ...options,
       method: 'DELETE',
     }),
-  saveSmtp: (
-    input: SmtpSettingsInput,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  saveSmtp: (input: SmtpSettingsInput): Promise<void> =>
     requestNoContent('/api/settings/services/smtp', {
-      ...options,
       method: 'PUT',
       body: input,
     }),
-  deleteSmtp: (options?: RequestCallOptions): Promise<void> =>
+  deleteSmtp: (): Promise<void> =>
     requestNoContent('/api/settings/services/smtp', {
-      ...options,
       method: 'DELETE',
     }),
-  deleteSmtpPassword: (options?: RequestCallOptions): Promise<void> =>
+  deleteSmtpPassword: (): Promise<void> =>
     requestNoContent('/api/settings/services/smtp/password', {
-      ...options,
       method: 'DELETE',
     }),
-  updateKindle: (
-    input: KindleSettings,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  updateKindle: (input: KindleSettings): Promise<void> =>
     requestNoContent('/api/settings/kindle', {
-      ...options,
       method: 'PUT',
       body: input,
     }),
 };
 
 export const kindleApi = {
-  sendNow: (options?: RequestCallOptions): Promise<KindleSendRecord> =>
+  sendNow: (): Promise<KindleSendRecord> =>
     item('/api/kindle/send', isKindleSendRecord, {
-      ...options,
       method: 'POST',
     }),
-  listSends: (options?: RequestCallOptions): Promise<KindleSends> =>
-    request('/api/kindle/sends', decodeKindleSends, options),
+  listSends: (): Promise<KindleSends> =>
+    request('/api/kindle/sends', decodeKindleSends),
 };

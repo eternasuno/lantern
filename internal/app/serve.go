@@ -25,7 +25,6 @@ const (
 func Serve(ctx context.Context, listener net.Listener, handler http.Handler, stopWorkers func(), shutdownTimeout time.Duration) error {
 	trackedHandler := &handlerTracker{handler: handler, drained: make(chan struct{})}
 	server := &http.Server{
-		Addr:              listener.Addr().String(),
 		Handler:           trackedHandler,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
@@ -34,7 +33,7 @@ func Serve(ctx context.Context, listener net.Listener, handler http.Handler, sto
 	serveErrs := make(chan error, 1)
 
 	go func() {
-		slog.Info("lantern listening", "addr", server.Addr)
+		slog.Info("lantern listening", "addr", listener.Addr())
 		serveErrs <- server.Serve(listener)
 	}()
 

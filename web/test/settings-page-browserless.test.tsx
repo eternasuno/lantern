@@ -33,15 +33,11 @@ const mountBrowserless = async (settings = settingsWithBrowserless) => {
     'section[aria-label="外部服务"] form:first-child'
   );
 
-  return { container, card };
+  return { card };
 };
 
 it('settings browserless: renders the saved settings as the first services card', async () => {
-  const { container, card } = await mountBrowserless();
-  const forms = container.querySelectorAll(
-    'section[aria-label="外部服务"] form'
-  );
-  expect(forms[0]).toBe(card);
+  const { card } = await mountBrowserless();
   expect(card.textContent).toContain('Browserless：已保存');
   expect(card.textContent).toContain(
     '直接抓取失败（如遇到人机验证）时，自动改用 Browserless 抓取。'

@@ -11,6 +11,7 @@ import type {
   Settings,
   SMTPSecurity,
 } from '../api';
+import { kindleApi } from '../api';
 import { t } from '../i18n';
 import { showToast } from '../ui';
 import { browserTimezone } from './browserTimezone';
@@ -159,8 +160,20 @@ export const nextKindleSendsGeneration = (): number => {
   return kindleSendsGeneration;
 };
 
-export const isCurrentKindleSendsGeneration = (generation: number): boolean =>
-  kindleSendsGeneration === generation;
+const isCurrentKindleSends = (session: number, generation: number): boolean =>
+  sessionGeneration() === session && kindleSendsGeneration === generation;
+
+export const fetchKindleSends = async (
+  session: number,
+  generation: number
+): Promise<void> => {
+  const sends = await kindleApi.listSends();
+  if (!isCurrentKindleSends(session, generation)) return;
+
+  setKindleSends(sends.items);
+  setKindleRunning(sends.running);
+  flush();
+};
 
 const clearSettingsState = (): void => {
   kindleSendsGeneration += 1;
@@ -174,9 +187,8 @@ const clearSettingsState = (): void => {
 
 onSessionCleared(clearSettingsState);
 
-export const toastSettingsError = (error: unknown): false => {
+export const toastSettingsError = (error: unknown): void => {
   showToast(errorText(error), 'error');
-  return false;
 };
 
 type ServiceToastKey =
@@ -193,30 +205,26 @@ export const commitServiceCall = async (
   call: () => Promise<void>,
   onSuccess: () => void,
   toastKey: ServiceToastKey
-): Promise<boolean> => {
+): Promise<void> => {
   const startSession = sessionGeneration();
 
   try {
     await call();
-    if (sessionGeneration() !== startSession) return false;
+    if (sessionGeneration() !== startSession) return;
 
     onSuccess();
     showToast(t(toastKey), 'success');
-
-    return true;
   } catch (error) {
-    return sessionGeneration() === startSession
-      ? toastSettingsError(error)
-      : false;
+    if (sessionGeneration() === startSession) toastSettingsError(error);
   }
 };
 
 /** `settings.md:25`: only one save runs at a time; the guard never blocks Kindle sends. */
-export const runSave = async (
+export const runSave = async <Result>(
   action: SavingAction,
-  work: () => Promise<boolean>
-): Promise<boolean> => {
-  if (savingAction() !== null) return false;
+  work: () => Promise<Result>
+): Promise<Result | undefined> => {
+  if (savingAction() !== null) return undefined;
 
   const startSession = sessionGeneration();
   setSavingAction(action);

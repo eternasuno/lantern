@@ -21,7 +21,7 @@ func TestFeedRepoReadsRefreshStateFromSchedule(t *testing.T) {
 	_, err := store.WriteDB().ExecContext(
 		ctx,
 		`UPDATE feed_schedule SET last_success_at = ?, consecutive_failures = 7, last_error = 'stored' WHERE feed_id = ?`,
-		timeToMillis(succeededAt),
+		succeededAt.UnixMilli(),
 		feed.ID,
 	)
 	if err != nil {
@@ -71,7 +71,7 @@ func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 	requireNextRefreshAt(t, store, feed, nextAt)
 
 	finished := queryStrings(t, store.ReadDB(), `SELECT status || ':' || COALESCE(error, 'none') || ':' || finished_at FROM feed_refresh WHERE id = ?`, attemptID)
-	if want := []string{fmt.Sprintf("succeeded:none:%d", timeToMillis(refreshAt(60)))}; !slices.Equal(finished, want) {
+	if want := []string{fmt.Sprintf("succeeded:none:%d", refreshAt(60).UnixMilli())}; !slices.Equal(finished, want) {
 		t.Fatalf("attempt row = %v, want %v", finished, want)
 	}
 
@@ -107,7 +107,7 @@ func TestFeedRepoFailRefreshCountsFailureAndKeepsLastSuccess(t *testing.T) {
 	requireNextRefreshAt(t, store, feed, nextAt)
 
 	finished := queryStrings(t, store.ReadDB(), `SELECT status || ':' || error || ':' || finished_at FROM feed_refresh WHERE id = ?`, attemptID)
-	if want := []string{fmt.Sprintf("failed:boom:%d", timeToMillis(finishedAt))}; !slices.Equal(finished, want) {
+	if want := []string{fmt.Sprintf("failed:boom:%d", finishedAt.UnixMilli())}; !slices.Equal(finished, want) {
 		t.Fatalf("attempt row = %v, want %v", finished, want)
 	}
 }

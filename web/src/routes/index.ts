@@ -21,7 +21,7 @@ const ScopeOutlet: Component = () => null;
  * see which panel CSS just hid. The children render nothing: the URL is the source of truth and
  * `LibraryPage` reads it. Unknown paths redirect to `/all`.
  */
-export const appRoutes = defineRoutes([
+const appRoutes = defineRoutes([
   { path: '/', component: RedirectToLibrary },
   { path: '/login', component: LoginPage },
   { path: '/settings', component: ProtectedSettings },

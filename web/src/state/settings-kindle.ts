@@ -11,7 +11,7 @@ import { showToast } from '../ui';
 import { sessionGeneration } from './session';
 import type { SettingsDrafts } from './settings-store';
 import {
-  isCurrentKindleSendsGeneration,
+  fetchKindleSends,
   kindleSending,
   nextKindleSendsGeneration,
   runSave,
@@ -83,52 +83,39 @@ const performKindleSave = async (
   loaded: Settings,
   drafts: SettingsDrafts,
   setDrafts: StoreSetter<SettingsDrafts>
-): Promise<boolean> => {
+): Promise<void> => {
   const startSession = sessionGeneration();
   const input = kindleSettingsOf(drafts);
 
   try {
     await settingsApi.updateKindle(input);
-    if (sessionGeneration() !== startSession) return false;
+    if (sessionGeneration() !== startSession) return;
 
     const kindle = await fetchSavedKindle(input, loaded.kindle);
-    if (sessionGeneration() !== startSession) return false;
+    if (sessionGeneration() !== startSession) return;
 
     applySavedKindle(kindle, input, setDrafts);
-    return true;
   } catch (error) {
-    return sessionGeneration() === startSession
-      ? toastSettingsError(error)
-      : false;
+    if (sessionGeneration() === startSession) toastSettingsError(error);
   }
 };
 
 export const saveKindle = (
   drafts: SettingsDrafts,
   setDrafts: StoreSetter<SettingsDrafts>
-): Promise<boolean> =>
+): Promise<void> =>
   runSave('kindle', async () => {
     const loaded = settings();
-    return loaded === null
-      ? false
-      : performKindleSave(loaded, drafts, setDrafts);
+    if (loaded !== null) await performKindleSave(loaded, drafts, setDrafts);
   });
 
 /** `KD-SEND-1` / `KD-LOG-1`: re-reads the running state and history once, without polling. */
 export const refreshKindleSends = async (): Promise<void> => {
   const startSession = sessionGeneration();
   const startGeneration = nextKindleSendsGeneration();
+
   try {
-    const sends = await kindleApi.listSends();
-    if (
-      sessionGeneration() !== startSession ||
-      !isCurrentKindleSendsGeneration(startGeneration)
-    ) {
-      return;
-    }
-    setKindleSends(sends.items);
-    setKindleRunning(sends.running);
-    flush();
+    await fetchKindleSends(startSession, startGeneration);
   } catch {
     // The button state is derived from `running`; keep the previous snapshot on failure.
   }
@@ -137,24 +124,22 @@ export const refreshKindleSends = async (): Promise<void> => {
 const handleKindleSendError = async (
   error: unknown,
   startSession: number
-): Promise<false> => {
-  if (sessionGeneration() !== startSession) return false;
+): Promise<void> => {
+  if (sessionGeneration() !== startSession) return;
 
   const code = errorCodeOf(error);
   if (code === 'KindleSendInProgress') await refreshKindleSends();
   if (sessionGeneration() === startSession) {
     showToast(translateErrorCode(code), 'error');
   }
-
-  return false;
 };
 
 /**
  * `KD-SEND-1`: enqueueing is independent of the save guard; a `409` re-syncs the running state once
  * from `GET /api/kindle/sends` instead of polling.
  */
-export const triggerKindleSend = async (): Promise<boolean> => {
-  if (kindleSending()) return false;
+export const triggerKindleSend = async (): Promise<void> => {
+  if (kindleSending()) return;
 
   const startSession = sessionGeneration();
   setKindleSending(true);
@@ -162,13 +147,11 @@ export const triggerKindleSend = async (): Promise<boolean> => {
 
   try {
     const record = await kindleApi.sendNow();
-    if (sessionGeneration() !== startSession) return false;
+    if (sessionGeneration() !== startSession) return;
 
     setKindleSends((current) => [record, ...current]);
     setKindleRunning(record.status === 'running');
     showToast(t('kindle.queuedToast'), 'success');
-
-    return true;
   } catch (error) {
     return handleKindleSendError(error, startSession);
   } finally {

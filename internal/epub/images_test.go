@@ -215,7 +215,7 @@ func TestBuildBooksStripsMalformedAndOverDimensionImages(t *testing.T) {
 	if err != nil || cfg.Width != 7000 {
 		t.Fatalf("over-dimension PNG DecodeConfig = %+v, %v", cfg, err)
 	}
-	corruptPNG := corruptImagePayload(encodeTestPNG(t, 16, 16), 33)
+	corruptPNG := encodeTestPNG(t, 16, 16)[:33]
 	corruptJPG := corruptJPEGScanData(encodeTestJPEG(t, 16, 16))
 	tests := []struct {
 		name, media string

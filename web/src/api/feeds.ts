@@ -29,99 +29,62 @@ import type {
 
 export const feedsApi = {
   exportOpmlUrl: '/api/opml',
-  list: (options?: RequestCallOptions): Promise<Array<Feed>> =>
-    request('/api/feeds', decodeField('items', isArrayOf(isFeed)), options),
-  preview: (url: string, options?: RequestCallOptions): Promise<FeedPreview> =>
+  list: (): Promise<Array<Feed>> =>
+    request('/api/feeds', decodeField('items', isArrayOf(isFeed))),
+  preview: (url: string): Promise<FeedPreview> =>
     request('/api/feeds/preview', decodeField('preview', isFeedPreview), {
       timeoutMs: FETCH_TIMEOUT_MS,
-      ...options,
       method: 'POST',
       body: { url },
     }),
-  create: (
-    input: FeedCreateInput,
-    options?: RequestCallOptions
-  ): Promise<Feed> =>
-    item('/api/feeds', isFeed, { ...options, method: 'POST', body: input }),
-  remove: (id: string, options?: RequestCallOptions): Promise<void> =>
+  create: (input: FeedCreateInput): Promise<Feed> =>
+    item('/api/feeds', isFeed, { method: 'POST', body: input }),
+  remove: (id: string): Promise<void> =>
     requestNoContent(`/api/feeds/${encodeURIComponent(id)}`, {
-      ...options,
       method: 'DELETE',
     }),
-  refresh: (id: string, options?: RequestCallOptions): Promise<void> =>
+  refresh: (id: string): Promise<void> =>
     requestNoContent(
       `/api/feeds/${encodeURIComponent(id)}/refresh`,
       {
-        ...options,
         method: 'POST',
       },
       202
     ),
-  setReaderMode: (
-    id: string,
-    readerMode: Feed['readerMode'],
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  setReaderMode: (id: string, readerMode: Feed['readerMode']): Promise<void> =>
     requestNoContent(`/api/feeds/${encodeURIComponent(id)}/reader-mode`, {
-      ...options,
       method: 'PUT',
       body: { readerMode },
     }),
-  setOrder: (
-    id: string,
-    order: SortOrder,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  setOrder: (id: string, order: SortOrder): Promise<void> =>
     requestNoContent(`/api/feeds/${encodeURIComponent(id)}/order`, {
-      ...options,
       method: 'PUT',
       body: { order },
     }),
-  moveToFolder: (
-    id: string,
-    folderId: string | null,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  moveToFolder: (id: string, folderId: string | null): Promise<void> =>
     requestNoContent(`/api/feeds/${encodeURIComponent(id)}`, {
-      ...options,
       method: 'PATCH',
       body: { folderId },
     }),
-  unreadCounts: (options?: RequestCallOptions): Promise<UnreadCounts> =>
-    request('/api/feeds/unread-counts', decodeUnreadCounts, options),
-  markAllRead: (
-    id: string,
-    before: string,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  unreadCounts: (): Promise<UnreadCounts> =>
+    request('/api/feeds/unread-counts', decodeUnreadCounts),
+  markAllRead: (id: string, before: string): Promise<void> =>
     requestNoContent(`/api/feeds/${encodeURIComponent(id)}/read-all`, {
-      ...options,
       method: 'POST',
       body: { before },
     }),
-  itemsOrder: (
-    id: string,
-    params: OrderParams & { order?: SortOrder } = {},
-    options?: RequestCallOptions
-  ) =>
+  itemsOrder: (id: string, params: OrderParams & { order?: SortOrder } = {}) =>
     request(
       `/api/feeds/${encodeURIComponent(id)}/items/order`,
       decodeSingleFeedOrder,
-      {
-        ...options,
-        params,
-      }
+      { params }
     ),
-  importOpml: (
-    file: File,
-    options?: RequestCallOptions
-  ): Promise<OPMLImportResult> => {
+  importOpml: (file: File): Promise<OPMLImportResult> => {
     const form = new FormData();
     form.append('file', file);
 
     return request('/api/opml', decodeWith(isOPMLImportResult), {
       timeoutMs: UPLOAD_TIMEOUT_MS,
-      ...options,
       method: 'POST',
       rawBody: form,
     });
@@ -129,54 +92,33 @@ export const feedsApi = {
 };
 
 export const feedItemsApi = {
-  order: (params: OrderParams = {}, options?: RequestCallOptions) =>
-    request('/api/feed-items/order', decodeFeedItemOrder, {
-      ...options,
-      params,
-    }),
+  order: (params: OrderParams = {}) =>
+    request('/api/feed-items/order', decodeFeedItemOrder, { params }),
   byIds: (ids: ReadonlyArray<string>, options?: RequestCallOptions) =>
     itemsByIds('/api/feed-items', decodeFeedItems, ids, options),
-  getById: (
-    id: string,
-    options?: RequestCallOptions
-  ): Promise<FeedItem | null> =>
-    item(
-      `/api/feed-items/${encodeURIComponent(id)}`,
-      isNullable(isFeedItem),
-      options
-    ),
-  setRead: (
-    id: string,
-    read: boolean,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  getById: (id: string): Promise<FeedItem | null> =>
+    item(`/api/feed-items/${encodeURIComponent(id)}`, isNullable(isFeedItem)),
+  setRead: (id: string, read: boolean): Promise<void> =>
     requestNoContent(`/api/feed-items/${encodeURIComponent(id)}`, {
-      ...options,
       method: 'PATCH',
       body: { read },
     }),
-  markIdsRead: (
-    ids: ReadonlyArray<string>,
-    options?: RequestCallOptions
-  ): Promise<void> =>
+  markIdsRead: (ids: ReadonlyArray<string>): Promise<void> =>
     requestNoContent('/api/feed-items/read', {
-      ...options,
       method: 'POST',
       body: { ids },
     }),
-  markAllRead: (before: string, options?: RequestCallOptions): Promise<void> =>
+  markAllRead: (before: string): Promise<void> =>
     requestNoContent('/api/feed-items/read-all', {
-      ...options,
       method: 'POST',
       body: { before },
     }),
-  extract: (id: string, options?: RequestCallOptions): Promise<FeedItem> =>
+  extract: (id: string): Promise<FeedItem> =>
     item(
       `/api/feed-items/${encodeURIComponent(id)}/extract`,
       isExtractedFeedItem,
       {
         timeoutMs: FETCH_TIMEOUT_MS,
-        ...options,
         method: 'POST',
       }
     ),

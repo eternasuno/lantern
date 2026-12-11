@@ -8,52 +8,49 @@ import (
 func TestSanitizeHTMLSecurityVectors(t *testing.T) {
 	t.Parallel()
 
-	t.Run("combined markup", func(t *testing.T) {
-		t.Parallel()
-		raw := `<div><p>Hello <script>alert("x")</script><style>p{color:red}</style></p>` +
-			`<img src="/images/pic.png" alt="pic" loading="lazy" onerror="alert(1)" onload="alert(2)">` +
-			`<img src="data:text/html;base64,PHNjcmlwdD4=">` +
-			`<iframe src="https://evil.example/"></iframe>` +
-			`<form action="/submit"><input name="field"><button>Go</button></form>` +
-			`<object data="clip.swf"></object><embed src="clip.swf">` +
-			`<svg><circle r="1"></circle></svg>` +
-			`<figure><figcaption>Caption</figcaption><picture><source src="/images/pic.webp" type="image/webp"><img src="/images/pic.png" alt="pic" width="120" height="80"></picture></figure>` +
-			`<table><tbody><tr><td>cell</td></tr></tbody></table><pre><code>code</code></pre>` +
-			`<a href="javascript:alert(1)">bad link</a></div>`
+	raw := `<div><p>Hello <script>alert("x")</script><style>p{color:red}</style></p>` +
+		`<img src="/images/pic.png" alt="pic" loading="lazy" onerror="alert(1)" onload="alert(2)">` +
+		`<img src="data:text/html;base64,PHNjcmlwdD4=">` +
+		`<iframe src="https://evil.example/"></iframe>` +
+		`<form action="/submit"><input name="field"><button>Go</button></form>` +
+		`<object data="clip.swf"></object><embed src="clip.swf">` +
+		`<svg><circle r="1"></circle></svg>` +
+		`<figure><figcaption>Caption</figcaption><picture><source src="/images/pic.webp" type="image/webp"><img src="/images/pic.png" alt="pic" width="120" height="80"></picture></figure>` +
+		`<table><tbody><tr><td>cell</td></tr></tbody></table><pre><code>code</code></pre>` +
+		`<a href="javascript:alert(1)">bad link</a></div>`
 
-		sanitized, err := NewSanitizer().SanitizeHTML(raw, "https://example.com/blog/article")
-		if err != nil {
-			t.Fatalf("expected sanitize to succeed, got %v", err)
-		}
+	sanitized, err := NewSanitizer().SanitizeHTML(raw, "https://example.com/blog/article")
+	if err != nil {
+		t.Fatalf("expected sanitize to succeed, got %v", err)
+	}
 
-		for _, unwanted := range []string{
-			"<script",
-			"alert(",
-			"<style",
-			"<iframe",
-			"<form",
-			"<input",
-			"<button",
-			"<object",
-			"<embed",
-			"<svg",
-			"onerror",
-			"onload",
-			"javascript:",
-			"data:text/html",
-		} {
-			requireNotContains(t, sanitized, unwanted)
-		}
+	for _, unwanted := range []string{
+		"<script",
+		"alert(",
+		"<style",
+		"<iframe",
+		"<form",
+		"<input",
+		"<button",
+		"<object",
+		"<embed",
+		"<svg",
+		"onerror",
+		"onload",
+		"javascript:",
+		"data:text/html",
+	} {
+		requireNotContains(t, sanitized, unwanted)
+	}
 
-		requireContains(t, sanitized, `<img src="https://example.com/images/pic.png"`)
-		requireContains(t, sanitized, `loading="lazy"`)
-		requireContains(t, sanitized, `bad link`)
-		requireContains(t, sanitized, `<figure><figcaption>Caption</figcaption>`)
-		requireContains(t, sanitized, `width="120"`)
-		requireContains(t, sanitized, `height="80"`)
-		requireContains(t, sanitized, `<td>cell</td>`)
-		requireContains(t, sanitized, `<code>code</code>`)
-	})
+	requireContains(t, sanitized, `<img src="https://example.com/images/pic.png"`)
+	requireContains(t, sanitized, `loading="lazy"`)
+	requireContains(t, sanitized, `bad link`)
+	requireContains(t, sanitized, `<figure><figcaption>Caption</figcaption>`)
+	requireContains(t, sanitized, `width="120"`)
+	requireContains(t, sanitized, `height="80"`)
+	requireContains(t, sanitized, `<td>cell</td>`)
+	requireContains(t, sanitized, `<code>code</code>`)
 }
 
 func TestSanitizeHTMLResolvesAndRewritesURLs(t *testing.T) {

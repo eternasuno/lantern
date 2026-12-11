@@ -33,7 +33,7 @@ func TestLoginSessionLifecycle(t *testing.T) {
 		t.Fatalf("login 204 must have an empty body, got %q", recorder.Body.String())
 	}
 
-	cookie := findCookie(t, recorder, sessionCookieName)
+	cookie := findCookie(t, recorder)
 	if cookie.Value == "" {
 		t.Fatal("session cookie value is empty")
 	}
@@ -116,7 +116,7 @@ func TestLogoutClearsSessionCookie(t *testing.T) {
 	recorder := h.do(req)
 	requireStatus(t, recorder, http.StatusNoContent)
 
-	cleared := findCookie(t, recorder, sessionCookieName)
+	cleared := findCookie(t, recorder)
 	if cleared.Value != "" || cleared.MaxAge >= 0 {
 		t.Fatalf("logout cookie = %q maxAge %d", cleared.Value, cleared.MaxAge)
 	}

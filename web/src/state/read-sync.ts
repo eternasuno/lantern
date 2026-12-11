@@ -238,11 +238,11 @@ const kickDispatcher = (): void => {
   void runDispatcher();
 };
 
-/** Applies a read intent and resolves with the confirmed value once the article is idle. */
+/** Applies a read intent and resolves once the article is idle or the session clears. */
 export const requestRead = (
   target: ReadTarget,
   read: boolean
-): Promise<boolean | null> => {
+): Promise<void> => {
   const existing = entries.get(target.id);
   const currentConfirmed =
     existing === undefined ? target.read : existing.confirmed;
@@ -251,13 +251,11 @@ export const requestRead = (
     queueState.activeBarrier !== null ||
     queue.some((item) => item.type === 'barrier');
   if (idle && currentConfirmed === read && !hasBarrier) {
-    return Promise.resolve(currentConfirmed);
+    return Promise.resolve();
   }
 
   const entry = ensureEntry(target);
-  const settled = new Promise<boolean | null>((resolve) =>
-    entry.waiters.push(resolve)
-  );
+  const settled = new Promise<void>((resolve) => entry.waiters.push(resolve));
   setDisplay(target.id, entry, read);
   entry.queuedCount += 1;
   queueState.mutationEpoch += 1;
@@ -321,7 +319,7 @@ const clearReadSyncState = (): void => {
   const clearedEntries = [...entries.values()];
   entries.clear();
   for (const entry of clearedEntries) {
-    for (const resolve of entry.waiters) resolve(null);
+    for (const resolve of entry.waiters) resolve();
   }
 };
 

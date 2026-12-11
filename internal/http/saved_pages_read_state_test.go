@@ -90,7 +90,8 @@ func TestSavedPageReadAllValidationAndBoundary(t *testing.T) {
 	boundary := domain.NewID()
 	afterPage := h.seedSavedPage("https://example.com/after", false)
 
-	requireInvalidReadAllBodies(t, h, "/api/saved-pages/read-all")
+	invalid := h.authed(http.MethodPost, "/api/saved-pages/read-all", map[string]any{"before": "not-a-uuid"})
+	requireAPIError(t, invalid, http.StatusBadRequest, "RequestFailed")
 
 	if h.savedByID(beforePage.ID).Read || h.savedByID(afterPage.ID).Read {
 		t.Fatal("invalid saved-pages read-all changed read state")

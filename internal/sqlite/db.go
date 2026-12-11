@@ -288,10 +288,6 @@ func isForeignKeyViolation(err error) bool {
 	return isConstraintViolation(err, foreignKeyFailed)
 }
 
-func timeToMillis(value time.Time) int64 {
-	return value.UTC().UnixMilli()
-}
-
 func millisToTime(value int64) time.Time {
 	return time.UnixMilli(value).UTC()
 }
@@ -311,7 +307,7 @@ func optionalTime(value *time.Time) any {
 		return nil
 	}
 
-	return timeToMillis(*value)
+	return value.UnixMilli()
 }
 
 func boolInt(value bool) int {
@@ -336,11 +332,6 @@ func encodeIDs(ids []string) string {
 }
 
 func getByIDs[T any](ctx context.Context, db *sql.DB, query string, ids []string, scan func(interface{ Scan(...any) error }) (T, error), code domain.ErrorCode) ([]T, error) {
-	items := []T{}
-	if len(ids) == 0 {
-		return items, nil
-	}
-
 	rows, err := db.QueryContext(ctx, query, encodeIDs(ids))
 	if err != nil {
 		return nil, domain.NewError(code, err)
@@ -348,6 +339,7 @@ func getByIDs[T any](ctx context.Context, db *sql.DB, query string, ids []string
 
 	defer closeRows(rows)
 
+	items := []T{}
 	for rows.Next() {
 		item, err := scan(rows)
 		if err != nil {

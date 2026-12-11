@@ -3,7 +3,7 @@ import { Portal } from '@solidjs/web';
 import { createEffect, createUniqueId, Show } from 'solid-js';
 import { Icon } from './Icon';
 
-export interface DialogProps {
+interface DialogProps {
   open: boolean;
   opener?: HTMLElement;
   title: string;

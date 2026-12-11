@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -288,27 +289,31 @@ func TestFeedItemExtractAdmission(t *testing.T) {
 func TestFeedItemExtractDeadline(t *testing.T) {
 	t.Parallel()
 
-	h := newHarnessWith(t, func(cfg *Config) {
-		cfg.ForegroundFetchTimeout = 30 * time.Millisecond
-	})
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		feed := h.seedFeed("Go Blog", "https://feeds.example.com/rss", nil)
+		slow := h.seedItem(feed.ID, "https://example.com/slow", nil)
+		fast := h.seedItem(feed.ID, "https://example.com/fast", nil)
 
-	feed := h.seedFeed("Go Blog", "https://feeds.example.com/rss", nil)
-	slow := h.seedItem(feed.ID, "https://example.com/slow", nil)
-	fast := h.seedItem(feed.ID, "https://example.com/fast", nil)
+		h.extractor.beforeExtract = func(ctx context.Context, target domain.NormalizedURL) error {
+			if strings.HasSuffix(target.Raw(), "/slow") {
+				<-ctx.Done()
 
-	h.extractor.beforeExtract = func(ctx context.Context, target domain.NormalizedURL) error {
-		if strings.HasSuffix(target.Raw(), "/slow") {
-			<-ctx.Done()
+				return domain.NewError(domain.ErrWebpageFetcherError, ctx.Err())
+			}
 
-			return domain.NewError(domain.ErrWebpageFetcherError, ctx.Err())
+			return nil
+		}
+		h.extractor.article = domain.ExtractedArticle{Title: "Fast", Content: "<p>fast</p>"}
+
+		start := time.Now()
+		requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+slow.ID+"/extract", nil), http.StatusUnprocessableEntity, "WebpageFetcherError")
+		if elapsed := time.Since(start); elapsed != 55*time.Second {
+			t.Fatalf("extraction took %s, want 55s", elapsed)
 		}
 
-		return nil
-	}
-	h.extractor.article = domain.ExtractedArticle{Title: "Fast", Content: "<p>fast</p>"}
-
-	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+slow.ID+"/extract", nil), http.StatusUnprocessableEntity, "WebpageFetcherError")
-	requireStatus(t, h.authed(http.MethodPost, "/api/feed-items/"+fast.ID+"/extract", nil), http.StatusOK)
+		requireStatus(t, h.authed(http.MethodPost, "/api/feed-items/"+fast.ID+"/extract", nil), http.StatusOK)
+	})
 }
 
 func TestFeedItemExtractRequestCancellation(t *testing.T) {

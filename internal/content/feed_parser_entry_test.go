@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"testing"
+
+	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const credentialedRSSFixture = `<?xml version="1.0" encoding="UTF-8"?>
@@ -162,29 +164,12 @@ func TestParseRSSGUIDWithOptionalURL(t *testing.T) {
  <item><guid>123</guid></item>
  </channel></rss>`
 	feed := parseFeed(t, body, "https://example.com/feed.xml")
-	if len(feed.Entries) != 4 {
-		t.Fatalf("expected 4 entries, got %d", len(feed.Entries))
-	}
-
-	for i, want := range []struct{ url, guid string }{
+	requireEntryURLsAndGUIDs(t, feed.Entries, []entryURLAndGUID{
 		{"https://example.com/preferred", "https://example.com/other"},
 		{"https://example.com/fallback", "https://example.com/fallback"},
 		{"", "https://example.com/disabled"},
 		{"", "123"},
-	} {
-		entry := feed.Entries[i]
-		if want.url == "" && entry.URL != nil {
-			t.Fatalf("entry %d: expected nil URL, got %v", i, entry.URL)
-		}
-
-		if want.url != "" && (entry.URL == nil || entry.URL.Raw() != want.url) {
-			t.Fatalf("entry %d: expected URL %q, got %v", i, want.url, entry.URL)
-		}
-
-		if entry.GUID == nil || *entry.GUID != want.guid {
-			t.Fatalf("entry %d: expected URL %q and GUID %q, got %+v", i, want.url, want.guid, entry)
-		}
-	}
+	})
 }
 
 func TestParseAtomIDWithOptionalURL(t *testing.T) {
@@ -196,16 +181,27 @@ func TestParseAtomIDWithOptionalURL(t *testing.T) {
  <entry><id>https://example.com/fallback</id></entry>
  </feed>`
 	feed := parseFeed(t, body, "https://example.com/atom.xml")
-	if len(feed.Entries) != 3 {
-		t.Fatalf("expected 3 entries, got %d", len(feed.Entries))
-	}
-
-	for i, want := range []struct{ url, guid string }{
+	requireEntryURLsAndGUIDs(t, feed.Entries, []entryURLAndGUID{
 		{"https://example.com/preferred", "tag:example.com,2024:one"},
 		{"", "tag:example.com,2024:two"},
 		{"https://example.com/fallback", "https://example.com/fallback"},
-	} {
-		entry := feed.Entries[i]
+	})
+}
+
+type entryURLAndGUID struct {
+	url  string
+	guid string
+}
+
+func requireEntryURLsAndGUIDs(t *testing.T, entries []domain.ParsedFeedEntry, expected []entryURLAndGUID) {
+	t.Helper()
+
+	if len(entries) != len(expected) {
+		t.Fatalf("expected %d entries, got %d", len(expected), len(entries))
+	}
+
+	for i, want := range expected {
+		entry := entries[i]
 		if want.url == "" && entry.URL != nil {
 			t.Fatalf("entry %d: expected nil URL, got %v", i, entry.URL)
 		}

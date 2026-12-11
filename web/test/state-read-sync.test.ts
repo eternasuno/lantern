@@ -63,8 +63,11 @@ it('read sync: never runs concurrent writes per article and sends explicit value
     )
   );
 
+  await expect(
+    Promise.race([pRead, pUnread, Promise.resolve('pending')])
+  ).resolves.toBe('pending');
   second.resolve();
-  await expect(Promise.all([pRead, pUnread])).resolves.toEqual([false, true]);
+  await Promise.all([pRead, pUnread]);
 });
 
 it('read sync: coalesces rapid toggles into the next segment', async () => {
@@ -96,7 +99,7 @@ it('read sync: coalesces rapid toggles into the next segment', async () => {
   );
 
   second.resolve();
-  expect(await Promise.all(calls)).toEqual([false, true, false, true]);
+  await Promise.all(calls);
   solid.flush();
   expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledTimes(2);
   expect(state.articleById(uuid(1018))?.read).toBe(false);
@@ -131,7 +134,7 @@ it('read sync: orders toggles around barriers without coalescing across them', a
   );
 
   afterReq.resolve();
-  await expect(Promise.all([p1, p2])).resolves.toEqual([false, true]);
+  await Promise.all([p1, p2]);
 });
 
 it('is silent and changes nothing when superseded by a later intent', async () => {
@@ -148,7 +151,7 @@ it('is silent and changes nothing when superseded by a later intent', async () =
     false
   );
   first.reject(failure());
-  expect(await Promise.all([markRead, markUnread])).toEqual([false, true]);
+  await Promise.all([markRead, markUnread]);
   solid.flush();
   expect(ctx.api.savedPagesApi.setRead).toHaveBeenCalledTimes(1);
   expect(state.articleById(uuid(1018))?.read).toBe(false);
@@ -186,7 +189,7 @@ it('sends a queued unread intent after an ambiguous failure even when it equals 
   expect(byIds).toHaveBeenCalledTimes(1);
   expect(unreadCount).toHaveBeenCalledTimes(1);
   second.resolve();
-  expect(await Promise.all([markRead, markUnread])).toEqual([false, true]);
+  await Promise.all([markRead, markUnread]);
   await vi.waitFor(() => expect(readSync.queueIdle()).toBe(true));
   await vi.waitFor(() => {
     expect(byIds).toHaveBeenCalledTimes(2);
@@ -212,7 +215,7 @@ it('read sync: rolls back a failed toggle after a successful barrier to true', a
   );
 
   afterReq.reject(failure());
-  await expect(Promise.all([p1, p2])).resolves.toEqual([true, false]);
+  await Promise.all([p1, p2]);
   solid.flush();
   expect(state.articleById(uuid(1018))?.read).toBe(true);
   expect(state.savedUnreadCount()).toBe(0);
@@ -228,9 +231,7 @@ it('keeps a cached read bit for a late window GET and accepts the next GET', asy
   state.refreshWindow();
   vi.mocked(setRead).mockResolvedValueOnce(undefined);
 
-  expect(
-    await state.toggleArticleRead(requireArticle(state, page.id), true)
-  ).toBe(true);
+  await state.toggleArticleRead(requireArticle(state, page.id), true);
   stale.resolve({ items: [{ ...page, title: 'Late window' }] });
   await vi.waitFor(() => {
     expect(requireArticle(state, page.id)).toMatchObject({
@@ -287,9 +288,9 @@ it('read sync: drops queued work and suppresses toasts when session clears', asy
     execute,
   });
   state.markUnauthenticated();
+  await p1;
   first.reject(failure());
 
-  await expect(p1).resolves.toBeNull();
   await expect(barrierPromise).resolves.toBe('cleared');
   solid.flush();
   expect(readSync.queueIdle()).toBe(true);

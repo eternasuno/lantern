@@ -36,7 +36,7 @@ export function FeedReaderModeSubpanel(props: {
             checked={mode() === option.mode}
             onSelect={() => {
               if (mode() !== option.mode) {
-                void changeFeedReaderMode(props.feed, option.mode);
+                void changeFeedReaderMode(props.feed.id, option.mode);
               }
             }}
           >

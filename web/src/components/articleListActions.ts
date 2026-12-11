@@ -24,7 +24,7 @@ export const deleteFeed = async (
 ): Promise<void> => {
   if (!window.confirm(t('feeds.unsubscribeConfirm'))) return;
 
-  if (!(await unsubscribeFeed(feed))) return;
+  if (!(await unsubscribeFeed(feed.id))) return;
 
   // The user may have left the library or switched scopes while the request ran.
   if (!isLibraryMounted()) return;

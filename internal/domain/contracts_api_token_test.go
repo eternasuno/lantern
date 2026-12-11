@@ -51,10 +51,6 @@ func TestNewAPITokenSecret(t *testing.T) {
 		t.Fatal("secret must be lt_ followed by 43 unpadded base64url characters")
 	}
 
-	if len(hash) != 32 {
-		t.Fatalf("hash length = %d, want 32", len(hash))
-	}
-
 	if sum := sha256.Sum256([]byte(secret)); !bytes.Equal(hash, sum[:]) {
 		t.Fatal("returned hash is not the SHA-256 of the secret")
 	}

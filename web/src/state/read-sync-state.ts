@@ -31,8 +31,8 @@ export interface ReadEntry {
   adjustsUnread: boolean;
   inflight: boolean;
   queuedCount: number;
-  /** Resolved with confirmed value once the article has no queued/in-flight intent, or `null`. */
-  waiters: Array<(confirmed: boolean | null) => void>;
+  /** Resolved once the article has no queued or in-flight intent, or the session clears. */
+  waiters: Array<() => void>;
 }
 
 interface IntentItem {
@@ -86,8 +86,7 @@ export const dropIdleUnknownEntry = (id: string): void => {
 export const resolveWaiters = (id: string, entry: ReadEntry): void => {
   if (!isEntryIdle(entry)) return;
 
-  const value = entry.confirmed ?? null;
-  for (const resolve of entry.waiters.splice(0)) resolve(value);
+  for (const resolve of entry.waiters.splice(0)) resolve();
   if (entry.confirmed !== undefined) entries.delete(id);
 };
 

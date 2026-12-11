@@ -9,7 +9,10 @@ import {
   untrack,
 } from 'solid-js';
 import { t } from '../i18n';
-import type { SettingsDrafts, SettingsSection } from '../state';
+import type {
+  SettingsDrafts,
+  SettingsSection as StateSettingsSection,
+} from '../state';
 import {
   clearSecretDrafts,
   draftsFromSettings,
@@ -31,26 +34,18 @@ import { ServicesSection } from './ServicesSection';
 import { ArticlesSection } from './SettingsSections';
 import type { SettingsDraftProps } from './settingsHelpers';
 
-const SECTION_LABEL_KEYS = {
-  articles: 'settings.sectionArticles',
-  kindle: 'settings.sectionKindle',
-  services: 'settings.sectionServices',
-  api: 'settings.sectionApi',
-} as const;
+const SECTIONS = [
+  { id: 'articles', labelKey: 'settings.sectionArticles', icon: 'inbox' },
+  { id: 'kindle', labelKey: 'settings.sectionKindle', icon: 'mail' },
+  { id: 'services', labelKey: 'settings.sectionServices', icon: 'globe' },
+  { id: 'api', labelKey: 'settings.sectionApi', icon: 'key' },
+] as const satisfies ReadonlyArray<{
+  id: StateSettingsSection;
+  labelKey: Parameters<typeof t>[0];
+  icon: IconName;
+}>;
 
-const SECTION_ICONS = {
-  articles: 'inbox',
-  kindle: 'mail',
-  services: 'globe',
-  api: 'key',
-} as const satisfies Record<SettingsSection, IconName>;
-
-const SECTIONS: ReadonlyArray<SettingsSection> = [
-  'articles',
-  'kindle',
-  'services',
-  'api',
-];
+type SettingsSection = (typeof SECTIONS)[number]['id'];
 
 const SECTION_LOADERS: Partial<
   Record<SettingsSection, () => Promise<unknown>>
@@ -97,16 +92,16 @@ function SettingsNav(props: SettingsNavProps): JSX.Element {
             type="button"
             class={[
               'flex flex-col items-center justify-center gap-1 rounded-field px-1 py-2 text-center text-xs leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed md:flex-row md:justify-start md:gap-2.5 md:px-3 md:text-left md:text-sm md:whitespace-nowrap',
-              props.active === section
+              props.active === section.id
                 ? 'bg-neutral font-semibold text-neutral-content'
                 : 'font-medium text-base-content/80 hover:bg-base-200',
             ]}
-            aria-current={props.active === section ? 'page' : undefined}
+            aria-current={props.active === section.id ? 'page' : undefined}
             disabled={props.disabled}
-            onClick={() => props.onSelect(section)}
+            onClick={() => props.onSelect(section.id)}
           >
-            <Icon name={SECTION_ICONS[section]} size={18} class="opacity-70" />
-            {t(SECTION_LABEL_KEYS[section])}
+            <Icon name={section.icon} size={18} class="opacity-70" />
+            {t(section.labelKey)}
           </button>
         )}
       </For>

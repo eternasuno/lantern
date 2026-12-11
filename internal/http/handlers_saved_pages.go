@@ -64,24 +64,6 @@ func (s *server) handleSavedPageSnapshot(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, savedPageSnapshotResponse{Boundary: params.Boundary, IDs: ids})
 }
 
-func (s *server) handleSavedPageBatch(w http.ResponseWriter, r *http.Request) {
-	ids, err := parseBatchIDs(r)
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	items, err := s.cfg.SavedPages.GetByIDs(r.Context(), ids)
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeJSON(w, http.StatusOK, listResponse[savedPageJSON]{Items: mapSlice(items, toSavedPageJSON)})
-}
-
 func (s *server) handleSavedPageUnreadCount(w http.ResponseWriter, r *http.Request) {
 	boundary := domain.NewID()
 	count, err := s.cfg.SavedPages.UnreadCount(r.Context(), boundary)
@@ -105,19 +87,15 @@ func (s *server) handleSavedPageGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, itemResponse[savedPageJSON]{Item: toPtr(page, toSavedPageJSON)})
 }
 
-func (s *server) handleSavedPageCreate(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleSavedPageCreate(w http.ResponseWriter, r *http.Request, bodyLimit int64) {
 	var req urlRequest
-	if err := decodeJSON(w, r, &req); err != nil {
+	if err := decodeJSONWithLimit(w, r, bodyLimit, &req); err != nil {
 		writeError(w, err)
 
 		return
 	}
 
-	s.respondSavedPageCreate(w, r, req.URL)
-}
-
-func (s *server) respondSavedPageCreate(w http.ResponseWriter, r *http.Request, rawURL string) {
-	pageURL, err := domain.ParseNormalizedURL(rawURL, domain.ErrInvalidPageUrl)
+	pageURL, err := domain.ParseNormalizedURL(req.URL, domain.ErrInvalidPageUrl)
 	if err != nil {
 		writeError(w, err)
 
@@ -167,16 +145,6 @@ func (s *server) ensureSavedPageAbsent(ctx context.Context, pageURL domain.Norma
 	}
 
 	return nil
-}
-
-func (s *server) handleSavedPageDelete(w http.ResponseWriter, r *http.Request) {
-	if err := s.cfg.SavedPages.Delete(r.Context(), r.PathValue("id")); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
 }
 
 func (s *server) handleFeedItemSave(w http.ResponseWriter, r *http.Request) {

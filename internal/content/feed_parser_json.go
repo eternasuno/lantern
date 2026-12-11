@@ -16,7 +16,7 @@ import (
 func (p *Parser) parseJSONFeedReader(r io.Reader, base *url.URL, limits feedLimits) (domain.ParsedFeed, error) {
 	feed, err := decodeJSONFeed(r, limits.maxItems)
 	if err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	budget := byteBudget{remaining: limits.maxOutputBytes}
@@ -24,12 +24,12 @@ func (p *Parser) parseJSONFeedReader(r io.Reader, base *url.URL, limits feedLimi
 	description := optionalText(feed.Description)
 
 	if err := consumeFeedHeader(title, description, &budget); err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	entries, err := p.parseJSONItems(feed.Items, base, &budget)
 	if err != nil {
-		return domain.ParsedFeed{}, domain.NewError(domain.ErrFeedParserError, err)
+		return domain.ParsedFeed{}, err
 	}
 
 	return domain.ParsedFeed{

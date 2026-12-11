@@ -51,21 +51,10 @@ func (s *server) authorizeExternal(w http.ResponseWriter, r *http.Request) bool 
 // noncanonical paths never reach the shared mux's redirects or SPA fallback.
 func (s *server) serveExternal(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && r.URL.EscapedPath() == "/external/api/saved-pages" {
-		s.handleExternalSavedPageCreate(w, r)
+		s.handleSavedPageCreate(w, r, maxExternalBodyBytes)
 
 		return
 	}
 
 	s.handleAPINotFound(w, r)
-}
-
-func (s *server) handleExternalSavedPageCreate(w http.ResponseWriter, r *http.Request) {
-	var req urlRequest
-	if err := decodeJSONWithLimit(w, r, maxExternalBodyBytes, &req); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	s.respondSavedPageCreate(w, r, req.URL)
 }

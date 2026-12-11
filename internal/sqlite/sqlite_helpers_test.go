@@ -177,7 +177,7 @@ func startRefresh(t *testing.T, store *Store, feed domain.Feed, startedAt time.T
 		`INSERT INTO feed_refresh (id, feed_id, status, started_at) VALUES (?, ?, 'running', ?)`,
 		attemptID,
 		feed.ID,
-		timeToMillis(startedAt),
+		startedAt.UnixMilli(),
 	)
 	if err != nil {
 		t.Fatalf("start refresh for feed %q: %v", feed.Title, err)

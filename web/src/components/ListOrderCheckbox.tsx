@@ -8,7 +8,7 @@ import { MenuCheckbox } from '../ui';
 export function ListOrderCheckbox(props: { feed: Feed }): JSX.Element {
   const oldest = (): boolean => props.feed.order === 'oldest';
   const toggle = (): void => {
-    void changeFeedOrder(props.feed, oldest() ? 'newest' : 'oldest');
+    void changeFeedOrder(props.feed.id, oldest() ? 'newest' : 'oldest');
   };
 
   return (

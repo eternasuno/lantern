@@ -40,7 +40,7 @@ export const setupInteractions = (): void => {
     localStorage.clear();
     setLocale('zh-CN');
     state.resetReaderAppearance();
-    state.setSidebarCollapsedState(false);
+    if (state.sidebarCollapsed()) state.toggleSidebarCollapse();
     if (typeof HTMLElement.prototype.showPopover !== 'function') {
       HTMLElement.prototype.showPopover = () => undefined;
     }

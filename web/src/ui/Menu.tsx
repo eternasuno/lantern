@@ -23,7 +23,7 @@ const PANEL_CLASSES =
 const TRIGGER_CLASSES = 'btn btn-ghost btn-sm btn-square';
 
 /** Props for the accessible popup {@link Menu} component. */
-export interface MenuProps {
+interface MenuProps {
   children?: JSX.Element;
   trigger?: JSX.Element;
   icon?: IconName;
@@ -136,7 +136,7 @@ function MenuItemBody(props: {
 }
 
 /** Props for {@link MenuItem}. */
-export interface MenuItemProps {
+interface MenuItemProps {
   children?: JSX.Element;
   icon?: IconName;
   disabled?: boolean;
@@ -180,12 +180,12 @@ export const MenuItem = (props: MenuItemProps): JSX.Element => (
 );
 
 /** Props for {@link MenuCheckbox}. */
-export interface MenuCheckboxProps {
+interface MenuCheckboxProps {
   children?: JSX.Element;
   icon?: IconName;
-  checked?: boolean;
+  checked: boolean;
   disabled?: boolean;
-  onSelect?: () => void;
+  onSelect: () => void;
 }
 
 /** Toggleable checkbox item inside a {@link Menu}. */
@@ -197,7 +197,7 @@ export const MenuCheckbox = (props: MenuCheckboxProps): JSX.Element => (
     disabled={props.disabled}
     aria-checked={props.checked ? 'true' : 'false'}
     class={ITEM_CLASSES}
-    onClick={() => props.onSelect?.()}
+    onClick={() => props.onSelect()}
   >
     <MenuItemBody
       lead={props.checked ? 'checkbox-checked' : 'checkbox'}
@@ -211,10 +211,10 @@ export const MenuCheckbox = (props: MenuCheckboxProps): JSX.Element => (
 );
 
 /** Props for {@link MenuRadio}. */
-export interface MenuRadioProps {
+interface MenuRadioProps {
   children?: JSX.Element;
-  checked?: boolean;
-  onSelect?: () => void;
+  checked: boolean;
+  onSelect: () => void;
 }
 
 /** Mutually exclusive radio item inside a {@link Menu}. */
@@ -225,7 +225,7 @@ export const MenuRadio = (props: MenuRadioProps): JSX.Element => (
     tabindex="-1"
     aria-checked={props.checked ? 'true' : 'false'}
     class={ITEM_CLASSES}
-    onClick={() => props.onSelect?.()}
+    onClick={() => props.onSelect()}
   >
     <MenuItemBody
       lead={props.checked ? 'check' : undefined}

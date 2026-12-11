@@ -91,9 +91,7 @@ it('retires a settled read pin even while an older GET remains in flight', async
     expect.anything()
   );
   vi.mocked(ctx.api.feedItemsApi.setRead).mockResolvedValueOnce(undefined);
-  expect(
-    await state.toggleArticleRead(requireArticle(state, first), true)
-  ).toBe(true);
+  await state.toggleArticleRead(requireArticle(state, first), true);
   await vi.waitFor(() => expect(queueIdle()).toBe(true));
   expect(hasActiveEntry(first)).toBe(false);
 

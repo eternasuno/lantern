@@ -54,11 +54,7 @@ it('waits for earlier toggles and holds later toggles until mark-all finishes', 
   await vi.waitFor(() => expect(setRead).toHaveBeenNthCalledWith(2, B2, false));
 
   lastWrite.resolve();
-  await expect(Promise.all([pPrior, marking, pLater])).resolves.toEqual([
-    true,
-    undefined,
-    true,
-  ]);
+  await Promise.all([pPrior, marking, pLater]);
   expect(setRead).toHaveBeenCalledTimes(2);
   expect(markAllRead).toHaveBeenCalledTimes(1);
   expect(state.rowIds().map((id) => state.articleById(id)?.read)).toEqual([

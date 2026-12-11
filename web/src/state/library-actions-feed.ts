@@ -152,23 +152,21 @@ export const moveFeedToFolder = async (
 
 /** `FD-PREF-1`: stores the feed's starting reader mode (`RD-MODE-1`). */
 export const changeFeedReaderMode = async (
-  feed: Feed,
+  feedId: string,
   readerMode: Feed['readerMode']
-): Promise<boolean> => {
-  const token = readerModeTokens.claim(feed.id);
+): Promise<void> => {
+  const token = readerModeTokens.claim(feedId);
   try {
-    await feedsApi.setReaderMode(feed.id, readerMode);
-    if (readerModeTokens.isCurrent(feed.id, token)) {
-      sidebar.updateFeedLocal(feed.id, { readerMode });
+    await feedsApi.setReaderMode(feedId, readerMode);
+    if (readerModeTokens.isCurrent(feedId, token)) {
+      sidebar.updateFeedLocal(feedId, { readerMode });
     }
-    return true;
   } catch (error) {
-    if (readerModeTokens.isCurrent(feed.id, token)) {
+    if (readerModeTokens.isCurrent(feedId, token)) {
       showToast(errorText(error), 'error');
     }
-    return false;
   } finally {
-    readerModeTokens.release(feed.id, token);
+    readerModeTokens.release(feedId, token);
   }
 };
 
@@ -177,15 +175,15 @@ export const changeFeedReaderMode = async (
  * (`all` or `folder`) list with a fresh snapshot, discarding in-flight list responses; the
  * feed's rows leave in a list transition.
  */
-export const unsubscribeFeed = async (feed: Feed): Promise<boolean> => {
+export const unsubscribeFeed = async (feedId: string): Promise<boolean> => {
   try {
-    await feedsApi.remove(feed.id);
+    await feedsApi.remove(feedId);
   } catch (error) {
     showToast(errorText(error), 'error');
     return false;
   }
 
-  sidebar.removeFeedLocal(feed.id);
+  sidebar.removeFeedLocal(feedId);
   showToast(t('feeds.unsubscribedToast'), 'success');
 
   const scope = activeScope();

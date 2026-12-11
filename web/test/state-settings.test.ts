@@ -185,14 +185,13 @@ it('settings save: allows only one save at a time', async () => {
   vi.mocked(ctx.api.settingsApi.updateRetention).mockReturnValueOnce(
     slow.promise
   );
-  const saving = ctx.state.saveRetention(fixture.drafts);
+  const saving = ctx.state.saveRetention(fixture.drafts.retention);
   ctx.solid.flush();
   expect(ctx.state.isSaving()).toBe(true);
   expect(ctx.state.savingAction()).toBe('retention');
 
-  await expect(
-    ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts)
-  ).resolves.toBe(false);
+  await ctx.state.saveBrowserless(fixture.drafts, fixture.setDrafts);
+  expect(ctx.state.savingAction()).toBe('retention');
   expect(ctx.api.settingsApi.updateRetention).toHaveBeenCalledTimes(1);
   expect(ctx.api.settingsApi.saveBrowserless).not.toHaveBeenCalled();
   expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(1);

@@ -1,10 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { FIXTURE_URL } from './env';
 
-test('SP: an added link stays put, opens extracted, and saving it again reuses the page', async ({
-  page,
-}) => {
-  const articleUrl = `${FIXTURE_URL}/articles/slow-reading`;
+const addLink = async (page: Page, url: string) => {
   await page.goto('/later');
   await page
     .getByRole('region', { name: '稍后阅读' })
@@ -12,9 +9,20 @@ test('SP: an added link stays put, opens extracted, and saving it again reuses t
     .click();
   await page.getByRole('menuitem', { name: '新增文章链接' }).click();
   const dialog = page.getByRole('dialog', { name: '新增文章链接' });
-  await dialog.getByLabel('文章链接').fill(articleUrl);
+  await dialog.getByLabel('文章链接').fill(url);
+  const urlBeforeSubmit = page.url();
   await dialog.getByRole('button', { name: '添加' }).click();
 
+  return urlBeforeSubmit;
+};
+
+test('SP: an added link stays put, opens extracted, and saving it again reuses the page', async ({
+  page,
+}) => {
+  const articleUrl = `${FIXTURE_URL}/articles/slow-reading`;
+  await addLink(page, articleUrl);
+
+  const dialog = page.getByRole('dialog', { name: '新增文章链接' });
   await expect(page.getByText('文章已添加')).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/\/later(\?all)?$/);
@@ -30,15 +38,7 @@ test('SP: an added link stays put, opens extracted, and saving it again reuses t
   ).toBeVisible();
 
   const tracked = `${articleUrl}?utm_source=newsletter`;
-  await page.goto('/later');
-  await page
-    .getByRole('region', { name: '稍后阅读' })
-    .getByRole('button', { name: '更多操作' })
-    .click();
-  await page.getByRole('menuitem', { name: '新增文章链接' }).click();
-  await dialog.getByLabel('文章链接').fill(tracked);
-  const urlBeforeSubmit = page.url();
-  await dialog.getByRole('button', { name: '添加' }).click();
+  const urlBeforeSubmit = await addLink(page, tracked);
   await expect(page.getByText('该文章已在稍后阅读中')).toBeVisible();
   await expect(page).toHaveURL(urlBeforeSubmit);
 });

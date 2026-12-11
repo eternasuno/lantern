@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { APP_URL, FIXTURE_URL } from './env';
+import { FIXTURE_URL } from './env';
+import { seedFeed } from './helpers';
 
 const goBlog = `${FIXTURE_URL}/feeds/go-blog.xml`;
 const rustBlog = `${FIXTURE_URL}/feeds/rust-blog.xml`;
@@ -16,11 +17,7 @@ const opml = `<?xml version="1.0" encoding="UTF-8"?>
 test('FD-OPML: import skips followed feeds and creates folders; export lists them', async ({
   page,
 }) => {
-  const created = await page.request.post('/api/feeds', {
-    data: { url: goBlog },
-    headers: { Origin: APP_URL },
-  });
-  expect(created.status()).toBe(201);
+  await seedFeed(page.request, { url: goBlog });
 
   await page.goto('/settings');
   const chooser = page.waitForEvent('filechooser');

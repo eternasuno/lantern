@@ -247,7 +247,7 @@ func saveKindleScheduleInTx(ctx context.Context, tx *sql.Tx, current *domain.Kin
 		return err
 	}
 
-	nextSendAt := timeToMillis(domain.NextKindleOccurrence(*schedule, loc, now))
+	nextSendAt := domain.NextKindleOccurrence(*schedule, loc, now).UnixMilli()
 	_, err = tx.ExecContext(ctx, `INSERT INTO kindle_schedule (setting_id, next_send_at) VALUES (1, ?)
 		ON CONFLICT (setting_id) DO UPDATE SET next_send_at = excluded.next_send_at`, nextSendAt)
 

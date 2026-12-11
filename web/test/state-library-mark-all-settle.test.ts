@@ -67,7 +67,7 @@ it('mark-all boundary: sends a later toggle above the boundary but not one at or
   );
   write.resolve();
 
-  await expect(Promise.all([covered, above])).resolves.toEqual([true, true]);
+  await Promise.all([covered, above]);
   await marking;
   expect(markAllRead).toHaveBeenCalledTimes(1);
   expect(setRead).toHaveBeenCalledTimes(1);
@@ -95,7 +95,7 @@ it('sends an explicit later intent after an ambiguous barrier instead of trustin
   );
   write.resolve();
 
-  await expect(toggle).resolves.toBe(true);
+  await toggle;
   await marking;
   expect(markAllRead).toHaveBeenCalledTimes(1);
   expect(setRead).toHaveBeenCalledTimes(1);

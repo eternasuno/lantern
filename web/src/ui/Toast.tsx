@@ -3,15 +3,15 @@ import { createSignal, Show } from 'solid-js';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 
-export type ToastVariant = 'success' | 'error' | 'info';
+type ToastVariant = 'success' | 'error' | 'info';
 
-export interface ToastMessage {
+interface ToastMessage {
   message: string;
   variant: ToastVariant;
 }
 
 /** `LIB-TOAST-1`: one toast auto-dismissed after 6 seconds. */
-export const TOAST_DURATION_MS = 6000;
+const TOAST_DURATION_MS = 6000;
 
 let activeToast: ToastMessage | null = null;
 let dismissTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,7 +59,7 @@ export function currentToast(): ToastMessage | null {
   return activeToast;
 }
 
-export interface ToastViewportProps {
+interface ToastViewportProps {
   /** Label for the dismiss button. */
   closeLabel: string;
 }

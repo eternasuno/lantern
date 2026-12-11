@@ -12,7 +12,7 @@ import (
 
 const (
 	MaxAPITokens             = 20
-	MaxAPITokenNameRunes     = 64
+	maxAPITokenNameRunes     = 64
 	apiTokenPrefix           = "lt_"
 	apiTokenSecretRandomSize = 32
 )
@@ -37,11 +37,11 @@ type APITokenRepository interface {
 	ExistsByHash(ctx context.Context, hash []byte) (bool, error)
 }
 
-// ValidateAPITokenName trims the name and requires 1..MaxAPITokenNameRunes
+// ValidateAPITokenName trims the name and requires 1..maxAPITokenNameRunes
 // runes of valid UTF-8.
 func ValidateAPITokenName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
-	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > MaxAPITokenNameRunes {
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxAPITokenNameRunes {
 		return "", NewError(ErrInvalidAPITokenName, nil)
 	}
 

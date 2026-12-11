@@ -76,16 +76,6 @@ func decodeFolderName(w http.ResponseWriter, r *http.Request) (string, error) {
 	return domain.ValidateFolderName(req.Name)
 }
 
-func (s *server) handleFolderDelete(w http.ResponseWriter, r *http.Request) {
-	if err := s.cfg.Folders.Delete(r.Context(), r.PathValue("id")); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
-}
-
 func (s *server) handleFolderItemSnapshot(w http.ResponseWriter, r *http.Request) {
 	params, err := parseSnapshotParams(r)
 	if err != nil {

@@ -42,7 +42,7 @@ func (r *APITokenRepo) List(ctx context.Context) ([]domain.APIToken, error) {
 }
 
 func (r *APITokenRepo) Create(ctx context.Context, token domain.APIToken, hash []byte) (domain.APIToken, error) {
-	createdAt := timeToMillis(token.CreatedAt)
+	createdAt := token.CreatedAt.UnixMilli()
 	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
 		var count int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_token`).Scan(&count); err != nil {
