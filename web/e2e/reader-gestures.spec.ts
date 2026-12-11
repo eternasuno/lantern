@@ -80,48 +80,18 @@ test.beforeAll(async ({ request }) => {
   feedListURL = `${APP_URL}/feed/${item.id}?all`;
 });
 
-test('RD-GESTURE-1 / RD-GESTURE-2 pull and swipe through articles and return to the list', async ({
+test('RD-GESTURE-1 swipe right-to-left opens the next article and left-to-right returns to the list', async ({
   page,
 }) => {
-  const { cdp, first, second, third, heading, list, reader } =
-    await test.step('Open the first article', () => openFirstArticle(page));
+  const { cdp, second, heading, list } = await openFirstArticle(page);
+  const firstArticleURL = page.url();
+  await swipe(cdp, swipeNextFrom, swipeNextTo);
+  await expect(heading).toHaveText(second);
+  await expect(page).not.toHaveURL(firstArticleURL);
 
-  await test.step('A swipe starting at the left edge leaves the first article open', async () => {
-    const firstArticleURL = page.url();
-    await swipe(cdp, { x: 10, y: 350 }, swipeBackTo);
-    await expect(heading).toHaveText(first);
-    await expect(page).toHaveURL(firstArticleURL);
-  });
-
-  await test.step('Pull up at the bottom and release to open the second article', async () => {
-    const scroller = reader.locator('.overflow-y-auto');
-    const scrollTop = await scroller.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-
-      return element.scrollTop;
-    });
-    expect(scrollTop).toBeGreaterThan(0);
-
-    await drag(cdp, { x: 195, y: 550 }, { x: 195, y: 300 }, 16);
-    await expect(
-      page.getByText('松开查看下一篇', { exact: true })
-    ).toBeVisible();
-    await release(cdp);
-    await expect(heading).toHaveText(second);
-  });
-
-  await test.step('Swipe right to left from inside the reader to open the third article', async () => {
-    const secondArticleURL = page.url();
-    await swipe(cdp, swipeNextFrom, swipeNextTo);
-    await expect(heading).toHaveText(third);
-    await expect(page).not.toHaveURL(secondArticleURL);
-  });
-
-  await test.step('Swipe left to right to return to the list', async () => {
-    await swipe(cdp, swipeNextTo, swipeBackTo);
-    await expect(page).toHaveURL(feedListURL);
-    await expect(list).toBeVisible();
-  });
+  await swipe(cdp, swipeNextTo, swipeBackTo);
+  await expect(page).toHaveURL(feedListURL);
+  await expect(list).toBeVisible();
 });
 
 test('RD-NAV-1 browser back after switching articles returns to the list', async ({
@@ -138,4 +108,32 @@ test('RD-NAV-1 browser back after switching articles returns to the list', async
   await expect(page).toHaveURL(feedListURL);
   await expect(list).toBeVisible();
   await expect(heading).toHaveCount(0);
+});
+
+test('RD-GESTURE-2 pulling up at the end of the article opens the next article', async ({
+  page,
+}) => {
+  const { cdp, second, heading, reader } = await openFirstArticle(page);
+  const scroller = reader.locator('.overflow-y-auto');
+  const scrollTop = await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+
+    return element.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+
+  await drag(cdp, { x: 195, y: 550 }, { x: 195, y: 300 }, 16);
+  await expect(page.getByText('松开查看下一篇', { exact: true })).toBeVisible();
+  await release(cdp);
+  await expect(heading).toHaveText(second);
+});
+
+test('RD-GESTURE-1 a swipe starting at the screen edge stays on the article', async ({
+  page,
+}) => {
+  const { cdp, first, heading } = await openFirstArticle(page);
+  const firstArticleURL = page.url();
+  await swipe(cdp, { x: 10, y: 350 }, swipeBackTo);
+  await expect(heading).toHaveText(first);
+  await expect(page).toHaveURL(firstArticleURL);
 });
