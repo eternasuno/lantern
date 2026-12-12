@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import type { Feed } from '../api';
 import {
   feedIconCandidates,
@@ -30,23 +30,18 @@ export function FeedRow(props: {
   feed: Feed;
   state: SidebarProps;
 }): JSX.Element {
+  const active = createMemo(
+    () =>
+      isSameScope(props.state.scope, { kind: 'feed', feedId: props.feed.id }),
+    { name: 'feedRowActive' }
+  );
   const unsubscribe = (feed: Feed): void => {
     void deleteFeed(props.state, feed);
   };
 
   return (
-    <div
-      class={[
-        ROW_CLASSES,
-        rowClasses(
-          isSameScope(props.state.scope, {
-            kind: 'feed',
-            feedId: props.feed.id,
-          })
-        ),
-      ]}
-    >
-      <FeedRowButton feed={props.feed} state={props.state} />
+    <div class={[ROW_CLASSES, rowClasses(active())]}>
+      <FeedRowButton feed={props.feed} state={props.state} active={active()} />
       <Show when={hasRefreshFailures(props.feed)}>
         <FeedFailureMenu feed={props.feed} onDelete={unsubscribe} />
       </Show>
@@ -70,15 +65,13 @@ export function FeedRow(props: {
 function FeedRowButton(props: {
   feed: Feed;
   state: SidebarProps;
+  active: boolean;
 }): JSX.Element {
-  const active = () =>
-    isSameScope(props.state.scope, { kind: 'feed', feedId: props.feed.id });
-
   return (
     <button
       type="button"
-      class={[ROW_BUTTON_CLASSES, rowTextClasses(active())]}
-      aria-current={active() ? 'page' : undefined}
+      class={[ROW_BUTTON_CLASSES, rowTextClasses(props.active)]}
+      aria-current={props.active ? 'page' : undefined}
       onClick={() => selectFeed(props.state, props.feed)}
     >
       <SiteIcon

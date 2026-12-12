@@ -34,10 +34,9 @@ const [listRevision, bumpListRevision] = createSignal(0);
 const [snapshotLoading, setSnapshotLoading] = createSignal(false);
 const [snapshotError, setSnapshotError] = createSignal<string | null>(null);
 const [windowError, setWindowError] = createSignal<string | null>(null);
-const [visibleRange, writeVisibleRange] = createSignal<{
-  first: number;
-  last: number;
-} | null>(null);
+const [lastVisibleIndex, setLastVisibleIndex] = createSignal<number | null>(
+  null
+);
 const locallyRemoved = new Set<string>();
 
 export {
@@ -113,12 +112,13 @@ export const rowIds = createMemo(
 export const setVisibleRange = (
   range: { first: number; last: number } | null
 ): void => {
-  writeVisibleRange(range);
+  setLastVisibleIndex(range?.last ?? null);
 };
 
 export const idsThroughVisibleEnd = (): ReadonlyArray<string> => {
-  const range = visibleRange();
-  return range === null ? [] : rowIds().slice(0, range.last + 1);
+  const last = lastVisibleIndex();
+
+  return last === null ? [] : rowIds().slice(0, last + 1);
 };
 
 export const groupStartIds = createMemo(() => {

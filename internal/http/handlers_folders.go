@@ -19,17 +19,6 @@ type folderRequest struct {
 	Name string `json:"name"`
 }
 
-func (s *server) handleFolderList(w http.ResponseWriter, r *http.Request) {
-	folders, err := s.cfg.Folders.List(r.Context())
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeJSON(w, http.StatusOK, listResponse[folderJSON]{Items: mapSlice(folders, toFolderJSON)})
-}
-
 func (s *server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
 	name, err := decodeFolderName(w, r)
 	if err != nil {
@@ -58,13 +47,7 @@ func (s *server) handleFolderRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.cfg.Folders.Rename(r.Context(), r.PathValue("id"), name); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
+	writeMutationResult(w, s.cfg.Folders.Rename(r.Context(), r.PathValue("id"), name))
 }
 
 func decodeFolderName(w http.ResponseWriter, r *http.Request) (string, error) {

@@ -12,7 +12,13 @@ import {
   isSavedPage,
   isSession,
 } from './decoders';
-import { item, itemsByIds, request, requestNoContent } from './request';
+import {
+  item,
+  itemsByIds,
+  readActions,
+  request,
+  requestNoContent,
+} from './request';
 import type {
   Folder,
   OrderParams,
@@ -57,21 +63,7 @@ export const savedPagesApi = {
       timeoutMs: FETCH_TIMEOUT_MS,
       method: 'POST',
     }),
-  setRead: (id: string, read: boolean): Promise<void> =>
-    requestNoContent(`/api/saved-pages/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: { read },
-    }),
-  markIdsRead: (ids: ReadonlyArray<string>): Promise<void> =>
-    requestNoContent('/api/saved-pages/read', {
-      method: 'POST',
-      body: { ids },
-    }),
-  markAllRead: (before: string): Promise<void> =>
-    requestNoContent('/api/saved-pages/read-all', {
-      method: 'POST',
-      body: { before },
-    }),
+  ...readActions('/api/saved-pages'),
   remove: (id: string): Promise<void> =>
     requestNoContent(`/api/saved-pages/${encodeURIComponent(id)}`, {
       method: 'DELETE',

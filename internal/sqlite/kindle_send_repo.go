@@ -47,28 +47,14 @@ func (r *KindleSendRepo) RecoverRunningOnStartup(ctx context.Context, now time.T
 }
 
 func (r *KindleSendRepo) ListRecent(ctx context.Context) ([]domain.KindleSendRecord, error) {
-	rows, err := r.read.QueryContext(
+	records, err := queryRows(
 		ctx,
+		r.read,
+		scanKindleSend,
 		`SELECT `+kindleSendColumns+` FROM kindle_send ORDER BY started_at DESC, id DESC LIMIT ?`,
 		kindleSendLimit,
 	)
 	if err != nil {
-		return nil, domain.NewError(domain.ErrSettingRepositoryError, err)
-	}
-
-	defer closeRows(rows)
-
-	records := []domain.KindleSendRecord{}
-	for rows.Next() {
-		record, err := scanKindleSend(rows)
-		if err != nil {
-			return nil, domain.NewError(domain.ErrSettingRepositoryError, err)
-		}
-
-		records = append(records, record)
-	}
-
-	if err := rows.Err(); err != nil {
 		return nil, domain.NewError(domain.ErrSettingRepositoryError, err)
 	}
 
@@ -419,7 +405,7 @@ func appendUnreadFeedItemRefs(ctx context.Context, tx *sql.Tx, refs []domain.Kin
 	return refs, rows.Err()
 }
 
-func scanKindleSend(row interface{ Scan(...any) error }) (domain.KindleSendRecord, error) {
+func scanKindleSend(row rowScanner) (domain.KindleSendRecord, error) {
 	var (
 		id           string
 		trigger      string

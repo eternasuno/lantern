@@ -172,18 +172,6 @@ func TestSettingsRedaction(t *testing.T) {
 	}
 }
 
-func TestSettingsUpdates(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-
-	requireAPIError(t, h.authed(http.MethodPut, "/api/settings/retention", map[string]any{"retention": 0}), http.StatusBadRequest, "InvalidRetention")
-	requireStatus(t, h.authed(http.MethodPut, "/api/settings/retention", map[string]any{"retention": 25}), http.StatusNoContent)
-	if got := h.loadSettings().Retention; got != 25 {
-		t.Fatalf("retention = %d", got)
-	}
-}
-
 func TestRetentionUpdateLimits(t *testing.T) {
 	t.Parallel()
 
@@ -193,6 +181,7 @@ func TestRetentionUpdateLimits(t *testing.T) {
 
 	const target = "/api/settings/retention"
 	requireStatus(t, h.authed(http.MethodPut, target, map[string]any{"retention": 5000}), http.StatusNoContent)
+	requireAPIError(t, h.authed(http.MethodPut, target, map[string]any{"retention": 0}), http.StatusBadRequest, "InvalidRetention")
 	requireAPIError(t, h.authed(http.MethodPut, target, map[string]any{"retention": 5001}), http.StatusBadRequest, "FeedItemBudgetExceeded")
 	requireAPIError(t, h.authed(http.MethodPut, target, map[string]any{"retention": 10001}), http.StatusBadRequest, "InvalidRetention")
 

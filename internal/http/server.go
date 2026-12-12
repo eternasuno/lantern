@@ -128,7 +128,7 @@ func (s *server) registerSavedPageRoutes(mux *http.ServeMux) {
 }
 
 func (s *server) registerFeedRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/feeds", s.handleFeedList)
+	mux.HandleFunc("GET /api/feeds", handleList(s.cfg.Feeds.List, toFeedJSON))
 	mux.HandleFunc("POST /api/feeds", s.handleFeedSubscribe)
 	mux.HandleFunc("POST /api/feeds/preview", s.handleFeedPreview)
 	mux.HandleFunc("GET /api/feeds/unread-counts", s.handleFeedUnreadCounts)
@@ -154,7 +154,7 @@ func (s *server) registerFeedRoutes(mux *http.ServeMux) {
 }
 
 func (s *server) registerFolderAndSettingRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/folders", s.handleFolderList)
+	mux.HandleFunc("GET /api/folders", handleList(s.cfg.Folders.List, toFolderJSON))
 	mux.HandleFunc("POST /api/folders", s.handleFolderCreate)
 	mux.HandleFunc("PATCH /api/folders/{id}", s.handleFolderRename)
 	mux.HandleFunc("DELETE /api/folders/{id}", handleDeleteByID(s.cfg.Folders.Delete))
@@ -176,7 +176,7 @@ func (s *server) registerFolderAndSettingRoutes(mux *http.ServeMux) {
 }
 
 func (s *server) registerAPITokenRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/settings/tokens", s.handleAPITokenList)
+	mux.HandleFunc("GET /api/settings/tokens", handleList(s.cfg.APITokens.List, toAPITokenJSON))
 	mux.HandleFunc("POST /api/settings/tokens", s.handleAPITokenCreate)
 	mux.HandleFunc("DELETE /api/settings/tokens/{id}", handleDeleteByID(s.cfg.APITokens.Delete))
 }

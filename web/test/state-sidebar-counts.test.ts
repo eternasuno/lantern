@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { deferSidebar } from './support/d-state-mocks';
+import { deferResult, deferSidebar } from './support/d-state-mocks';
 import {
   createStateTestContext,
   makeFeed,
@@ -106,8 +106,7 @@ it('sidebar edits: updates, removes feeds and dissolves folders locally', async 
 it('drops count GET dispatched while queue is busy, applies lists, and refreshes once on drain', async () => {
   const { state, solid } = ctx;
   await queueFoldersOfFeeds();
-  const write = Promise.withResolvers<void>();
-  vi.mocked(ctx.api.savedPagesApi.setRead).mockReturnValueOnce(write.promise);
+  const write = deferResult(ctx.api.savedPagesApi.setRead);
   void readSync.requestRead(pageTarget(uuid(1018), false), true);
   expect(state.savedUnreadCount()).toBe(1);
 
@@ -147,8 +146,7 @@ it('drops count GET dispatched idle when a coalesced intent advances queue epoch
 
   const stale = deferSidebar(ctx.api, { saved: 99 });
   const refreshing = state.refreshSidebar();
-  const hold = Promise.withResolvers<void>();
-  vi.mocked(ctx.api.savedPagesApi.setRead).mockReturnValueOnce(hold.promise);
+  const hold = deferResult(ctx.api.savedPagesApi.setRead);
   const fresh = deferSidebar(ctx.api, {
     counts: [{ feedId: uuid(1001), count: 2 }],
     saved: 2,
@@ -205,8 +203,7 @@ it('prevents double count from optimistic toggle plus late stale GET', async () 
 
   const late = deferSidebar(ctx.api, { saved: 2 });
   const pRefresh = state.refreshSidebar();
-  const patch = Promise.withResolvers<void>();
-  vi.mocked(ctx.api.savedPagesApi.setRead).mockReturnValueOnce(patch.promise);
+  const patch = deferResult(ctx.api.savedPagesApi.setRead);
   const toggle = readSync.requestRead(pageTarget(uuid(1018), false), true);
   expect(state.savedUnreadCount()).toBe(1);
 

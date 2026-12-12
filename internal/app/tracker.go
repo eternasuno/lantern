@@ -29,18 +29,11 @@ func (tracker *handlerTracker) finish() {
 }
 
 func (tracker *handlerTracker) wait(ctx context.Context) error {
-	select {
-	case <-tracker.drained:
-		return nil
-	default:
+	if err := waitForCompletion(ctx, tracker.drained); err != nil {
+		return fmt.Errorf("%w: %w", errHandlersStillRunning, err)
 	}
 
-	select {
-	case <-tracker.drained:
-		return nil
-	case <-ctx.Done():
-		return fmt.Errorf("%w: %w", errHandlersStillRunning, ctx.Err())
-	}
+	return nil
 }
 
 func (tracker *handlerTracker) ServeHTTP(w http.ResponseWriter, r *http.Request) {

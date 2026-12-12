@@ -70,22 +70,9 @@ interface ZoneEntry {
   offset: number | null;
 }
 
-/**
- * The engine's canonical spelling, so aliases such as `Asia/Kolkata` and `Asia/Calcutta` match;
- * names the engine does not know (e.g. a legacy saved zone) stay as they are.
- */
-const canonicalZone = (zone: string): string => {
-  try {
-    return new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
-    }).resolvedOptions().timeZone;
-  } catch {
-    return zone;
-  }
-};
+type ZoneInfo = { key: string; offset: number | null };
 
-/** Minutes east of UTC today, or `null` for a zone the engine does not know. */
-const zoneOffset = (timeZone: string, at: Date): number | null => {
+const zoneInfo = (timeZone: string, at: Date): ZoneInfo => {
   let formatter: Intl.DateTimeFormat;
   try {
     formatter = new Intl.DateTimeFormat('en-US', {
@@ -93,19 +80,21 @@ const zoneOffset = (timeZone: string, at: Date): number | null => {
       timeZoneName: 'longOffset',
     });
   } catch {
-    return null;
+    return { key: timeZone, offset: null };
   }
+
+  const key = formatter.resolvedOptions().timeZone;
   // `longOffset` yields `GMT`, `GMT+08:00`, or `GMT-03:30`.
   const name = formatter
     .formatToParts(at)
     .find((part) => part.type === 'timeZoneName')?.value;
-  if (name === 'GMT') return 0;
+  if (name === 'GMT') return { key, offset: 0 };
   const match =
     name === undefined ? null : /^GMT([+-])(\d{2}):(\d{2})$/.exec(name);
   if (!match) throw new Error(`unexpected UTC offset ${name} for ${timeZone}`);
   const minutes = Number(match[2]) * 60 + Number(match[3]);
 
-  return match[1] === '-' ? -minutes : minutes;
+  return { key, offset: match[1] === '-' ? -minutes : minutes };
 };
 
 const formatOffset = (minutes: number): string => {
@@ -136,27 +125,40 @@ export const timezoneGroups = (
   showAll: boolean,
   now: Date = new Date()
 ): TimezoneGroups => {
+  const zonesByName = new Map<string, ZoneInfo>();
+  const lookup = (zone: string): ZoneInfo => {
+    let info = zonesByName.get(zone);
+    if (!info) {
+      info = zoneInfo(zone, now);
+      zonesByName.set(zone, info);
+    }
+
+    return info;
+  };
   const cities = new Map(
-    COMMON_TIMEZONES.map((entry) => [canonicalZone(entry.zone), entry.city])
+    COMMON_TIMEZONES.map((entry) => [lookup(entry.zone).key, entry.city])
   );
-  const describeZone = (zone: string, key: string): ZoneEntry => {
+  const describeZone = (zone: string, { key, offset }: ZoneInfo): ZoneEntry => {
     const city = cities.get(key);
 
-    return { zone, name: city ? t(city) : zone, offset: zoneOffset(zone, now) };
+    return { zone, name: city ? t(city) : zone, offset };
   };
-  const deviceKey = canonicalZone(device);
-  const seen = new Set([deviceKey]);
+  const deviceInfo = lookup(device);
+  const seen = new Set([deviceInfo.key]);
   const collect = (zones: ReadonlyArray<string>): Array<ZoneEntry> =>
     zones.flatMap((zone) => {
-      const key = canonicalZone(zone);
-      if (seen.has(key)) return [];
-      seen.add(key);
+      const info = lookup(zone);
+      if (seen.has(info.key)) return [];
+      seen.add(info.key);
 
-      return [describeZone(zone, key)];
+      return [describeZone(zone, info)];
     });
 
   const current = [
-    toOption(describeZone(device, deviceKey), t('kindle.timezoneDeviceSuffix')),
+    toOption(
+      describeZone(device, deviceInfo),
+      t('kindle.timezoneDeviceSuffix')
+    ),
     ...collect([selected]).map((item) => toOption(item)),
   ];
   const common = collect(COMMON_TIMEZONES.map((item) => item.zone)).sort(

@@ -22,17 +22,12 @@ let state: typeof context.state;
 let solid: typeof context.solid;
 let i18n: typeof context.i18n;
 let ui: typeof context.ui;
-let releaseMount: () => void = () => {};
-
-const unmountLibrary = (): void => {
-  releaseMount();
-  releaseMount = () => {};
-};
+const { unmountLibrary } = context;
 
 beforeEach(async () => {
   await context.reset();
   ({ state, solid, i18n, ui } = context);
-  releaseMount = state.trackLibraryMount();
+  context.mountLibrary();
 });
 
 afterEach(unmountLibrary);

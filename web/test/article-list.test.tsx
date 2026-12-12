@@ -19,7 +19,13 @@ import {
   mount,
   setupInteractions,
 } from './support/list-helpers';
-import { makeFeed, makeItem, makePage, uuid } from './support/state-fixture';
+import {
+  makeFeed,
+  makeItem,
+  makePage,
+  queueSidebar,
+  uuid,
+} from './support/state-fixture';
 import { installResizeObserver, sizeScroller } from './support/virtual-helpers';
 
 setupInteractions();
@@ -223,15 +229,8 @@ it('ArticleListHeader keeps the failure menu outside the heading and calls onDel
     failureCount: 3,
     lastError: 'Gateway Timeout',
   });
-  vi.mocked(feedsApi.list).mockResolvedValueOnce([feed]);
-  vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
-  vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
-    items: [],
-    boundary,
-  });
-  vi.mocked(savedPagesApi.unreadCount).mockResolvedValueOnce({
-    count: 0,
-    boundary,
+  queueSidebar({ feedsApi, foldersApi, savedPagesApi }, boundary, {
+    feeds: [feed],
   });
   await state.refreshSidebar();
 

@@ -235,6 +235,10 @@ type rowsQuerier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
+type rowScanner interface {
+	Scan(...any) error
+}
+
 type rowQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
@@ -331,10 +335,19 @@ func encodeIDs(ids []string) string {
 	return string(payload)
 }
 
-func getByIDs[T any](ctx context.Context, db *sql.DB, query string, ids []string, scan func(interface{ Scan(...any) error }) (T, error), code domain.ErrorCode) ([]T, error) {
-	rows, err := db.QueryContext(ctx, query, encodeIDs(ids))
+func getByIDs[T any](ctx context.Context, db *sql.DB, query string, ids []string, scan func(rowScanner) (T, error), code domain.ErrorCode) ([]T, error) {
+	items, err := queryRows(ctx, db, scan, query, encodeIDs(ids))
 	if err != nil {
 		return nil, domain.NewError(code, err)
+	}
+
+	return items, nil
+}
+
+func queryRows[T any](ctx context.Context, q rowsQuerier, scan func(rowScanner) (T, error), query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
 	}
 
 	defer closeRows(rows)
@@ -343,14 +356,14 @@ func getByIDs[T any](ctx context.Context, db *sql.DB, query string, ids []string
 	for rows.Next() {
 		item, err := scan(rows)
 		if err != nil {
-			return nil, domain.NewError(code, err)
+			return nil, err
 		}
 
 		items = append(items, item)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, domain.NewError(code, err)
+		return nil, err
 	}
 
 	return items, nil

@@ -268,34 +268,22 @@ func isSchemeChar(b byte) bool {
 }
 
 func scanAuthorityEnd(s string, start int) int {
+	pending := len(s)
 	for i := start; i < len(s); {
 		delim, size := authorityStep(s, i)
-		// ')' is legal in userinfo; only keep scanning if '@' follows before the authority ends.
-		if delim && (s[i] != ')' || !hasUserinfoAtAfter(s, i+1)) {
-			return i
+		switch {
+		case s[i] == '@':
+			pending = len(s)
+		case s[i] == ')':
+			pending = min(pending, i)
+		case delim:
+			return min(pending, i)
 		}
 
 		i += size
 	}
 
-	return len(s)
-}
-
-func hasUserinfoAtAfter(s string, start int) bool {
-	for i := start; i < len(s); {
-		if s[i] == '@' {
-			return true
-		}
-
-		delim, size := authorityStep(s, i)
-		if delim && s[i] != ')' {
-			return false
-		}
-
-		i += size
-	}
-
-	return false
+	return pending
 }
 
 func authorityStep(s string, i int) (delimiter bool, size int) {
@@ -369,10 +357,7 @@ func stripTrackingQuery(rawQuery string) string {
 }
 
 func querySegmentKey(segment string) string {
-	key := segment
-	if idx := strings.IndexByte(segment, '='); idx >= 0 {
-		key = segment[:idx]
-	}
+	key, _, _ := strings.Cut(segment, "=")
 
 	if decoded, unescapeErr := url.QueryUnescape(key); unescapeErr == nil {
 		return decoded

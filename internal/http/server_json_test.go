@@ -19,7 +19,7 @@ func TestHTTPJSONRejectsTrailingTokens(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			recorder := h.do(h.rawRequest(http.MethodPost, tc.target, tc.body))
+			recorder := h.do(h.rawPost(tc.target, tc.body))
 			if tc.want == http.StatusBadRequest {
 				requireAPIError(t, recorder, tc.want, "RequestFailed")
 			} else {

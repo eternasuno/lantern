@@ -48,6 +48,14 @@ func stopWorkersWithContext(ctx context.Context, stopWorkers func()) error {
 		stopWorkers()
 	}()
 
+	if err := waitForCompletion(ctx, done); err != nil {
+		return fmt.Errorf("stop workers: %w: %w", errShutdownDeadline, err)
+	}
+
+	return nil
+}
+
+func waitForCompletion(ctx context.Context, done <-chan struct{}) error {
 	select {
 	case <-done:
 		return nil
@@ -58,7 +66,7 @@ func stopWorkersWithContext(ctx context.Context, stopWorkers func()) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
-		return fmt.Errorf("stop workers: %w: %w", errShutdownDeadline, ctx.Err())
+		return ctx.Err()
 	}
 }
 

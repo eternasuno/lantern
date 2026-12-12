@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -63,12 +62,7 @@ func TestFetchFeedBasicAuth(t *testing.T) {
 		w.Write([]byte("<rss/>"))
 	}))
 
-	parsed, err := url.Parse(server.URL)
-	if err != nil {
-		t.Fatalf("parse server url: %v", err)
-	}
-
-	credentialed := fmt.Sprintf("http://feeduser:feedsecret@%s/private.xml", parsed.Host)
+	credentialed := fmt.Sprintf("http://feeduser:feedsecret@%s/private.xml", publicTestAddress)
 	client := newTestClient(t, Config{}, server)
 
 	body, finalURL, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, credentialed))
@@ -91,17 +85,9 @@ func TestFetchFeedBasicAuth(t *testing.T) {
 }
 
 func TestFetchFeedRedactsRedirectCredentials(t *testing.T) {
-	var server *pipeServer
-
-	server = serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := serveHTTP(t, publicTestAddress, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/feed.xml" {
-			parsed, err := url.Parse(server.URL)
-			if err != nil {
-				t.Errorf("parse server url: %v", err)
-				return
-			}
-
-			target := fmt.Sprintf("http://rediruser:redirsecret@%s/next.xml", parsed.Host)
+			target := fmt.Sprintf("http://rediruser:redirsecret@%s/next.xml", publicTestAddress)
 			http.Redirect(w, r, target, http.StatusFound)
 
 			return
@@ -132,12 +118,7 @@ func TestFetchDirect(t *testing.T) {
 		w.Write([]byte("<html><body><p>direct</p></body></html>"))
 	}))
 
-	parsed, err := url.Parse(server.URL)
-	if err != nil {
-		t.Fatalf("parse server url: %v", err)
-	}
-
-	credentialed := fmt.Sprintf("http://pageuser:pagesecret@%s/page", parsed.Host)
+	credentialed := fmt.Sprintf("http://pageuser:pagesecret@%s/page", publicTestAddress)
 	client := newTestClient(t, Config{}, server)
 
 	body, finalURL, err := client.FetchDirect(context.Background(), mustNormalizedURL(t, credentialed))
@@ -263,12 +244,7 @@ func TestFetchImageBasicAuth(t *testing.T) {
 		w.Write([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"))
 	}))
 
-	parsed, err := url.Parse(server.URL)
-	if err != nil {
-		t.Fatalf("parse server url: %v", err)
-	}
-
-	credentialed := fmt.Sprintf("http://imguser:imgsecret@%s/image.png", parsed.Host)
+	credentialed := fmt.Sprintf("http://imguser:imgsecret@%s/image.png", publicTestAddress)
 	client := newTestClient(t, Config{}, server)
 
 	if _, _, err := client.FetchImage(context.Background(), credentialed); err != nil {

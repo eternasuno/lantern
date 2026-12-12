@@ -13,17 +13,12 @@ const B = '019363b8-0000-7000-8000-000000000001';
 const context = createStateTestContext();
 const { queueLoadedLibrary } = context;
 let state: typeof context.state;
-let releaseMount: () => void = () => {};
-
-const unmountLibrary = (): void => {
-  releaseMount();
-  releaseMount = () => {};
-};
+const { unmountLibrary } = context;
 
 beforeEach(async () => {
   await context.reset();
   state = context.state;
-  releaseMount = state.trackLibraryMount();
+  context.mountLibrary();
 });
 
 afterEach(unmountLibrary);

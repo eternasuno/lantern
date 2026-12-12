@@ -149,6 +149,6 @@ func requireInvalidReadAllBodies(t *testing.T, h *harness, endpoint string) {
 
 	requireAPIError(t, h.authed(http.MethodPost, endpoint, nil), http.StatusBadRequest, "RequestFailed")
 	for _, body := range badBodies {
-		requireAPIError(t, h.do(h.rawRequest(http.MethodPost, endpoint, body)), http.StatusBadRequest, "RequestFailed")
+		requireAPIError(t, h.do(h.rawPost(endpoint, body)), http.StatusBadRequest, "RequestFailed")
 	}
 }

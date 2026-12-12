@@ -189,7 +189,7 @@ func (r *SavedPageRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func scanSavedPage(row interface{ Scan(...any) error }) (domain.SavedPage, error) {
+func scanSavedPage(row rowScanner) (domain.SavedPage, error) {
 	var (
 		id          string
 		rawURL      string

@@ -74,6 +74,19 @@ func parseSnapshotFilter(query url.Values) (bool, string, error) {
 	return unread, keep, nil
 }
 
+func handleList[Item, JSON any](list func(context.Context) ([]Item, error), convert func(Item) JSON) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		items, err := list(r.Context())
+		if err != nil {
+			writeError(w, err)
+
+			return
+		}
+
+		writeJSON(w, http.StatusOK, listResponse[JSON]{Items: mapSlice(items, convert)})
+	}
+}
+
 func handleBatch[Item, JSON any](getByIDs func(context.Context, []string) ([]Item, error), convert func(Item) JSON) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ids, err := parseBatchIDs(r)

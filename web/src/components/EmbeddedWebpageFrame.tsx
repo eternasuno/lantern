@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { t } from '../i18n';
 
 interface EmbeddedWebpageFrameProps {
@@ -31,12 +31,10 @@ const embedNoticeFor = (url: string): EmbedNoticeKey | undefined => {
 export function EmbeddedWebpageFrame(
   props: EmbeddedWebpageFrameProps
 ): JSX.Element {
-  const notice = createMemo(() => embedNoticeFor(props.url));
-
   return (
     <div class="flex h-full min-h-0 w-full flex-1 flex-col">
       <Show
-        when={notice()}
+        when={embedNoticeFor(props.url)}
         fallback={
           <iframe
             src={props.url}

@@ -158,9 +158,10 @@ it('resets discarded section drafts from the saved settings', async () => {
   });
   expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(true);
 
-  ctx.state.resetSectionDraft('articles', fixture.setDrafts);
-  ctx.state.resetSectionDraft('services', fixture.setDrafts);
-  ctx.state.resetSectionDraft('kindle', fixture.setDrafts);
+  const saved = ctx.state.settings();
+  ctx.state.resetSectionDraft('articles', fixture.setDrafts, saved);
+  ctx.state.resetSectionDraft('services', fixture.setDrafts, saved);
+  ctx.state.resetSectionDraft('kindle', fixture.setDrafts, saved);
   ctx.solid.flush();
 
   expect(fixture.drafts.retention).toBe('100');

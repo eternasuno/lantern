@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { COUNT_CLASSES } from './sidebarClasses';
 
 /** Informational daisyUI spinner for an in-flight pessimistic mark-all operation. */
-export function MarkingIndicator(props: { class?: string }): JSX.Element {
+export function MarkingIndicator(props: { class: string }): JSX.Element {
   return (
     <span
       role="status"
@@ -23,7 +23,7 @@ export function MarkingIndicator(props: { class?: string }): JSX.Element {
  */
 export function SidebarRowEnd(props: {
   count: number;
-  marking?: boolean;
+  marking: boolean;
   children: JSX.Element;
 }): JSX.Element {
   return (

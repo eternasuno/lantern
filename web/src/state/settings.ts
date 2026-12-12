@@ -59,7 +59,7 @@ const sectionDraftPatch = (
 export const resetSectionDraft = (
   section: SettingsSection,
   setDrafts: StoreSetter<SettingsDrafts>,
-  loaded: Settings | null = settings()
+  loaded: Settings | null
 ): void => {
   if (loaded === null || section === 'api') return;
 
@@ -71,22 +71,31 @@ export const resetSectionDraft = (
 const browserlessDirty = (
   drafts: SettingsDrafts,
   browserless: Settings['browserless'] | undefined
-): boolean =>
-  drafts.browserlessUrl !== (browserless?.url ?? '') ||
-  drafts.browserlessResidentialProxy !==
-    (browserless?.residentialProxy ?? false) ||
-  drafts.browserlessToken.trim().length > 0;
+): boolean => {
+  const saved = browserlessDraftsOf(browserless);
+
+  return (
+    drafts.browserlessUrl !== saved.browserlessUrl ||
+    drafts.browserlessResidentialProxy !== saved.browserlessResidentialProxy ||
+    drafts.browserlessToken.trim().length > 0
+  );
+};
 
 const smtpDirty = (
   drafts: SettingsDrafts,
   smtp: Settings['smtp'] | undefined
-): boolean =>
-  drafts.smtpSenderEmail !== (smtp?.senderEmail ?? '') ||
-  drafts.smtpHost !== (smtp?.host ?? '') ||
-  drafts.smtpPort !== (smtp?.port ?? 0) ||
-  drafts.smtpSecurity !== (smtp?.security ?? 'tls') ||
-  drafts.smtpUser !== (smtp?.user ?? '') ||
-  drafts.smtpPassword.trim().length > 0;
+): boolean => {
+  const saved = smtpDraftsOf(smtp);
+
+  return (
+    drafts.smtpSenderEmail !== saved.smtpSenderEmail ||
+    drafts.smtpHost !== saved.smtpHost ||
+    drafts.smtpPort !== saved.smtpPort ||
+    drafts.smtpSecurity !== saved.smtpSecurity ||
+    drafts.smtpUser !== saved.smtpUser ||
+    drafts.smtpPassword.trim().length > 0
+  );
+};
 
 const servicesDirty = (drafts: SettingsDrafts, loaded: Settings): boolean =>
   browserlessDirty(drafts, loaded.browserless) ||

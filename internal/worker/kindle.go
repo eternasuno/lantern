@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -43,7 +42,7 @@ type KindleSender struct {
 	mailSender       domain.MailSender
 	now              domain.Clock
 	onFatal          func(error)
-	scheduleFailures atomic.Int32
+	scheduleFailures int
 
 	mu      sync.Mutex
 	running bool
@@ -133,7 +132,7 @@ func (s *KindleSender) checkScheduleLogged(ctx context.Context) {
 	}
 
 	if err == nil {
-		s.scheduleFailures.Store(0)
+		s.scheduleFailures = 0
 
 		return
 	}
@@ -149,7 +148,8 @@ func (s *KindleSender) checkScheduleLogged(ctx context.Context) {
 		return
 	}
 
-	if s.scheduleFailures.Add(1) == fatalFailureStreak {
+	s.scheduleFailures++
+	if s.scheduleFailures == fatalFailureStreak {
 		s.onFatal(fmt.Errorf("check kindle schedule failed %d consecutive times: %w", fatalFailureStreak, sanitizedError{cause: err}))
 	}
 }

@@ -53,17 +53,6 @@ type feedOrderRequest struct {
 	Order domain.SortOrder `json:"order"`
 }
 
-func (s *server) handleFeedList(w http.ResponseWriter, r *http.Request) {
-	feeds, err := s.cfg.Feeds.List(r.Context())
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeJSON(w, http.StatusOK, listResponse[feedJSON]{Items: mapSlice(feeds, toFeedJSON)})
-}
-
 func (s *server) handleFeedSubscribe(w http.ResponseWriter, r *http.Request) {
 	var req feedSubscribeRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -134,49 +123,23 @@ func (s *server) handleFeedRefresh(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleFeedReaderMode(w http.ResponseWriter, r *http.Request) {
-	var req feedReadModeRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeError(w, err)
+	decodeAndSave(w, r, func(ctx context.Context, req feedReadModeRequest) error {
+		if err := domain.ValidateReaderMode(req.ReaderMode); err != nil {
+			return err
+		}
 
-		return
-	}
-
-	if err := domain.ValidateReaderMode(req.ReaderMode); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	if err := s.cfg.Feeds.UpdateReaderMode(r.Context(), r.PathValue("id"), req.ReaderMode); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
+		return s.cfg.Feeds.UpdateReaderMode(ctx, r.PathValue("id"), req.ReaderMode)
+	})
 }
 
 func (s *server) handleFeedOrder(w http.ResponseWriter, r *http.Request) {
-	var req feedOrderRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeError(w, err)
+	decodeAndSave(w, r, func(ctx context.Context, req feedOrderRequest) error {
+		if err := domain.ValidateSortOrder(req.Order); err != nil {
+			return err
+		}
 
-		return
-	}
-
-	if err := domain.ValidateSortOrder(req.Order); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	if err := s.cfg.Feeds.UpdateOrder(r.Context(), r.PathValue("id"), req.Order); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
+		return s.cfg.Feeds.UpdateOrder(ctx, r.PathValue("id"), req.Order)
+	})
 }
 
 func (s *server) handleFeedMove(w http.ResponseWriter, r *http.Request) {
@@ -210,13 +173,7 @@ func (s *server) handleFeedMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.cfg.Feeds.MoveToFolder(r.Context(), r.PathValue("id"), folderID); err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeNoContent(w)
+	writeMutationResult(w, s.cfg.Feeds.MoveToFolder(r.Context(), r.PathValue("id"), folderID))
 }
 
 func normalizeFolderID(raw *string) (*string, error) {

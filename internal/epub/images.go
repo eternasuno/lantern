@@ -36,39 +36,40 @@ func (b *Builder) prepareChapterImages(
 	prepCtx, cancelPrep := context.WithTimeout(ctx, remainingTime)
 	defer cancelPrep()
 
-	results, attempted := b.fetchAndPrepareImages(prepCtx, pending, remainingBudget)
+	results := b.fetchAndPrepareImages(prepCtx, pending, remainingBudget)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
-	recordPreparedImages(pending, results, attempted, prepCtx.Err() == nil, failed, prepared)
+	recordPreparedImages(pending, results, prepCtx.Err() == nil, failed, prepared)
 
 	return nil
 }
 
+type imageResult struct {
+	image  preparedImage
+	failed bool
+}
+
 func recordPreparedImages(
 	urls []string,
-	results []preparedImage,
-	attempted []bool,
+	results []imageResult,
 	prepCompleted bool,
 	failed map[string]struct{},
 	prepared map[string]preparedImage,
 ) {
 	for i, rawURL := range urls {
-		if results[i].valid() {
-			prepared[rawURL] = results[i]
-			continue
-		}
-
-		if attempted[i] && prepCompleted && len(failed) < maxCachedFailedImages {
+		result := results[i]
+		if result.image.valid() {
+			prepared[rawURL] = result.image
+		} else if result.failed && prepCompleted && len(failed) < maxCachedFailedImages {
 			failed[rawURL] = struct{}{}
 		}
 	}
 }
 
-func (b *Builder) fetchAndPrepareImages(ctx context.Context, urls []string, byteBudget int64) ([]preparedImage, []bool) {
-	results := make([]preparedImage, len(urls))
-	attempted := make([]bool, len(urls))
+func (b *Builder) fetchAndPrepareImages(ctx context.Context, urls []string, byteBudget int64) []imageResult {
+	results := make([]imageResult, len(urls))
 	var nextIdx atomic.Int64
 	var collectedBytes atomic.Int64
 
@@ -76,20 +77,19 @@ func (b *Builder) fetchAndPrepareImages(ctx context.Context, urls []string, byte
 	var waitGroup sync.WaitGroup
 	for range min(b.imageConcurrency, len(urls)) {
 		waitGroup.Go(func() {
-			b.prepareImageWorker(ctx, urls, results, attempted, &nextIdx, &collectedBytes, byteBudget, budget)
+			b.prepareImageWorker(ctx, urls, results, &nextIdx, &collectedBytes, byteBudget, budget)
 		})
 	}
 
 	waitGroup.Wait()
 
-	return results, attempted
+	return results
 }
 
 func (b *Builder) prepareImageWorker(
 	ctx context.Context,
 	urls []string,
-	results []preparedImage,
-	attempted []bool,
+	results []imageResult,
 	nextIdx *atomic.Int64,
 	collectedBytes *atomic.Int64,
 	byteBudget int64,
@@ -105,19 +105,15 @@ func (b *Builder) prepareImageWorker(
 			return
 		}
 
-		attempted[idx] = true
 		img := b.prepareOneImage(ctx, urls[idx], budget)
 		if !img.valid() {
+			results[idx].failed = true
 			continue
 		}
 
-		if !tryReserveBookImageBytes(collectedBytes, byteBudget, int64(len(img.data))) {
-			attempted[idx] = false
-
-			continue
+		if tryReserveBookImageBytes(collectedBytes, byteBudget, int64(len(img.data))) {
+			results[idx].image = img
 		}
-
-		results[idx] = img
 	}
 }
 

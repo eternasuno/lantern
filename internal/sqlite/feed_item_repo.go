@@ -299,7 +299,7 @@ func parseStoredFeedItemURL(rawURL sql.NullString) (*domain.NormalizedURL, error
 	return &parsedURL, nil
 }
 
-func scanFeedItem(row interface{ Scan(...any) error }) (domain.FeedItem, error) {
+func scanFeedItem(row rowScanner) (domain.FeedItem, error) {
 	var raw feedItemRow
 	if err := row.Scan(raw.dest()...); err != nil {
 		return domain.FeedItem{}, err

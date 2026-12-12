@@ -72,15 +72,12 @@ func planRetainedItems(topEntries []ParsedFeedEntry, storedRefs []StoredRef) (ma
 
 func claimStoredItem(entry ParsedFeedEntry, storedIDs map[entryIdentity][]string) (string, bool) {
 	key := feedEntryIdentity(entry.GUID, entry.URL)
-	if len(storedIDs[key]) == 0 {
-		if entry.URL == nil {
-			return "", false
-		}
-
+	ids := storedIDs[key]
+	if len(ids) == 0 && entry.GUID != nil && entry.URL != nil {
 		key = feedEntryIdentity(nil, entry.URL)
+		ids = storedIDs[key]
 	}
 
-	ids := storedIDs[key]
 	if len(ids) == 0 {
 		return "", false
 	}

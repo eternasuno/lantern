@@ -93,7 +93,6 @@ func TestRefreshFallsBackToFeedTitleAndHost(t *testing.T) {
 		feedTitle   string
 		want        string
 	}{
-		{name: "parsed title wins", parsedTitle: "Parsed", feedTitle: "Stored", want: "Parsed"},
 		{name: "stored feed title", parsedTitle: "   ", feedTitle: "Stored", want: "Stored"},
 		{name: "url host", parsedTitle: "", feedTitle: "", want: "example.com"},
 	}

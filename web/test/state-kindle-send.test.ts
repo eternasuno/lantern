@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { KindleSendRecord, Settings } from '../src/api';
+import type { Settings } from '../src/api';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   makeKindleSettings as makeSettings,
@@ -58,11 +59,7 @@ it('recovers the running state after a 409 send conflict', async () => {
   vi.mocked(ctx.api.kindleApi.sendNow).mockRejectedValueOnce(
     new ctx.api.ApiError('KindleSendInProgress', 409)
   );
-  const history = Promise.withResolvers<{
-    running: boolean;
-    items: Array<KindleSendRecord>;
-  }>();
-  vi.mocked(ctx.api.kindleApi.listSends).mockReturnValueOnce(history.promise);
+  const history = deferResult(ctx.api.kindleApi.listSends);
 
   const sending = ctx.state.triggerKindleSend();
   await vi.waitFor(() =>
@@ -89,8 +86,7 @@ it('recovers the running state after a 409 send conflict', async () => {
 
 it('does not queue a second send while one is in flight', async () => {
   await load();
-  const slow = Promise.withResolvers<KindleSendRecord>();
-  vi.mocked(ctx.api.kindleApi.sendNow).mockReturnValueOnce(slow.promise);
+  const slow = deferResult(ctx.api.kindleApi.sendNow);
   const sending = ctx.state.triggerKindleSend();
   ctx.solid.flush();
   expect(ctx.state.kindleSending()).toBe(true);

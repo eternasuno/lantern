@@ -324,20 +324,24 @@ const extractCurrentFeedItem = async (): Promise<void> => {
 };
 
 /** `RD-NAV-1`: prev/next step through the snapshot IDs. */
-export const adjacentArticleIds = (): {
+export const adjacentArticleIds = createMemo<{
   prevId: string | null;
   nextId: string | null;
-} => {
-  const ids = library.rowIds();
-  const id = openArticleId();
-  const index = id === null ? -1 : ids.indexOf(id);
-  if (index < 0) return { prevId: null, nextId: null };
+}>(
+  () => {
+    const id = openArticleId();
+    if (id === null) return { prevId: null, nextId: null };
+    const ids = library.rowIds();
+    const index = ids.indexOf(id);
+    if (index < 0) return { prevId: null, nextId: null };
 
-  return {
-    prevId: ids[index - 1] ?? null,
-    nextId: ids[index + 1] ?? null,
-  };
-};
+    return {
+      prevId: ids[index - 1] ?? null,
+      nextId: ids[index + 1] ?? null,
+    };
+  },
+  { name: 'adjacentArticleIds' }
+);
 
 /** Refreshes the selected record without marking it read. */
 export const refreshOpenArticle = async (

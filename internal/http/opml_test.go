@@ -64,7 +64,7 @@ func TestOPMLImportRawXML(t *testing.T) {
   </body>
 </opml>`
 
-	req := h.rawRequest(http.MethodPost, "/api/opml", document)
+	req := h.rawPost("/api/opml", document)
 	req.Header.Set("Content-Type", "text/x-opml+xml")
 
 	recorder := h.do(req)
@@ -135,7 +135,7 @@ func TestOPMLImportExceedingFeedItemBudget(t *testing.T) {
 		<outline type="rss" xmlUrl="https://first.example.com/rss"/>
 		<outline type="rss" xmlUrl="https://second.example.com/rss"/>
 	</outline></body></opml>`
-	req := h.rawRequest(http.MethodPost, "/api/opml", document)
+	req := h.rawPost("/api/opml", document)
 	req.Header.Set("Content-Type", "text/x-opml+xml")
 
 	requireAPIError(t, h.do(req), http.StatusBadRequest, "FeedItemBudgetExceeded")
@@ -180,7 +180,7 @@ func TestOPMLImportRejectsMisplacedDeclaration(t *testing.T) {
 
 	h := newHarness(t)
 	const payload = `<opml version="2.0"><body><outline text="A" xmlUrl="https://a.example.com/rss"/></body></opml><?xml version="1.0" encoding="UTF-8"?>`
-	req := h.rawRequest(http.MethodPost, "/api/opml", payload)
+	req := h.rawPost("/api/opml", payload)
 	req.Header.Set("Content-Type", "text/xml")
 	requireAPIError(t, h.do(req), http.StatusBadRequest, "InvalidOpml")
 
@@ -197,7 +197,7 @@ func TestOPMLImportEmptyDocument(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	req := h.rawRequest(http.MethodPost, "/api/opml", `<opml version="2.0"><body/></opml>`)
+	req := h.rawPost("/api/opml", `<opml version="2.0"><body/></opml>`)
 	req.Header.Set("Content-Type", "text/x-opml+xml")
 	recorder := h.do(req)
 	requireStatus(t, recorder, http.StatusOK)
@@ -233,7 +233,7 @@ func TestOPMLImportMultipartFallbackAndSizeLimits(t *testing.T) {
 	requireAPIError(t, h.do(noFileReq), http.StatusBadRequest, "InvalidOpml")
 
 	oversized := `<opml version="2.0"><body><!--` + strings.Repeat("a", maxOPMLUploadBytes+1) + `--></body></opml>`
-	rawTooLarge := h.rawRequest(http.MethodPost, "/api/opml", oversized)
+	rawTooLarge := h.rawPost("/api/opml", oversized)
 	rawTooLarge.Header.Set("Content-Type", "text/xml")
 	requireAPIError(t, h.do(rawTooLarge), http.StatusBadRequest, "InvalidOpml")
 }
