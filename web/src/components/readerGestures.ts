@@ -12,10 +12,24 @@ export const SWIPE = {
   edgeGuard: 24,
   lockDistance: 10,
   lockRatio: 1.5,
-  commitFraction: 0.3,
+  commitDistance: 100,
   commitVelocity: 0.5,
+  maxOffset: 120,
   resistance: 0.2,
 } as const;
+
+/** Damps a finger distance so the article approaches `SWIPE.maxOffset` but never reaches it. */
+export function rubberBand(distance: number): number {
+  const magnitude = Math.abs(distance);
+
+  return (
+    (Math.sign(distance) * SWIPE.maxOffset * magnitude) /
+    (magnitude + SWIPE.maxOffset)
+  );
+}
+
+/** The article offset at which a slow release commits the swipe. */
+export const SWIPE_COMMIT_OFFSET = rubberBand(SWIPE.commitDistance);
 
 export interface SwipeTracker {
   move(p: GesturePoint): { phase: SwipePhase; offset: number };
@@ -36,7 +50,6 @@ function lockSwipe(dx: number, dy: number): SwipePhase {
 
 function shouldCommitSwipe(
   dx: number,
-  paneWidth: number,
   release: GesturePoint,
   start: GesturePoint,
   samples: ReadonlyArray<GesturePoint>
@@ -46,7 +59,7 @@ function shouldCommitSwipe(
     return false;
   }
 
-  if (distance >= SWIPE.commitFraction * paneWidth) {
+  if (distance >= SWIPE.commitDistance) {
     return true;
   }
 
@@ -76,11 +89,10 @@ export function startSwipe(
   start: GesturePoint,
   opts: {
     viewportWidth: number;
-    paneWidth: number;
     canNext: boolean;
   }
 ): SwipeTracker | null {
-  const { viewportWidth, paneWidth, canNext } = opts;
+  const { viewportWidth, canNext } = opts;
   const startsAtEdge =
     start.x < SWIPE.edgeGuard || start.x > viewportWidth - SWIPE.edgeGuard;
   if (startsAtEdge) {
@@ -107,7 +119,12 @@ export function startSwipe(
         return { phase, offset: 0 };
       }
 
-      return { phase, offset: dx > 0 || canNext ? dx : dx * SWIPE.resistance };
+      const offset = rubberBand(dx);
+
+      return {
+        phase,
+        offset: dx > 0 || canNext ? offset : offset * SWIPE.resistance,
+      };
     },
     end: (p) => {
       if (phase !== 'horizontal') {
@@ -119,7 +136,7 @@ export function startSwipe(
         return null;
       }
 
-      if (!shouldCommitSwipe(dx, paneWidth, p, start, samples)) {
+      if (!shouldCommitSwipe(dx, p, start, samples)) {
         return null;
       }
 

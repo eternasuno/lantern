@@ -82,7 +82,6 @@ class ReaderTouchHandlers {
     ) {
       this.swipe = startSwipe(point, {
         viewportWidth: window.innerWidth,
-        paneWidth: this.scroller.clientWidth,
         canNext: hasNext,
       });
     }
