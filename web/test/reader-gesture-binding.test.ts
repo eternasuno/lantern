@@ -2,7 +2,7 @@ import { createComponent } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReaderView } from '../src/components/ReaderView';
 import { bindReaderGestures } from '../src/components/readerGestureBinding';
-import { PULL, SWIPE } from '../src/components/readerGestures';
+import { PULL, rubberBand, SWIPE } from '../src/components/readerGestures';
 import { mount, setupInteractions } from './support/list-helpers';
 import { makePage } from './support/state-fixture';
 import { dispatchTouch, touch } from './support/touch';
@@ -52,7 +52,7 @@ describe('reader gesture binding', () => {
     dispatchTouch(scroller, 'touchstart', touch(250, 150));
     const move = dispatchTouch(scroller, 'touchmove', touch(100, 150));
     expect(move.defaultPrevented).toBe(true);
-    expect(onSwipe).toHaveBeenLastCalledWith(-150, true);
+    expect(onSwipe).toHaveBeenLastCalledWith(rubberBand(-150), true);
     expect(onNext).not.toHaveBeenCalled();
     dispatchTouch(scroller, 'touchend', touch(100, 150));
     expect(onSwipe).toHaveBeenLastCalledWith(0, false);
@@ -153,7 +153,7 @@ describe('reader pull and cancellation', () => {
       const { scroller, onNext, onPull, onSwipe } = setup();
       dispatchTouch(scroller, 'touchstart', touch(250, 150));
       dispatchTouch(scroller, 'touchmove', touch(100, 150));
-      expect(onSwipe).toHaveBeenLastCalledWith(-150, true);
+      expect(onSwipe).toHaveBeenLastCalledWith(rubberBand(-150), true);
       dispatchTouch(scroller, type, touch(100, 150), touch(200, 200));
       expect(onSwipe).toHaveBeenLastCalledWith(0, false);
       expect(onPull).toHaveBeenLastCalledWith(0);

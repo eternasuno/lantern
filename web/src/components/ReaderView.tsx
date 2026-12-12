@@ -16,7 +16,7 @@ import { ReaderArticleHeader, ReaderStoredBody } from './ReaderArticle';
 import { ReaderToolbar } from './ReaderToolbar';
 import { goToAdjacentArticle } from './readerActions';
 import { bindReaderGestures } from './readerGestureBinding';
-import { PULL, SWIPE } from './readerGestures';
+import { PULL, SWIPE_COMMIT_OFFSET } from './readerGestures';
 import type { ReaderNav } from './readerNav';
 
 interface ReaderViewProps {
@@ -92,7 +92,6 @@ type ReaderGestureVisuals = {
   swipeOffset: () => number;
   swipeDragging: () => boolean;
   pull: () => number;
-  paneWidth: () => number;
 };
 
 function useReaderGestures(
@@ -138,7 +137,6 @@ function useReaderGestures(
     swipeOffset,
     swipeDragging,
     pull,
-    paneWidth: () => scrollRef()?.clientWidth ?? 0,
   };
 }
 
@@ -178,11 +176,7 @@ function ReaderSwipeHint(props: {
     props.gestures.swipeDragging() &&
     offset() !== 0 &&
     (back() || adjacentArticleIds().nextId !== null);
-  const progress = () =>
-    Math.min(
-      1,
-      Math.abs(offset()) / (SWIPE.commitFraction * props.gestures.paneWidth())
-    );
+  const progress = () => Math.min(1, Math.abs(offset()) / SWIPE_COMMIT_OFFSET);
 
   return (
     <Show when={visible()}>

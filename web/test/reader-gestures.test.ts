@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { startPull, startSwipe } from '../src/components/readerGestures';
+import {
+  rubberBand,
+  startPull,
+  startSwipe,
+} from '../src/components/readerGestures';
 
 const swipeOptions = {
   viewportWidth: 400,
-  paneWidth: 200,
   canNext: true,
 };
 
@@ -30,8 +33,8 @@ describe('RD-GESTURE-1 swipe tracking', () => {
   });
 
   it.each([
-    { dx: 10, dy: 0, phase: 'horizontal', offset: 10 },
-    { dx: 9, dy: 6, phase: 'horizontal', offset: 9 },
+    { dx: 10, dy: 0, phase: 'horizontal', offset: rubberBand(10) },
+    { dx: 9, dy: 6, phase: 'horizontal', offset: rubberBand(9) },
     { dx: 6, dy: 8, phase: 'rejected', offset: 0 },
   ])('locks $phase at ($dx, $dy)', ({ dx, dy, phase, offset }) => {
     const swipe = beginSwipe();
@@ -40,24 +43,35 @@ describe('RD-GESTURE-1 swipe tracking', () => {
       offset: 0,
     });
     expect(swipe.move(swipePoint(dx, dy, 20))).toEqual({ phase, offset });
-    expect(swipe.move(swipePoint(70, 70, 30))).toEqual({
+    expect(swipe.move(swipePoint(110, 110, 30))).toEqual({
       phase,
-      offset: phase === 'horizontal' ? 70 : 0,
+      offset: phase === 'horizontal' ? rubberBand(110) : 0,
     });
-    expect(swipe.move(swipePoint(70, 0, 40))).toEqual({
+    expect(swipe.move(swipePoint(110, 0, 40))).toEqual({
       phase,
-      offset: phase === 'horizontal' ? 70 : 0,
+      offset: phase === 'horizontal' ? rubberBand(110) : 0,
     });
-    expect(swipe.end(swipePoint(70, 0, 500))).toBe(
+    expect(swipe.end(swipePoint(110, 0, 500))).toBe(
       phase === 'horizontal' ? 'back' : null
     );
+  });
+
+  it('damps the offset so it approaches but never reaches the limit', () => {
+    const swipe = beginSwipe();
+    const offsets = [20, 100, 160].map(
+      (dx, t) => swipe.move(swipePoint(dx, 0, t + 1)).offset
+    );
+    expect(offsets[0]).toBeCloseTo(17.14, 2);
+    expect(offsets[1] - offsets[0]).toBeGreaterThan(offsets[2] - offsets[1]);
+    expect(rubberBand(10_000)).toBeLessThan(120);
+    expect(rubberBand(-10_000)).toBeGreaterThan(-120);
   });
 
   it('resists and rejects a swipe toward an absent next article', () => {
     const swipe = beginSwipe({ ...swipeOptions, canNext: false });
     expect(swipe.move(swipePoint(-80, 0, 100))).toEqual({
       phase: 'horizontal',
-      offset: -16,
+      offset: rubberBand(-80) * 0.2,
     });
     expect(swipe.end(swipePoint(-80, 0, 101))).toBeNull();
   });
@@ -65,11 +79,11 @@ describe('RD-GESTURE-1 swipe tracking', () => {
 
 describe('RD-GESTURE-1 swipe release', () => {
   it.each([
-    { dx: 60, action: 'back' },
-    { dx: -60, action: 'next' },
-    { dx: 59, action: null },
+    { dx: 100, action: 'back' },
+    { dx: -100, action: 'next' },
+    { dx: 99, action: null },
   ])(
-    'uses the pane-width threshold for a slow release at $dx px',
+    'uses the fixed distance threshold for a slow release at $dx px',
     ({ dx, action }) => {
       const swipe = beginSwipe();
       swipe.move(swipePoint(dx, 0, 500));
@@ -110,17 +124,17 @@ describe('RD-GESTURE-1 swipe release', () => {
     const swipe = beginSwipe({ ...swipeOptions, canNext: false });
     expect(swipe.move(swipePoint(-50, 0, 20))).toEqual({
       phase: 'horizontal',
-      offset: -10,
+      offset: rubberBand(-50) * 0.2,
     });
     expect(swipe.move(swipePoint(0, 0, 40))).toEqual({
       phase: 'horizontal',
       offset: 0,
     });
-    expect(swipe.move(swipePoint(60, 0, 60))).toEqual({
+    expect(swipe.move(swipePoint(100, 0, 60))).toEqual({
       phase: 'horizontal',
-      offset: 60,
+      offset: rubberBand(100),
     });
-    expect(swipe.end(swipePoint(60, 0, 500))).toBe('back');
+    expect(swipe.end(swipePoint(100, 0, 500))).toBe('back');
   });
 });
 

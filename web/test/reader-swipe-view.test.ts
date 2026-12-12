@@ -47,7 +47,6 @@ const mountSwipeReader = async (page: typeof first) => {
     })
   );
   const scroller = must<HTMLElement>(container, '.overflow-y-auto');
-  Object.defineProperty(scroller, 'clientWidth', { value: 300 });
 
   return { container, scroller };
 };
@@ -72,7 +71,7 @@ describe('RD-GESTURE-1 swipe hint', () => {
       const hint = must<HTMLElement>(container, hintSelector);
       const circle = must<HTMLElement>(hint, 'div:has(> svg)');
       expect(hint.classList.contains(side)).toBe(true);
-      expect(hint.style.opacity).toBe('0.5');
+      expect(Number(hint.style.opacity)).toBeCloseTo(0.6, 5);
       expect(circle.classList.contains('text-base-content/70')).toBe(true);
       expect(circle.classList.contains('text-primary')).toBe(false);
 
