@@ -19,12 +19,12 @@ function SidebarSkeleton(props: { collapsed: boolean }): JSX.Element {
   return (
     <div
       class={[
-        'flex h-full min-h-0 flex-col gap-1 overflow-hidden border-r border-base-300 px-2 py-3 max-md:hidden',
+        'flex h-full min-h-0 flex-col gap-1 overflow-hidden border-r border-base-300 px-2 pb-3 max-md:hidden',
         // Keep the zero-width first grid track occupied so the panes stay in their columns.
         { invisible: props.collapsed },
       ]}
     >
-      <div class="flex items-center gap-2.5 px-2 pb-3">
+      <div class="flex min-h-13 shrink-0 items-center gap-2.5 px-2">
         <div class="skeleton size-6 rounded-full" />
         <div class="skeleton h-5 w-20" />
       </div>

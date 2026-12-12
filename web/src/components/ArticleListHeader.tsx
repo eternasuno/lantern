@@ -55,7 +55,7 @@ function SidebarExpandButton(): JSX.Element {
         title={t('library.expandSidebar')}
         onClick={handleExpand}
       >
-        <Icon name="sidebar" size={18} />
+        <Icon name="sidebar-open" size={18} />
       </Button>
     </Show>
   );
@@ -119,7 +119,7 @@ export function ArticleListHeader(props: ArticleListHeaderProps): JSX.Element {
         aria-expanded={props.drawerOpen ? 'true' : 'false'}
         onClick={props.onToggleNav}
       >
-        <Icon name="sidebar" size={20} />
+        <Icon name="sidebar-open" size={20} />
       </Button>
       <SidebarExpandButton />
       <ArticleListHeading

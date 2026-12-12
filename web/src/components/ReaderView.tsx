@@ -69,8 +69,8 @@ export function ReaderSkeleton(props: { label: string }): JSX.Element {
             <div class="skeleton h-3.5 w-32" />
           </div>
           <div class="flex flex-col gap-2 py-1">
-            <div class="skeleton h-8 w-11/12 sm:h-9" />
-            <div class="skeleton h-8 w-1/2 sm:h-9" />
+            <div class="skeleton h-7 w-11/12 sm:h-8" />
+            <div class="skeleton h-7 w-1/2 sm:h-8" />
           </div>
           <div class="skeleton h-3 w-40" />
         </div>
