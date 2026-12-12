@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KindleSends, Settings } from '../src/api';
 import type { SettingsDrafts } from '../src/state';
 
+import { deferResult } from './support/d-state-mocks';
 import { createStateTestContext } from './support/state-fixture';
 
 const ctx = createStateTestContext();
@@ -33,8 +34,7 @@ it('ignores an earlier visit GET resolving after remount and edits', async () =>
   ctx.state.markAuthenticated();
   const visit1 = createDraftStore();
   let visit1Active = true;
-  const visit1Get = Promise.withResolvers<Settings>();
-  vi.mocked(ctx.api.settingsApi.get).mockReturnValueOnce(visit1Get.promise);
+  const visit1Get = deferResult(ctx.api.settingsApi.get);
   const firstLoad = ctx.state.loadSettings((loaded) => {
     if (visit1Active)
       visit1.setStore(() => ctx.state.draftsFromSettings(loaded));

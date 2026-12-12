@@ -3,7 +3,7 @@
  * (`LIB-COUNT-1`, `FD-FOLDER-*`, `FD-MOVE-1`).
  */
 
-import { createSignal, flush } from 'solid-js';
+import { createMemo, createSignal, flush } from 'solid-js';
 import type { Feed, Folder, SavedPageUnreadCount, UnreadCounts } from '../api';
 import type { LibraryScope } from './scope';
 import { onSessionCleared } from './session';
@@ -87,11 +87,26 @@ export const toggleSidebarCollapse = (): void => {
 export const feedUnreadCount = (feedId: string): number =>
   feedUnreadMap()[feedId] ?? 0;
 
+const feedsByFolder = createMemo(
+  () => {
+    const groups = new Map<string | null, Array<Feed>>();
+    for (const feed of feeds()) {
+      const folderId = feed.folderId || null;
+      const group = groups.get(folderId);
+      if (group) group.push(feed);
+      else groups.set(folderId, [feed]);
+    }
+
+    return groups;
+  },
+  { name: 'feedsByFolder' }
+);
+
 export const folderFeeds = (folderId: string): ReadonlyArray<Feed> =>
-  feeds().filter((feed) => feed.folderId === folderId);
+  feedsByFolder().get(folderId) ?? [];
 
 export const topLevelFeeds = (): ReadonlyArray<Feed> =>
-  feeds().filter((feed) => !feed.folderId);
+  feedsByFolder().get(null) ?? [];
 
 /** `LIB-COUNT-1`: a folder's unread count is the sum of its feeds' counts. */
 export const folderUnreadCount = (folderId: string): number =>

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"github.com/eternasuno/lantern/internal/domain"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -54,27 +53,24 @@ func TestRunJobFailures(t *testing.T) {
 
 	cases := []struct {
 		name        string
-		configure   func(sends *fakeKindleSendRepository, builder *fakeEPUBBuilder, mailer *fakeMailSender)
+		configure   func(sends *fakeKindleSendRepository, builder *fakeEPUBBuilder)
 		wantSummary string
-		wantCreated int
 	}{
 		{
 			name: "unread list failure",
-			configure: func(sends *fakeKindleSendRepository, builder *fakeEPUBBuilder, mailer *fakeMailSender) {
+			configure: func(sends *fakeKindleSendRepository, builder *fakeEPUBBuilder) {
 				sends.listErr = errors.New("list failed for https://alice:secret@example.com/x")
 			},
 			wantSummary: "list failed for https://example.com/x",
-			wantCreated: 1,
 		},
 		{
 			name: "epub build failure",
-			configure: func(sends *fakeKindleSendRepository, builder *fakeEPUBBuilder, mailer *fakeMailSender) {
+			configure: func(sends *fakeKindleSendRepository, builder *fakeEPUBBuilder) {
 				builder.build = func() ([]domain.EPUBBook, error) {
 					return nil, errors.New("build failed")
 				}
 			},
 			wantSummary: "build failed",
-			wantCreated: 1,
 		},
 	}
 
@@ -87,7 +83,7 @@ func TestRunJobFailures(t *testing.T) {
 				return []domain.EPUBBook{book}, nil
 			}}
 			mailer := &fakeMailSender{}
-			tc.configure(sends, builder, mailer)
+			tc.configure(sends, builder)
 
 			sender := newTestKindleSender(t, KindleConfig{
 				KindleSends: sends,
@@ -115,12 +111,8 @@ func TestRunJobFailures(t *testing.T) {
 				t.Fatalf("completed summary = %v, want %q", completed[0].errSummary, tc.wantSummary)
 			}
 
-			if strings.Contains(*completed[0].errSummary, "alice:secret") {
-				t.Fatalf("summary leaks credentials: %q", *completed[0].errSummary)
-			}
-
-			if want := tc.wantCreated; len(sends.createdList()) != want {
-				t.Fatalf("created sends = %d, want %d", len(sends.createdList()), want)
+			if got := len(sends.createdList()); got != 1 {
+				t.Fatalf("created sends = %d, want 1", got)
 			}
 		})
 	}

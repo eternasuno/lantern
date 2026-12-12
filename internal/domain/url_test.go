@@ -233,6 +233,7 @@ func TestURLSanitizeErrorText(t *testing.T) {
 		{name: "closing paren in password prose", in: "see https://user:pa)ss@example.com/feed failed", want: "see https://example.com/feed failed"},
 		{name: "parenthesized url with closing paren in password", in: "feed (https://user:pa)ss@example.com/feed) failed", want: "feed (https://example.com/feed) failed"},
 		{name: "multiple closing parens in password without path", in: "see (https://user:pa))ss@example.com) failed", want: "see (https://example.com) failed"},
+		{name: "long run of closing parens in password", in: "https://user:" + strings.Repeat(")", 1<<16) + "@example.com)", want: "https://example.com)"},
 		{name: "special chars in password prose", in: "see https://user:p!$&'()*+,;=%40ss@example.com/feed failed", want: "see https://example.com/feed failed"},
 		{name: "single quoted url with apostrophe in password", in: "failed 'http://u:p'w@host/x'", want: "failed 'http://host/x'"},
 		{name: "double quoted url with apostrophe in password", in: `failed "https://u:p'w@host/x"`, want: `failed "https://host/x"`},

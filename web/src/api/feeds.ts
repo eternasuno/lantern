@@ -14,7 +14,13 @@ import {
   isNullable,
   isOPMLImportResult,
 } from './decoders';
-import { item, itemsByIds, request, requestNoContent } from './request';
+import {
+  item,
+  itemsByIds,
+  readActions,
+  request,
+  requestNoContent,
+} from './request';
 import type {
   Feed,
   FeedCreateInput,
@@ -98,21 +104,7 @@ export const feedItemsApi = {
     itemsByIds('/api/feed-items', decodeFeedItems, ids, options),
   getById: (id: string): Promise<FeedItem | null> =>
     item(`/api/feed-items/${encodeURIComponent(id)}`, isNullable(isFeedItem)),
-  setRead: (id: string, read: boolean): Promise<void> =>
-    requestNoContent(`/api/feed-items/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: { read },
-    }),
-  markIdsRead: (ids: ReadonlyArray<string>): Promise<void> =>
-    requestNoContent('/api/feed-items/read', {
-      method: 'POST',
-      body: { ids },
-    }),
-  markAllRead: (before: string): Promise<void> =>
-    requestNoContent('/api/feed-items/read-all', {
-      method: 'POST',
-      body: { before },
-    }),
+  ...readActions('/api/feed-items'),
   extract: (id: string): Promise<FeedItem> =>
     item(
       `/api/feed-items/${encodeURIComponent(id)}/extract`,

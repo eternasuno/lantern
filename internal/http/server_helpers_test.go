@@ -162,8 +162,8 @@ func (h *harness) newRequest(method string, target string, body any) *http.Reque
 	return req
 }
 
-func (h *harness) rawRequest(method string, target string, body string) *http.Request {
-	req := httptest.NewRequest(method, target, strings.NewReader(body))
+func (h *harness) rawPost(target string, body string) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
 	req.Header.Set("Origin", testAppURL)
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(h.sessionCookie())

@@ -16,9 +16,13 @@ import (
 )
 
 type payloadScan struct {
-	root         string
-	summaryTypes []string
-	contentTypes []string
+	root       string
+	entryTypes []atomEntryTypes
+}
+
+type atomEntryTypes struct {
+	summary string
+	content string
 }
 
 func (p *Parser) parseXMLFeed(payload []byte, base *url.URL, limits feedLimits) (domain.ParsedFeed, error) {
@@ -107,46 +111,28 @@ func (v *xmlPayloadValidator) handleStart(element xml.StartElement) error {
 		return fmt.Errorf("xml nesting depth exceeds limit %d", maxFeedXMLDepth)
 	}
 
-	if err := v.countFeedItem(element); err != nil {
-		return err
+	if strings.EqualFold(v.scan.root, "feed") {
+		return v.trackAtomEntry(element)
 	}
 
-	if v.isRSSChannel(element) {
+	if v.depth == 2 && strings.EqualFold(element.Name.Local, "channel") {
 		v.inChannel = true
 	}
 
-	v.trackAtomEntry(element)
+	if (v.depth == 2 || (v.depth == 3 && v.inChannel)) && strings.EqualFold(element.Name.Local, "item") {
+		return v.countFeedItem()
+	}
 
 	return nil
 }
 
-func (v *xmlPayloadValidator) countFeedItem(element xml.StartElement) error {
-	if !v.isFeedItem(element) {
-		return nil
-	}
-
+func (v *xmlPayloadValidator) countFeedItem() error {
 	v.itemCount++
 	if v.itemCount > v.maxItems {
 		return fmt.Errorf("feed item count exceeds limit %d", v.maxItems)
 	}
 
 	return nil
-}
-
-func (v *xmlPayloadValidator) isFeedItem(element xml.StartElement) bool {
-	if strings.EqualFold(v.scan.root, "feed") {
-		return v.isNewAtomEntry(element)
-	}
-
-	if !strings.EqualFold(element.Name.Local, "item") {
-		return false
-	}
-
-	return v.depth == 2 || (v.depth == 3 && v.inChannel)
-}
-
-func (v *xmlPayloadValidator) isRSSChannel(element xml.StartElement) bool {
-	return !strings.EqualFold(v.scan.root, "feed") && v.depth == 2 && strings.EqualFold(element.Name.Local, "channel")
 }
 
 func (v *xmlPayloadValidator) setRoot(name string) error {
@@ -163,40 +149,35 @@ func (v *xmlPayloadValidator) setRoot(name string) error {
 	return nil
 }
 
-func (v *xmlPayloadValidator) trackAtomEntry(element xml.StartElement) {
-	if v.isNewAtomEntry(element) {
+func (v *xmlPayloadValidator) trackAtomEntry(element xml.StartElement) error {
+	if v.depth == 2 && isAtomElement(element.Name, "entry") {
+		if err := v.countFeedItem(); err != nil {
+			return err
+		}
+
 		v.inEntry = true
 		v.summaryFound = false
 		v.contentFound = false
-		v.scan.summaryTypes = append(v.scan.summaryTypes, "")
-		v.scan.contentTypes = append(v.scan.contentTypes, "")
+		v.scan.entryTypes = append(v.scan.entryTypes, atomEntryTypes{})
 
-		return
+		return nil
 	}
 
-	if v.isEntrySummary(element) {
-		v.scan.summaryTypes[len(v.scan.summaryTypes)-1] = xmlTypeAttribute(element)
+	if !v.inEntry || v.depth != 3 {
+		return nil
+	}
+
+	types := &v.scan.entryTypes[len(v.scan.entryTypes)-1]
+	switch {
+	case !v.summaryFound && isAtomElement(element.Name, "summary"):
+		types.summary = xmlTypeAttribute(element)
 		v.summaryFound = true
-
-		return
-	}
-
-	if v.isEntryContent(element) {
-		v.scan.contentTypes[len(v.scan.contentTypes)-1] = xmlTypeAttribute(element)
+	case !v.contentFound && isAtomElement(element.Name, "content"):
+		types.content = xmlTypeAttribute(element)
 		v.contentFound = true
 	}
-}
 
-func (v *xmlPayloadValidator) isNewAtomEntry(element xml.StartElement) bool {
-	return strings.EqualFold(v.scan.root, "feed") && v.depth == 2 && isAtomElement(element.Name, "entry")
-}
-
-func (v *xmlPayloadValidator) isEntrySummary(element xml.StartElement) bool {
-	return v.inEntry && v.depth == 3 && !v.summaryFound && isAtomElement(element.Name, "summary")
-}
-
-func (v *xmlPayloadValidator) isEntryContent(element xml.StartElement) bool {
-	return v.inEntry && v.depth == 3 && !v.contentFound && isAtomElement(element.Name, "content")
+	return nil
 }
 
 func (v *xmlPayloadValidator) handleEnd() {

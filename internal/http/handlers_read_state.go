@@ -28,13 +28,7 @@ func handleSetRead(repo readStateRepository) http.HandlerFunc {
 			return
 		}
 
-		if err := repo.SetRead(r.Context(), r.PathValue("id"), *req.Read); err != nil {
-			writeError(w, err)
-
-			return
-		}
-
-		writeNoContent(w)
+		writeMutationResult(w, repo.SetRead(r.Context(), r.PathValue("id"), *req.Read))
 	}
 }
 
@@ -53,13 +47,7 @@ func handleMarkIDsRead(repo readStateRepository) http.HandlerFunc {
 			return
 		}
 
-		if err := repo.MarkIDsRead(r.Context(), req.IDs); err != nil {
-			writeError(w, err)
-
-			return
-		}
-
-		writeNoContent(w)
+		writeMutationResult(w, repo.MarkIDsRead(r.Context(), req.IDs))
 	}
 }
 
@@ -89,12 +77,6 @@ func handleMarkAllRead(repo readStateRepository) http.HandlerFunc {
 			return
 		}
 
-		if err := repo.MarkAllRead(r.Context(), before); err != nil {
-			writeError(w, err)
-
-			return
-		}
-
-		writeNoContent(w)
+		writeMutationResult(w, repo.MarkAllRead(r.Context(), before))
 	}
 }

@@ -3,13 +3,20 @@ import { Show } from 'solid-js';
 import type { Feed } from '../api';
 import { t } from '../i18n';
 import {
+  changeFeedOrder,
   isMarkingScope,
   type LibraryScope,
   markScopeAllRead,
   triggerKindleSend,
 } from '../state';
-import { Icon, type IconName, Menu, MenuDivider, MenuItem } from '../ui';
-import { ListOrderCheckbox } from './ListOrderCheckbox';
+import {
+  Icon,
+  type IconName,
+  Menu,
+  MenuCheckbox,
+  MenuDivider,
+  MenuItem,
+} from '../ui';
 import { SidebarRowEnd } from './SidebarRowEnd';
 import {
   ROW_BUTTON_CLASSES,
@@ -80,5 +87,19 @@ export function ScopeMenuItems(props: ScopeMenuItemsProps): JSX.Element {
         )}
       </Show>
     </>
+  );
+}
+
+/** `FD-PREF-1`: stores the list order for a single feed. */
+function ListOrderCheckbox(props: { feed: Feed }): JSX.Element {
+  const oldest = (): boolean => props.feed.order === 'oldest';
+  const toggle = (): void => {
+    void changeFeedOrder(props.feed.id, oldest() ? 'newest' : 'oldest');
+  };
+
+  return (
+    <MenuCheckbox icon="sort" checked={oldest()} onSelect={toggle}>
+      {t('feeds.oldestFirst')}
+    </MenuCheckbox>
   );
 }

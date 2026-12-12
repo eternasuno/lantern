@@ -186,13 +186,11 @@ func rewriteURLs(node *html.Node, base *url.URL, budget *byteBudget) bool {
 }
 
 func rewriteElementURL(node *html.Node, base *url.URL, budget *byteBudget) bool {
-	switch node.Data {
-	case "a":
+	switch {
+	case node.Data == "a":
 		return rewriteLink(node, base, budget)
-	case "img":
-		return rewriteMediaSource(node, base, true, budget)
-	case "source", "video", "audio":
-		return rewriteMediaSource(node, base, false, budget)
+	case isMediaElement(node.Data):
+		return rewriteMediaSource(node, base, node.Data == "img", budget)
 	default:
 		return true
 	}

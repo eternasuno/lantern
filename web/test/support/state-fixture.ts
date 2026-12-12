@@ -223,18 +223,38 @@ const loadFreshModules = async () => {
   return { api, solid, i18n, ui, state };
 };
 
-const queueSidebarCounts = (
-  api: Awaited<ReturnType<typeof loadApi>>,
-  options: SidebarSnapshotOptions
+export const queueSidebar = (
+  api: Pick<
+    Awaited<ReturnType<typeof loadApi>>,
+    'feedsApi' | 'foldersApi' | 'savedPagesApi'
+  >,
+  boundary: string,
+  options: SidebarSnapshotOptions = {}
 ): void => {
+  vi.mocked(api.feedsApi.list).mockResolvedValueOnce(options.feeds ?? []);
+  vi.mocked(api.foldersApi.list).mockResolvedValueOnce(options.folders ?? []);
   vi.mocked(api.feedsApi.unreadCounts).mockResolvedValueOnce({
     items: options.counts ?? [],
-    boundary: DEFAULT_BOUNDARY,
+    boundary,
   });
   vi.mocked(api.savedPagesApi.unreadCount).mockResolvedValueOnce({
     count: options.saved ?? 0,
-    boundary: DEFAULT_BOUNDARY,
+    boundary,
   });
+};
+
+const createLibraryMount = (state: () => StateModule) => {
+  let releaseMount: (() => void) | undefined;
+
+  return {
+    mountLibrary(): void {
+      releaseMount = state().trackLibraryMount();
+    },
+    unmountLibrary(): void {
+      releaseMount?.();
+      releaseMount = undefined;
+    },
+  };
 };
 
 export const createStateTestContext = () => {
@@ -249,11 +269,8 @@ export const createStateTestContext = () => {
     await fresh();
   };
 
-  const queueSidebar = (options: SidebarSnapshotOptions = {}): void => {
-    const { api } = modules;
-    vi.mocked(api.feedsApi.list).mockResolvedValueOnce(options.feeds ?? []);
-    vi.mocked(api.foldersApi.list).mockResolvedValueOnce(options.folders ?? []);
-    queueSidebarCounts(api, options);
+  const queueContextSidebar = (options?: SidebarSnapshotOptions): void => {
+    queueSidebar(modules.api, DEFAULT_BOUNDARY, options);
   };
 
   const queueLoadedLibrary = async (
@@ -261,7 +278,7 @@ export const createStateTestContext = () => {
   ): Promise<void> => {
     const { api, state, solid } = modules;
     if (options.feeds !== undefined) {
-      queueSidebar(options);
+      queueContextSidebar(options);
       await state.refreshSidebar();
       solid.flush();
     }
@@ -291,7 +308,8 @@ export const createStateTestContext = () => {
     },
     fresh,
     reset,
-    queueSidebar,
+    ...createLibraryMount(() => modules.state),
+    queueSidebar: queueContextSidebar,
     queueLoadedLibrary,
   };
 };

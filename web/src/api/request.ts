@@ -272,6 +272,24 @@ export const requestNoContent = (
     }
   });
 
+export const readActions = (path: string) => ({
+  setRead: (id: string, read: boolean): Promise<void> =>
+    requestNoContent(`${path}/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { read },
+    }),
+  markIdsRead: (ids: ReadonlyArray<string>): Promise<void> =>
+    requestNoContent(`${path}/read`, {
+      method: 'POST',
+      body: { ids },
+    }),
+  markAllRead: (before: string): Promise<void> =>
+    requestNoContent(`${path}/read-all`, {
+      method: 'POST',
+      body: { before },
+    }),
+});
+
 export const item = <T>(
   path: string,
   guard: TypeGuard<T>,

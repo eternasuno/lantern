@@ -58,14 +58,6 @@ type envConfig struct {
 	AllowPrivateNetwork bool
 }
 
-type appDependencies struct {
-	fetchClient      *fetcher.Client
-	feedParser       *content.Parser
-	webpageExtractor *content.WebpageExtractor
-	refreshQueue     *worker.RefreshQueue
-	kindleSender     *worker.KindleSender
-}
-
 func main() {
 	if err := run(); err != nil {
 		slog.Error("lantern exited", "error", err)
@@ -124,11 +116,10 @@ func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store, clock dom
 	appCtx, cancelApp := context.WithCancel(context.Background())
 	defer cancelApp()
 
-	deps := buildAppDependencies(appCtx, cfg, store, clock, func(err error) {
+	handler, refreshQueue, kindleSender, err := buildApp(appCtx, cfg, store, clock, func(err error) {
 		slog.Error("fatal error; shutting down", "error", err)
 		cancelRun(err)
 	})
-	handler, err := buildAppHandler(cfg, store, deps, clock)
 	if err != nil {
 		return err
 	}
@@ -138,7 +129,7 @@ func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store, clock dom
 		return fmt.Errorf("listen %s: %w", ":"+cfg.Port, err)
 	}
 
-	stopWorkers := startWorkers(appCtx, cancelApp, deps)
+	stopWorkers := startWorkers(appCtx, cancelApp, refreshQueue, kindleSender)
 	shutdownErr := app.Serve(runCtx, listener, handler, stopWorkers, shutdownTimeout)
 
 	return fatalExitError(runCtx, shutdownErr)
@@ -168,84 +159,84 @@ func recoverStartupState(ctx context.Context, store *sqlite.Store, now time.Time
 	return nil
 }
 
-func startWorkers(appCtx context.Context, cancelApp context.CancelFunc, deps appDependencies) func() {
+func startWorkers(appCtx context.Context, cancelApp context.CancelFunc, refreshQueue *worker.RefreshQueue, kindleSender *worker.KindleSender) func() {
 	var schedulerWG sync.WaitGroup
-	deps.refreshQueue.Start(appCtx)
+	refreshQueue.Start(appCtx)
 	schedulerWG.Go(func() {
-		deps.kindleSender.StartScheduler(appCtx)
+		kindleSender.StartScheduler(appCtx)
 	})
 
 	return func() {
 		cancelApp()
-		deps.refreshQueue.Wait()
+		refreshQueue.Wait()
 		schedulerWG.Wait()
-		deps.kindleSender.Wait()
+		kindleSender.Wait()
 	}
 }
 
-func buildAppDependencies(appCtx context.Context, cfg envConfig, store *sqlite.Store, clock domain.Clock, onFatal func(error)) appDependencies {
+func buildApp(appCtx context.Context, cfg envConfig, store *sqlite.Store, clock domain.Clock, onFatal func(error)) (http.Handler, *worker.RefreshQueue, *worker.KindleSender, error) {
 	sanitizer := content.NewSanitizer()
 	feedParser := content.NewFeedParser(sanitizer)
 	settings := store.Settings()
 	fetchClient := fetcher.New(fetcher.Config{AllowPrivateNetwork: cfg.AllowPrivateNetwork})
 	webpageExtractor := content.NewWebpageExtractor(fetchClient, content.NewArticleExtractor(sanitizer), settings)
 
-	return appDependencies{
-		fetchClient:      fetchClient,
-		feedParser:       feedParser,
-		webpageExtractor: webpageExtractor,
-		refreshQueue: worker.NewRefreshQueue(worker.RefreshConfig{
-			Feeds:   store.Feeds(),
-			Fetcher: fetchClient,
-			Parser:  feedParser,
-			Now:     clock,
-			OnFatal: onFatal,
-		}),
-		kindleSender: worker.NewKindleSender(worker.KindleConfig{
-			BaseCtx:          appCtx,
-			KindleSends:      store.KindleSends(),
-			FeedItems:        store.FeedItems(),
-			WebpageExtractor: webpageExtractor,
-			EPUBBuilder: epub.NewBuilder(epub.Config{
-				ImageFetcher: fetchClient,
-				Now:          clock,
-				SpoolDir:     filepath.Join(cfg.DataDir, epubSpoolDirName),
-			}),
-			MailSender: mail.NewSender(mail.Config{}),
-			Now:        clock,
-			OnFatal:    onFatal,
-		}),
-	}
-}
-
-func buildAppHandler(cfg envConfig, store *sqlite.Store, deps appDependencies, clock domain.Clock) (http.Handler, error) {
-	staticFS, err := fs.Sub(web.DistFS, staticAssetsDirectory)
-	if err != nil {
-		return nil, fmt.Errorf("prepare static assets: %w", err)
-	}
-
-	handler := httpserver.NewServer(httpserver.Config{
-		AppPassword:      cfg.AppPassword,
-		AppOrigin:        cfg.AppOrigin,
-		SessionSecret:    cfg.SessionSecret,
-		Now:              clock,
-		HealthCheck:      func(ctx context.Context) error { return store.ReadDB().PingContext(ctx) },
-		StaticFS:         staticFS,
-		Folders:          store.Folders(),
-		Feeds:            store.Feeds(),
-		FeedItems:        store.FeedItems(),
-		SavedPages:       store.SavedPages(),
-		Settings:         store.Settings(),
+	refreshQueue := worker.NewRefreshQueue(worker.RefreshConfig{
+		Feeds:   store.Feeds(),
+		Fetcher: fetchClient,
+		Parser:  feedParser,
+		Now:     clock,
+		OnFatal: onFatal,
+	})
+	kindleSender := worker.NewKindleSender(worker.KindleConfig{
+		BaseCtx:          appCtx,
 		KindleSends:      store.KindleSends(),
-		APITokens:        store.APITokens(),
-		FeedFetcher:      deps.fetchClient,
-		FeedParser:       deps.feedParser,
-		WebpageExtractor: deps.webpageExtractor,
-		Refresher:        deps.refreshQueue,
-		Kindle:           deps.kindleSender,
+		FeedItems:        store.FeedItems(),
+		WebpageExtractor: webpageExtractor,
+		EPUBBuilder: epub.NewBuilder(epub.Config{
+			ImageFetcher: fetchClient,
+			Now:          clock,
+			SpoolDir:     filepath.Join(cfg.DataDir, epubSpoolDirName),
+		}),
+		MailSender: mail.NewSender(mail.Config{}),
+		Now:        clock,
+		OnFatal:    onFatal,
 	})
 
-	return handler, nil
+	server, err := serverConfig(cfg, store, clock)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	server.FeedFetcher = fetchClient
+	server.FeedParser = feedParser
+	server.WebpageExtractor = webpageExtractor
+	server.Refresher = refreshQueue
+	server.Kindle = kindleSender
+
+	return httpserver.NewServer(server), refreshQueue, kindleSender, nil
+}
+
+func serverConfig(cfg envConfig, store *sqlite.Store, clock domain.Clock) (httpserver.Config, error) {
+	staticFS, err := fs.Sub(web.DistFS, staticAssetsDirectory)
+	if err != nil {
+		return httpserver.Config{}, fmt.Errorf("prepare static assets: %w", err)
+	}
+
+	return httpserver.Config{
+		AppPassword:   cfg.AppPassword,
+		AppOrigin:     cfg.AppOrigin,
+		SessionSecret: cfg.SessionSecret,
+		Now:           clock,
+		HealthCheck:   store.ReadDB().PingContext,
+		StaticFS:      staticFS,
+		Folders:       store.Folders(),
+		Feeds:         store.Feeds(),
+		FeedItems:     store.FeedItems(),
+		SavedPages:    store.SavedPages(),
+		Settings:      store.Settings(),
+		KindleSends:   store.KindleSends(),
+		APITokens:     store.APITokens(),
+	}, nil
 }
 
 func loadConfig(getenv func(string) string) (envConfig, error) {

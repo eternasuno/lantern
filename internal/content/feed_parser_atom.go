@@ -54,6 +54,7 @@ func (p *Parser) parseAtomEntries(
 
 		guid := entryGUID(entry.ID)
 		entryURL := atomEntryURL(base, entry.Links, guid)
+		types := scan.entryTypesAt(index)
 
 		item, keep, err := p.buildBudgetedEntry(
 			guid,
@@ -61,9 +62,9 @@ func (p *Parser) parseAtomEntries(
 			base,
 			entry.Title,
 			utcOptional(entry.PublishedParsed),
-			atomTextHTML(entry.Summary, attrTypeAt(scan.summaryTypes, index)),
+			atomTextHTML(entry.Summary, types.summary),
 			func() string {
-				return atomContentHTML(entry.Content, attrTypeAt(scan.contentTypes, index))
+				return atomContentHTML(entry.Content, types.content)
 			},
 			budget,
 		)
@@ -156,10 +157,10 @@ func isAlternateLink(link *atom.Link) bool {
 	return rel == "" || strings.EqualFold(rel, "alternate")
 }
 
-func attrTypeAt(types []string, index int) string {
-	if index >= len(types) {
-		return ""
+func (scan payloadScan) entryTypesAt(index int) atomEntryTypes {
+	if index >= len(scan.entryTypes) {
+		return atomEntryTypes{}
 	}
 
-	return types[index]
+	return scan.entryTypes[index]
 }

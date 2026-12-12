@@ -18,28 +18,7 @@ func (r *FeedRepo) List(ctx context.Context) ([]domain.Feed, error) {
 }
 
 func queryFeeds(ctx context.Context, querier rowsQuerier) ([]domain.Feed, error) {
-	rows, err := querier.QueryContext(ctx, listFeedsQuery)
-	if err != nil {
-		return nil, err
-	}
-
-	defer closeRows(rows)
-
-	feeds := []domain.Feed{}
-	for rows.Next() {
-		feed, err := scanFeed(rows)
-		if err != nil {
-			return nil, err
-		}
-
-		feeds = append(feeds, feed)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return feeds, nil
+	return queryRows(ctx, querier, scanFeed, listFeedsQuery)
 }
 
 func (r *FeedRepo) GetByID(ctx context.Context, id string) (*domain.Feed, error) {
@@ -55,7 +34,7 @@ func (r *FeedRepo) GetByID(ctx context.Context, id string) (*domain.Feed, error)
 	return &feed, nil
 }
 
-func scanFeed(row interface{ Scan(...any) error }) (domain.Feed, error) {
+func scanFeed(row rowScanner) (domain.Feed, error) {
 	var (
 		id           string
 		rawURL       string

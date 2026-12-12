@@ -72,6 +72,8 @@ export const formatDateTime = (isoString: string): string => {
   }).format(timestamp);
 };
 
+const relativeFormats = new Map<Locale, Intl.RelativeTimeFormat>();
+
 export const formatRelativeTime = (
   isoString: string,
   currentLocale: Locale,
@@ -84,22 +86,27 @@ export const formatRelativeTime = (
   const absElapsed = Math.abs(elapsed);
   if (absElapsed < 60_000) return dicts[currentLocale].common.justNow;
 
+  const days = Math.floor(absElapsed / 86_400_000);
+  if (days > 30 || Number.isNaN(days)) {
+    return new Intl.DateTimeFormat(currentLocale, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(timestamp);
+  }
+
+  let relative = relativeFormats.get(currentLocale);
+  if (!relative) {
+    relative = new Intl.RelativeTimeFormat(currentLocale, { numeric: 'auto' });
+    relativeFormats.set(currentLocale, relative);
+  }
+
   const sign = elapsed > 0 ? -1 : 1;
-  const relative = new Intl.RelativeTimeFormat(currentLocale, {
-    numeric: 'auto',
-  });
   const minutes = Math.floor(absElapsed / 60_000);
   if (minutes < 60) return relative.format(sign * minutes, 'minute');
 
   const hours = Math.floor(absElapsed / 3_600_000);
   if (hours < 24) return relative.format(sign * hours, 'hour');
 
-  const days = Math.floor(absElapsed / 86_400_000);
-  if (days <= 30) return relative.format(sign * days, 'day');
-
-  return new Intl.DateTimeFormat(currentLocale, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(timestamp);
+  return relative.format(sign * days, 'day');
 };

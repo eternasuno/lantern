@@ -40,7 +40,7 @@ export function SidebarBrand(props: {
 
   return (
     <>
-      <div class="flex min-h-11 items-center justify-between gap-2 px-2 pb-1">
+      <div class="flex min-h-13 shrink-0 items-center justify-between gap-2 px-2">
         <span class="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-wide text-base-content">
           <Icon name="rss" size={22} strokeWidth={2.25} class="text-brand" />
           <span class="truncate">{t('common.brand')}</span>

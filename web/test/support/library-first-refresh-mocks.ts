@@ -14,18 +14,13 @@ type StateModule = typeof import('../../src/state');
 export const ctx = createStateTestContext();
 let state: StateModule;
 let solid: typeof import('solid-js');
-let releaseMount: () => void = () => {};
-
-export const unmountLibrary = (): void => {
-  releaseMount();
-  releaseMount = () => {};
-};
+export const { unmountLibrary } = ctx;
 
 beforeEach(async () => {
   vi.useFakeTimers();
   await ctx.reset();
   ({ state, solid } = ctx);
-  releaseMount = state.trackLibraryMount();
+  ctx.mountLibrary();
 });
 
 afterEach(() => {

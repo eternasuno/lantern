@@ -54,7 +54,7 @@ export function ReaderArticleHeader(props: {
         <SiteIcon srcs={source().iconSrcs} fallback="globe" size={16} />
         <span class="truncate">{source().title}</span>
       </p>
-      <h1 class="text-3xl leading-tight font-bold break-words sm:text-4xl">
+      <h1 class="text-2xl leading-snug font-bold break-words sm:text-3xl">
         <OptionalExternalLink
           href={href()}
           class="transition-colors hover:text-primary"

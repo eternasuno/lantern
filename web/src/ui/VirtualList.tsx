@@ -160,7 +160,7 @@ const configureVirtualizer = (
   let lastSelectedKey: string | null = null;
   createEffect(
     () => ({
-      keys: [...props.keys],
+      keys: props.keys,
       estimate: props.estimateSize,
       activeKey: props.activeKey ?? null,
       element: list.element(),

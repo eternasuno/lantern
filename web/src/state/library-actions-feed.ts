@@ -26,16 +26,13 @@ import * as sidebar from './sidebar';
 
 const readerModeTokens = new LatestTokenMap();
 
-const currentFolderOf = (feed: Feed): string | null => {
-  const stored = sidebar.feeds().find((entry) => entry.id === feed.id);
-  return stored !== undefined
-    ? (stored.folderId ?? null)
-    : (feed.folderId ?? null);
-};
-
-const currentFolderOfId = (feedId: string): string | null | undefined => {
+const currentFolderOf = (
+  feedId: string,
+  fallback: string | null
+): string | null => {
   const stored = sidebar.feeds().find((entry) => entry.id === feedId);
-  return stored !== undefined ? (stored.folderId ?? null) : undefined;
+
+  return stored === undefined ? fallback : (stored.folderId ?? null);
 };
 
 /**
@@ -53,8 +50,7 @@ const listedFolderOf = (
     .find(([pendingFeedId]) => pendingFeedId === feedId);
   if (pending !== undefined) return pending[1];
 
-  const current = currentFolderOfId(feedId);
-  return current === undefined ? fallback : current;
+  return currentFolderOf(feedId, fallback);
 };
 
 /**
@@ -81,8 +77,7 @@ const reconcileFeedMove = (
   feedId: string,
   targetFolderId: string | null
 ): Promise<void> => {
-  const current = currentFolderOfId(feedId);
-  if (current !== undefined && current !== targetFolderId) {
+  if (currentFolderOf(feedId, targetFolderId) !== targetFolderId) {
     sidebar.updateFeedLocal(feedId, { folderId: targetFolderId });
     flush();
   }
@@ -110,7 +105,8 @@ const runFeedMove = async (
   feed: Feed,
   folderId: string | null
 ): Promise<boolean> => {
-  const token = feedMoveTracker.begin(feed.id, currentFolderOf(feed), folderId);
+  const current = currentFolderOf(feed.id, feed.folderId ?? null);
+  const token = feedMoveTracker.begin(feed.id, current, folderId);
   sidebar.updateFeedLocal(feed.id, { folderId });
   flush();
   const shown = showFolderMembership(feed.id, folderId);

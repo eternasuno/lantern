@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mockApiObjects } from './support/api-mock';
+import { deferResult } from './support/d-state-mocks';
 import { createStateTestContext } from './support/state-fixture';
 
 const { subscribe } = vi.hoisted(() => ({
@@ -43,11 +44,7 @@ describe('session checks', () => {
 
   it('coalesces concurrent checkSession calls into one in-flight request', async () => {
     const { api, state, solid } = ctx;
-    const session =
-      Promise.withResolvers<
-        Awaited<ReturnType<typeof api.authApi.getSession>>
-      >();
-    vi.mocked(api.authApi.getSession).mockReturnValueOnce(session.promise);
+    const session = deferResult(api.authApi.getSession);
 
     const first = state.checkSession();
     const second = state.checkSession();
@@ -125,11 +122,7 @@ describe('session 401 handling', () => {
   it('ignores a delayed session-probe 401 after re-login', async () => {
     const { api, state, solid } = ctx;
     state.markAuthenticated();
-    const stale =
-      Promise.withResolvers<
-        Awaited<ReturnType<typeof api.authApi.getSession>>
-      >();
-    vi.mocked(api.authApi.getSession).mockReturnValueOnce(stale.promise);
+    const stale = deferResult(api.authApi.getSession);
     const check = state.checkSession();
 
     state.markUnauthenticated();

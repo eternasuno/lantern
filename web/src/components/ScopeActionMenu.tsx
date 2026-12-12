@@ -10,7 +10,7 @@ import { ScopeMenuItems } from './ScopeRow';
 
 interface ScopeActionMenuProps {
   scope: LibraryScope;
-  feed?: Feed | null;
+  feed: Feed | null;
   triggerClass: string;
   onRequestAddLink?: (opener?: HTMLButtonElement | MouseEvent) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;

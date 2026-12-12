@@ -100,7 +100,8 @@ const sameKeys = (
   a: ReadonlyArray<string>,
   b: ReadonlyArray<string>
 ): boolean =>
-  a.length === b.length && a.every((key, index) => key === b[index]);
+  a === b ||
+  (a.length === b.length && a.every((key, index) => key === b[index]));
 
 class ListVirtualizer {
   private keys: ReadonlyArray<string> = [];

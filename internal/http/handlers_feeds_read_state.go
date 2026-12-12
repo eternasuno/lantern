@@ -42,12 +42,6 @@ func handleMarkScopeRead(markRead func(context.Context, string, string) error) h
 			return
 		}
 
-		if err := markRead(r.Context(), r.PathValue("id"), before); err != nil {
-			writeError(w, err)
-
-			return
-		}
-
-		writeNoContent(w)
+		writeMutationResult(w, markRead(r.Context(), r.PathValue("id"), before))
 	}
 }

@@ -284,25 +284,20 @@ type readLimitConn struct {
 
 func (c *readLimitConn) Read(p []byte) (int, error) {
 	c.mu.Lock()
-	remaining := c.remaining
-	c.mu.Unlock()
+	defer c.mu.Unlock()
 
-	if remaining <= 0 {
+	if c.remaining <= 0 {
 		c.overflow.Store(true)
+
 		return 0, errSMTPReplyTooLarge
 	}
 
-	buf := p
-	if int64(len(buf)) > remaining {
-		buf = buf[:remaining]
+	if int64(len(p)) > c.remaining {
+		p = p[:c.remaining]
 	}
 
-	n, err := c.Conn.Read(buf)
-	if n > 0 {
-		c.mu.Lock()
-		c.remaining -= int64(n)
-		c.mu.Unlock()
-	}
+	n, err := c.Conn.Read(p)
+	c.remaining -= int64(n)
 
 	return n, err
 }

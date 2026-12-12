@@ -25,17 +25,6 @@ func toAPITokenJSON(token domain.APIToken) apiTokenJSON {
 	return apiTokenJSON{ID: token.ID, Name: token.Name, CreatedAt: formatTimestamp(token.CreatedAt)}
 }
 
-func (s *server) handleAPITokenList(w http.ResponseWriter, r *http.Request) {
-	tokens, err := s.cfg.APITokens.List(r.Context())
-	if err != nil {
-		writeError(w, err)
-
-		return
-	}
-
-	writeJSON(w, http.StatusOK, listResponse[apiTokenJSON]{Items: mapSlice(tokens, toAPITokenJSON)})
-}
-
 func (s *server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	var req apiTokenCreateRequest
 	if err := decodeJSON(w, r, &req); err != nil {

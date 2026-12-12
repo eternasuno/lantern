@@ -18,6 +18,7 @@ import {
   makeFeed,
   makeItem,
   makePage,
+  queueSidebar,
   requireArticle,
   savedOrder,
   uuid,
@@ -32,15 +33,8 @@ const item = (id: string) =>
   makeItem({ id, feedId: uuid(1001), content: undefined });
 
 const mockSidebar = (feed: Feed): void => {
-  vi.mocked(feedsApi.list).mockResolvedValueOnce([feed]);
-  vi.mocked(foldersApi.list).mockResolvedValueOnce([]);
-  vi.mocked(feedsApi.unreadCounts).mockResolvedValueOnce({
-    items: [],
-    boundary: BOUNDARY,
-  });
-  vi.mocked(savedPagesApi.unreadCount).mockResolvedValueOnce({
-    count: 0,
-    boundary: BOUNDARY,
+  queueSidebar({ feedsApi, foldersApi, savedPagesApi }, BOUNDARY, {
+    feeds: [feed],
   });
 };
 

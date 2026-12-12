@@ -190,10 +190,10 @@ func TestBulkMarkReadRequiresIDsArray(t *testing.T) {
 
 	for _, endpoint := range []string{"/api/saved-pages/read", "/api/feed-items/read"} {
 		for _, rawBody := range []string{`{}`, `{"ids":null}`, `null`} {
-			requireAPIError(t, h.do(h.rawRequest(http.MethodPost, endpoint, rawBody)), http.StatusBadRequest, "RequestFailed")
+			requireAPIError(t, h.do(h.rawPost(endpoint, rawBody)), http.StatusBadRequest, "RequestFailed")
 		}
 
-		requireStatus(t, h.do(h.rawRequest(http.MethodPost, endpoint, `{"ids":[]}`)), http.StatusNoContent)
+		requireStatus(t, h.do(h.rawPost(endpoint, `{"ids":[]}`)), http.StatusNoContent)
 	}
 
 	if h.savedByID(page.ID).Read {

@@ -96,19 +96,18 @@ func ExceedsFeedItemBudget(storedCounts []int, retention int) bool {
 // no userinfo, query, or fragment, returned trimmed without trailing slashes.
 // The token is kept untrimmed; blank tokens are dropped (keep stored token).
 func ValidateBrowserlessSettings(s BrowserlessSettings) (BrowserlessSettings, error) {
-	trimmed := strings.TrimRight(strings.TrimSpace(s.URL), "/")
+	s.URL = strings.TrimRight(strings.TrimSpace(s.URL), "/")
 
-	parsed, err := url.Parse(trimmed)
+	parsed, err := url.Parse(s.URL)
 	if err != nil || !isBrowserlessBaseURL(parsed) {
 		return BrowserlessSettings{}, NewError(ErrInvalidBrowserlessSetting, nil)
 	}
 
-	token := s.Token
-	if token != nil && strings.TrimSpace(*token) == "" {
-		token = nil
+	if s.Token != nil && strings.TrimSpace(*s.Token) == "" {
+		s.Token = nil
 	}
 
-	return BrowserlessSettings{URL: trimmed, Token: token, ResidentialProxy: s.ResidentialProxy}, nil
+	return s, nil
 }
 
 func isBrowserlessBaseURL(parsed *url.URL) bool {
@@ -123,13 +122,13 @@ func isBrowserlessBaseURL(parsed *url.URL) bool {
 // ValidateSMTPSettings trims the addresses, host, and user. The password is
 // kept untrimmed; a blank password is dropped (keep stored password).
 func ValidateSMTPSettings(s SMTPSettings) (SMTPSettings, error) {
-	senderEmail := strings.TrimSpace(s.SenderEmail)
-	if !isValidEmail(senderEmail) {
+	s.SenderEmail = strings.TrimSpace(s.SenderEmail)
+	if !isValidEmail(s.SenderEmail) {
 		return SMTPSettings{}, NewError(ErrInvalidSMTPSetting, nil)
 	}
 
-	host := strings.TrimSpace(s.Host)
-	if host == "" || s.Port < 1 || s.Port > 65535 {
+	s.Host = strings.TrimSpace(s.Host)
+	if s.Host == "" || s.Port < 1 || s.Port > 65535 {
 		return SMTPSettings{}, NewError(ErrInvalidSMTPSetting, nil)
 	}
 
@@ -137,15 +136,12 @@ func ValidateSMTPSettings(s SMTPSettings) (SMTPSettings, error) {
 		return SMTPSettings{}, NewError(ErrInvalidSMTPSetting, nil)
 	}
 
-	settings := s
-	settings.SenderEmail = senderEmail
-	settings.Host = host
-	settings.User = trimOptional(s.User)
+	s.User = trimOptional(s.User)
 	if s.Password != nil && strings.TrimSpace(*s.Password) == "" {
-		settings.Password = nil
+		s.Password = nil
 	}
 
-	return settings, nil
+	return s, nil
 }
 
 func ValidateKindleSettings(k KindleSettings) (KindleSettings, error) {
@@ -165,7 +161,7 @@ func ValidateKindleSettings(k KindleSettings) (KindleSettings, error) {
 		return settings, nil
 	}
 
-	schedule, err := ValidateKindleSchedule(*k.Schedule)
+	schedule, err := validateKindleSchedule(*k.Schedule)
 	if err != nil {
 		return KindleSettings{}, err
 	}
@@ -175,7 +171,7 @@ func ValidateKindleSettings(k KindleSettings) (KindleSettings, error) {
 	return settings, nil
 }
 
-func ValidateKindleSchedule(s KindleSchedule) (KindleSchedule, error) {
+func validateKindleSchedule(s KindleSchedule) (KindleSchedule, error) {
 	validHour := s.Hour >= 0 && s.Hour <= 23
 	validMinute := s.Minute >= 0 && s.Minute <= 55 && s.Minute%5 == 0
 	if !validHour || !validMinute {

@@ -90,17 +90,6 @@ func readOPMLUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 
 	defer r.MultipartForm.RemoveAll() //nolint:errcheck // Cleanup failure does not change the upload result.
 
-	file, err := openOPMLMultipartFile(r)
-	if err != nil {
-		return nil, err
-	}
-
-	defer func() { _ = file.Close() }()
-
-	return readOPML(file)
-}
-
-func openOPMLMultipartFile(r *http.Request) (io.ReadCloser, error) {
 	header, err := selectOPMLFileHeader(r.MultipartForm.File)
 	if err != nil {
 		return nil, err
@@ -111,7 +100,9 @@ func openOPMLMultipartFile(r *http.Request) (io.ReadCloser, error) {
 		return nil, domain.NewError(domain.ErrInvalidOpml, err)
 	}
 
-	return file, nil
+	defer func() { _ = file.Close() }()
+
+	return readOPML(file)
 }
 
 func selectOPMLFileHeader(files map[string][]*multipart.FileHeader) (*multipart.FileHeader, error) {
