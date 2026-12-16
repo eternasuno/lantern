@@ -31,8 +31,8 @@ const isPlainPrimaryClick = (event: MouseEvent): boolean =>
   !event.altKey;
 
 /**
- * `LIB-ROW-1`: card row with a leading read toggle, site icon + source, relative
- * time, title (3 lines), and summary (3 lines). Plain
+ * `LIB-ROW-1`: card row with a leading read toggle, title (3 lines), summary
+ * (3 lines), then source + relative time. Plain
  * left-click opens the reader; modified and middle clicks open the original URL when present.
  */
 export function ArticleRow(props: ArticleRowProps): JSX.Element {
@@ -72,11 +72,7 @@ export function ArticleRow(props: ArticleRowProps): JSX.Element {
             : 'hover:bg-base-200',
         ]}
       >
-        <ReadToggle
-          row={props.row}
-          active={props.active}
-          hasMeta={hasSourceMeta(props.scope, props.row)}
-        />
+        <ReadToggle row={props.row} active={props.active} />
         <a
           href={href()}
           class="flex min-w-0 flex-1 flex-col gap-1 rounded-field focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
@@ -88,11 +84,11 @@ export function ArticleRow(props: ArticleRowProps): JSX.Element {
             }
           }}
         >
-          <RowSourceMeta row={props.row} scope={props.scope} />
           <span class="line-clamp-3 text-[0.9375rem] leading-snug font-semibold group-data-[read]/row:opacity-60">
             {props.row.title}
           </span>
           <RowSummary html={html()} />
+          <RowSourceMeta row={props.row} scope={props.scope} />
         </a>
       </div>
     </div>
@@ -124,26 +120,27 @@ function RowSourceMeta(props: {
   const grouped = (): boolean => isGroupedScope(props.scope);
   return (
     <Show when={hasSourceMeta(props.scope, props.row)}>
-      <span class="flex w-full items-center justify-between gap-2 text-xs opacity-65">
-        <span class="flex min-w-0 flex-1 items-center gap-1.5">
-          <Show when={!grouped()}>
-            <Show when={props.scope.kind !== 'feed'}>
-              <SiteIcon
-                srcs={articleSource(props.row).iconSrcs}
-                fallback="rss"
-                size={14}
-              />
-            </Show>
-            <span class="min-w-0 flex-1 truncate">
-              {articleSource(props.row).title}
-            </span>
+      <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs opacity-55">
+        <Show when={!grouped()}>
+          <Show when={props.scope.kind !== 'feed'}>
+            <SiteIcon
+              srcs={articleSource(props.row).iconSrcs}
+              fallback="rss"
+              size={14}
+            />
           </Show>
-        </span>
+          <span class="min-w-0 truncate">{articleSource(props.row).title}</span>
+        </Show>
         <Show when={props.row.publishedAt}>
           {(publishedAt) => (
-            <time class="shrink-0 tabular-nums" datetime={publishedAt()}>
-              {formatRelativeTime(publishedAt(), locale(), now())}
-            </time>
+            <>
+              <Show when={!grouped()}>
+                <span aria-hidden="true">·</span>
+              </Show>
+              <time class="shrink-0 tabular-nums" datetime={publishedAt()}>
+                {formatRelativeTime(publishedAt(), locale(), now())}
+              </time>
+            </>
           )}
         </Show>
       </span>
@@ -158,19 +155,13 @@ function RowSourceMeta(props: {
 function ReadToggle(props: {
   row: LibraryArticle;
   active: boolean;
-  hasMeta: boolean;
 }): JSX.Element {
   const label = (): string => t('library.readToggle');
 
   return (
     <button
       type="button"
-      class={[
-        'group/toggle flex size-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-base-content/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary pointer-coarse:size-8',
-        props.hasMeta
-          ? 'mt-6 pointer-coarse:mt-4.5'
-          : 'mt-0 pointer-coarse:-mt-1.5',
-      ]}
+      class="group/toggle flex size-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-base-content/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary pointer-coarse:-mt-1.5 pointer-coarse:size-8"
       aria-pressed={props.row.read ? 'true' : 'false'}
       aria-label={label()}
       title={label()}

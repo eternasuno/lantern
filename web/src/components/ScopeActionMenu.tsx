@@ -73,13 +73,14 @@ function MainItems(props: {
         {(feed) => (
           <>
             <MenuDivider />
-            <MenuItem submenu onSelect={props.onMove}>
+            <MenuItem submenu icon="folder" onSelect={props.onMove}>
               {t('feeds.moveTo')}
             </MenuItem>
-            <MenuItem submenu onSelect={props.onMode}>
+            <MenuItem submenu icon="layout" onSelect={props.onMode}>
               {t('feeds.defaultDisplay')}
             </MenuItem>
             <MenuItem
+              danger
               icon="trash"
               onSelect={() => props.menu.onDeleteFeed(feed())}
             >

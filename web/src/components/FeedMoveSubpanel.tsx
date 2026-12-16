@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { For } from 'solid-js';
+import { For, Show } from 'solid-js';
 import type { Feed } from '../api';
 import { t } from '../i18n';
 import { folders } from '../state';
@@ -20,6 +20,7 @@ export function FeedMoveSubpanel(props: {
       <For each={folders()} keyed={(folder) => folder.id}>
         {(folder) => (
           <MenuCheckbox
+            icon="folder"
             checked={props.feed.folderId === folder().id}
             onSelect={() =>
               void props.onMove(
@@ -32,7 +33,9 @@ export function FeedMoveSubpanel(props: {
           </MenuCheckbox>
         )}
       </For>
-      <MenuDivider />
+      <Show when={folders().length > 0}>
+        <MenuDivider />
+      </Show>
       <MenuItem
         icon="plus"
         onSelect={props.onRequestNewFolder.bind(undefined, props.feed)}

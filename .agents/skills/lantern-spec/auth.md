@@ -13,7 +13,7 @@ Single-user password authentication configured by `APP_PASSWORD`. No registratio
 
 ## Interface
 
-- **Login page (`/login`)**: centered card with product label `稍后阅读` (or `Read Later`), title `登录`, one required password field `密码`, submit button `登录` (pending `登录中…`, inputs disabled while in flight), and a compact `中文 / EN` locale toggle (`CM-I18N-1`). Errors show as an inline alert inside the card.
+- **Login page (`/login`)**: centered card with product label `稍后阅读` (or `Read Later`), a visually hidden heading `登录` (the submit button already carries the word), one required password field `密码`, submit button `登录` (pending `登录中…`, inputs disabled while in flight), and a compact `中文 / EN` locale toggle (`CM-I18N-1`). Errors show as an inline alert inside the card.
 - **Sign-out**: located in the sidebar/mobile header menu (`退出登录` / `退出中…`). Failure shows an inline error inside the menu without leaving the current page.
 
 ## API

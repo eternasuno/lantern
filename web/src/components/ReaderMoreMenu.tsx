@@ -67,7 +67,7 @@ const MoreMainPanel = (props: {
     </Show>
     <Show when={articleFeed(props.article) !== null}>
       <MenuDivider />
-      <MenuItem submenu onSelect={props.onOpenMode}>
+      <MenuItem submenu icon="layout" onSelect={props.onOpenMode}>
         {t('feeds.defaultDisplay')}
       </MenuItem>
     </Show>

@@ -50,6 +50,7 @@ export const zhDict = {
     viewAllArticles: '查看全部文章',
     markReadAbove: '将以上文章标为已读',
     unreadOnly: '只显示未读',
+    unreadChip: '未读',
     readToggle: '已读',
     markAllRead: '全部标记为已读',
     markingAllRead: '正在全部标记为已读…',

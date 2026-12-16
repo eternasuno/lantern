@@ -114,12 +114,12 @@ const ChoiceRow = (props: {
     class={MENU_ROW_CLASSES}
     onClick={props.onOpen}
   >
-    <span class="flex size-5 shrink-0 items-center justify-center opacity-70">
-      <Icon name="chevron-right" size={16} />
-    </span>
     <span class="flex-1 truncate">{t(props.choice.labelKey)}</span>
     <span class="text-sm text-base-content/60">
       {t(currentLabelKey(props.choice))}
+    </span>
+    <span class="flex size-4 shrink-0 items-center justify-center opacity-50">
+      <Icon name="chevron-right" size={16} />
     </span>
   </button>
 );
@@ -142,11 +142,7 @@ const RootViewOptions = (props: {
     </For>
     <Show when={!isDefaultAppearance() || readerTheme() !== 'auto'}>
       <MenuDivider />
-      <MenuItem
-        keepOpen
-        icon="refresh"
-        onSelect={() => resetReaderAppearance()}
-      >
+      <MenuItem keepOpen onSelect={() => resetReaderAppearance()}>
         {t('reader.resetAppearance')}
       </MenuItem>
     </Show>
