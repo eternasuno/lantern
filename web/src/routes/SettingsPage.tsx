@@ -1,20 +1,12 @@
 import { useBeforeLeave, useNavigate } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
-import {
-  createSignal,
-  createStore,
-  For,
-  onCleanup,
-  onSettled,
-  untrack,
-} from 'solid-js';
+import { createSignal, createStore, For, onSettled, untrack } from 'solid-js';
 import { t } from '../i18n';
 import type {
   SettingsDrafts,
   SettingsSection as StateSettingsSection,
 } from '../state';
 import {
-  clearSecretDrafts,
   draftsFromSettings,
   errorText,
   HOME_PATH,
@@ -189,7 +181,6 @@ export function SettingsPage(): JSX.Element {
     draftsFromSettings(untrack(settings))
   );
 
-  onCleanup(() => clearSecretDrafts(setDrafts));
   useLeaveGuards(() => hasAnyUnsavedChanges(drafts, settings()));
 
   onSettled(() => {

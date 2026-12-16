@@ -88,10 +88,9 @@ it('saves the partly visible anchor and measured sizes on teardown and clears th
         expect.objectContaining({ key: 'd', start: 300, end: 400 }),
       ],
     }),
-    sizes: [
-      expect.objectContaining({ key: 'a', size: 90 }),
-      expect.objectContaining({ key: 'b', size: 110 }),
-    ],
+    sizes: KEYS.map((key) =>
+      expect.objectContaining({ key, size: heights[key] ?? ROW_HEIGHT })
+    ),
   });
   expect(list.reportRange).toHaveBeenLastCalledWith(
     { start: 0, end: -1 },
@@ -233,12 +232,7 @@ it('restores the first visible row at its offset after reordering variable-heigh
       key,
       size,
     ])
-  ).toEqual([
-    ['a', 80],
-    ['b', 120],
-    ['c', 130],
-    ['d', 70],
-  ]);
+  ).toEqual(KEYS.map((key) => [key, heights[key] ?? ROW_HEIGHT]));
 
   const { scroller, commands } = await remount(list, {
     keys: ['d', 'b', 'c', 'a', ...KEYS.slice(4)],

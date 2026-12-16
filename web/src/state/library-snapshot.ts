@@ -35,7 +35,9 @@ const [snapshotLoading, setSnapshotLoading] = createSignal(false);
 const [snapshotError, setSnapshotError] = createSignal<string | null>(null);
 const [windowError, setWindowError] = createSignal<string | null>(null);
 const [lastVisibleIndex, setLastVisibleIndex] = createSignal<number | null>(
-  null
+  null,
+  // The list clears its visible range from its own teardown.
+  { ownedWrite: true }
 );
 const locallyRemoved = new Set<string>();
 

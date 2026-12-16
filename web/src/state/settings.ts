@@ -26,7 +26,6 @@ import {
 
 export type { SettingsDrafts, SettingsSection } from './settings-store';
 export {
-  clearSecretDrafts,
   draftsFromSettings,
   kindleRunning,
   kindleSending,
