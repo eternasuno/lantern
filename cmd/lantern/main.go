@@ -9,7 +9,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -36,14 +35,13 @@ import (
 )
 
 const (
-	defaultAppURL         = "http://localhost:8080"
-	defaultPort           = "8080"
-	defaultDataDir        = ".data"
-	sessionSecretBytes    = 32
-	shutdownTimeout       = 3 * time.Second
-	databaseFileName      = "lantern.db"
-	epubSpoolDirName      = "spool"
-	staticAssetsDirectory = "dist"
+	defaultAppURL      = "http://localhost:8080"
+	defaultPort        = "8080"
+	defaultDataDir     = ".data"
+	sessionSecretBytes = 32
+	shutdownTimeout    = 3 * time.Second
+	databaseFileName   = "lantern.db"
+	epubSpoolDirName   = "spool"
 )
 
 // envConfig is the bootstrap configuration read from environment variables.
@@ -217,7 +215,7 @@ func buildApp(appCtx context.Context, cfg envConfig, store *sqlite.Store, clock 
 }
 
 func serverConfig(cfg envConfig, store *sqlite.Store, clock domain.Clock) (httpserver.Config, error) {
-	staticFS, err := fs.Sub(web.DistFS, staticAssetsDirectory)
+	staticFS, err := web.Assets()
 	if err != nil {
 		return httpserver.Config{}, fmt.Errorf("prepare static assets: %w", err)
 	}

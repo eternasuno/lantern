@@ -24,9 +24,9 @@ Operator setup, the `docker-compose.yml` example, and environment variables live
 
 ## Static Serving & Routing (`internal/http`)
 
-- Embed `web/dist/` with `//go:embed all:dist` in `web/embed.go`. Because `go:embed` fails to compile if `web/dist/` is missing, local development requires running `pnpm --dir web build` once before `go run ./cmd/lantern` (or providing a `//go:build dev` fallback).
+- Embed `web/dist/` with `//go:embed all:dist` in `web/embed.go` (`//go:build !dev`), exposed through `web.Assets()`. Because `go:embed` fails to compile if `web/dist/` is missing, default builds, lint, and tests need `pnpm --dir web build` first. The `dev` build tag (used by `devenv up`) swaps in `web/embed_dev.go`, whose `Assets()` returns an empty FS, so the backend serves no SPA (every static request is `404`) and `web/dist/` need not exist.
 - Route dispatch order:
   1. `GET /healthz` — verifies SQLite `SELECT 1`; returns `200 ok` or `503`.
   2. `/api/*` — API handlers (unmatched `/api/*` returns `404` JSON, never SPA HTML).
   3. Embedded static assets — serve hashed assets (`/assets/*`) with long-lived `Cache-Control: public, max-age=31536000, immutable`; serve `index.html` with `Cache-Control: no-cache` for SPA fallback on extensionless `GET`/`HEAD` routes.
-- In local development (`devenv.nix` + `secretspec.toml` with the `dotenv` provider), Vite serves `web/` on `http://localhost:5173` and proxies `/api/*` to the Go server on `PORT` (`8080`), with `APP_URL` set to `http://localhost:5173`. Because `:8080` also serves the embedded `web/dist/` SPA, opening `:8080` or `127.0.0.1:5173` in the browser sends a mismatched `Origin` and fails CSRF (`403 Forbidden`); always open the exact `APP_URL` origin (`http://localhost:5173`).
+- In local development (`devenv.nix` + `secretspec.toml` with the `dotenv` provider), Vite serves `web/` on `http://localhost:5173` and proxies `/api/*` to the Go server on `PORT` (`8080`), with `APP_URL` set to `http://localhost:5173`. `:8080` serves no SPA in that mode, and opening `127.0.0.1:5173` sends a mismatched `Origin` and fails CSRF (`403 Forbidden`); always open the exact `APP_URL` origin (`http://localhost:5173`).

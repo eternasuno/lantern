@@ -58,11 +58,12 @@ Only bootstrap options are environment variables. The Browserless fallback (opti
 
 ```sh
 pnpm --dir web install
-pnpm --dir web build   # go:embed needs web/dist
 devenv up              # Go API on :8080 + Vite on :5173 (log in with dev-password)
 ```
 
-Without devenv, run `pnpm --dir web dev` and `APP_PASSWORD=dev-password APP_URL=http://localhost:5173 DATA_DIR=.data go run ./cmd/lantern`.
+Open http://localhost:5173. Development builds skip embedding the frontend; building the binary, linting, and tests need `pnpm --dir web build` first (Go embeds `web/dist`).
+
+Without devenv, run `pnpm --dir web dev` and `APP_PASSWORD=dev-password APP_URL=http://localhost:5173 DATA_DIR=.data go run -tags dev ./cmd/lantern`.
 
 Development variables live in `secretspec.toml` (values in the gitignored `.env`). Inside the devenv shell, `check` runs golangci-lint and the web typecheck/lint, and `tests` runs the Go (race) and web tests. End-to-end tests are opt-in: `devenv --profile e2e shell` adds a headless browser and the `e2e` command, which builds the app and runs the Playwright tests. Without devenv, install the browser once with `pnpm --dir web exec playwright install --only-shell chromium`.
 

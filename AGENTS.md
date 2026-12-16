@@ -14,7 +14,7 @@ Lantern is a single-user self-hosted RSS reader, read-later app, and Kindle EPUB
 - `internal/mail/` — SMTP mail sender (`github.com/wneessen/go-mail`).
 - `internal/http/` — HTTP handlers (`net/http.ServeMux`), password auth + HMAC session cookie, CSRF Origin/Referer check, OPML import/export, `/healthz`.
 - `internal/worker/` — feed refresh queue/scheduler and Kindle async sender/scheduler.
-- `web/` — SolidJS 2 (`solid-js`, `@solidjs/web`, `@solidjs/router`, `@solid-primitives/i18n`, `@tanstack/virtual-core`) with Tailwind CSS 4 and daisyUI 5. Vite (`@solidjs/vite-plugin`) builds the SPA to `web/dist/` for `go:embed`.
+- `web/` — SolidJS 2 (`solid-js`, `@solidjs/web`, `@solidjs/router`, `@solid-primitives/i18n`, `@tanstack/virtual-core`) with Tailwind CSS 4 and daisyUI 5. Vite (`@solidjs/vite-plugin`) builds the SPA to `web/dist/` for `go:embed`; `devenv up` runs the backend with the `dev` build tag (`web/embed_dev.go`), which embeds nothing, so it only needs `pnpm --dir web install`.
 - `web/e2e/` — Playwright end-to-end tests and the local fixture site they fetch from.
 
 ## Project Skills
