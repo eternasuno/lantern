@@ -204,17 +204,10 @@ it('settings save: allows only one save at a time', async () => {
   expect(ctx.state.isSaving()).toBe(false);
 });
 
-it('clears secret drafts via clearSecretDrafts and initializes fresh stores without secrets', async () => {
+it('initializes fresh drafts without secrets after secrets were typed', async () => {
   await load();
   edit({ browserlessToken: 'browserless-secret', smtpPassword: 'smtp-secret' });
   expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(true);
-
-  ctx.state.clearSecretDrafts(fixture.setDrafts);
-  ctx.solid.flush();
-  expect(fixture.drafts.browserlessToken).toBe('');
-  expect(fixture.drafts.browserlessUrl).toBe('https://browserless.example.com');
-  expect(fixture.drafts.smtpPassword).toBe('');
-  expect(ctx.state.hasAnyUnsavedChanges(fixture.drafts)).toBe(false);
 
   const nextVisit = ctx.solid.createRoot((dispose) => {
     const [store] = ctx.solid.createStore<SettingsDrafts>(

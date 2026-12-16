@@ -4,7 +4,7 @@
  * Active form drafts live in a `createStore` owned by the mounted `SettingsPage`.
  */
 
-import { createSignal, flush, type StoreSetter } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import type {
   KindleLanguage,
   KindleSendRecord,
@@ -118,16 +118,6 @@ export const draftsFromSettings = (
   ...smtpDraftsOf(loaded?.smtp),
   ...kindleDraftsOf(loaded?.kindle),
 });
-
-export const clearSecretDrafts = (
-  setDrafts: StoreSetter<SettingsDrafts>
-): void => {
-  setDrafts((draft) => ({
-    ...draft,
-    browserlessToken: '',
-    smtpPassword: '',
-  }));
-};
 
 const [settings, setSettings] = createSignal<Settings | null>(null);
 const [loadingSettings, setLoadingSettings] = createSignal(false);
