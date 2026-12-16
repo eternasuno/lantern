@@ -53,6 +53,7 @@ export const enDict: Dict = {
     viewAllArticles: 'View all articles',
     markReadAbove: 'Mark articles above as read',
     unreadOnly: 'Show unread only',
+    unreadChip: 'Unread',
     readToggle: 'Read',
     markAllRead: 'Mark all as read',
     markingAllRead: 'Marking all as read…',

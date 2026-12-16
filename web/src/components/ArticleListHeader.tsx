@@ -89,19 +89,26 @@ function UnreadToggleButton(props: {
 }): JSX.Element {
   return (
     <Button
-      variant="icon"
       size="sm"
-      class={
+      class={[
+        'mr-1 gap-1.5 rounded-full border px-3 font-medium max-md:h-10',
         props.unreadOnly
-          ? 'max-md:size-10 bg-primary/15 text-primary hover:bg-primary/20'
-          : 'max-md:size-10'
-      }
+          ? 'border-primary/40 bg-primary/15 text-primary hover:bg-primary/20'
+          : 'border-base-content/20 text-base-content/70',
+      ].join(' ')}
       aria-pressed={props.unreadOnly ? 'true' : 'false'}
       aria-label={t('library.unreadOnly')}
       title={t('library.unreadOnly')}
       onClick={props.onToggleUnread}
     >
-      <Icon name="filter" size={18} />
+      <span
+        class={[
+          'size-1.5 rounded-full border border-current',
+          props.unreadOnly ? 'bg-current' : '',
+        ]}
+        aria-hidden="true"
+      />
+      {t('library.unreadChip')}
     </Button>
   );
 }

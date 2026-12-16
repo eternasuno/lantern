@@ -104,30 +104,40 @@ export function Menu(props: MenuProps): JSX.Element {
   );
 }
 
+/**
+ * Leading icon (only when given), label, then a trailing state mark: a check for
+ * selected checkbox/radio items or a chevron for sub-panels.
+ */
 function MenuItemBody(props: {
-  lead?: IconName;
-  leadSize?: 16 | 18;
-  leadClass: string;
   icon?: IconName;
+  trail?: IconName;
   danger?: boolean;
   children?: JSX.Element;
 }): JSX.Element {
   return (
     <>
-      <span class={props.leadClass} aria-hidden="true">
-        <Show when={props.lead}>
-          {(name) => <Icon name={name()} size={props.leadSize ?? 16} />}
-        </Show>
-      </span>
+      <Show when={props.icon}>
+        {(name) => (
+          <span
+            class={[
+              'flex size-4 shrink-0 items-center justify-center',
+              props.danger ? '' : 'opacity-70',
+            ]}
+            aria-hidden="true"
+          >
+            <Icon name={name()} size={16} />
+          </span>
+        )}
+      </Show>
       <span class="flex-1 truncate">{props.children}</span>
       <span
         class={[
           'flex size-4 shrink-0 items-center justify-center',
-          props.danger ? '' : 'opacity-75',
+          props.trail === 'check' ? 'text-primary' : 'opacity-50',
         ]}
         aria-hidden="true"
       >
-        <Show when={props.icon}>
+        <Show when={props.trail}>
           {(name) => <Icon name={name()} size={16} />}
         </Show>
       </span>
@@ -169,9 +179,8 @@ export const MenuItem = (props: MenuItemProps): JSX.Element => (
     }}
   >
     <MenuItemBody
-      lead={props.submenu ? 'chevron-right' : undefined}
-      leadClass="flex size-5 shrink-0 items-center justify-center opacity-70"
       icon={props.icon}
+      trail={props.submenu ? 'chevron-right' : undefined}
       danger={props.danger}
     >
       {props.children}
@@ -199,12 +208,7 @@ export const MenuCheckbox = (props: MenuCheckboxProps): JSX.Element => (
     class={ITEM_CLASSES}
     onClick={() => props.onSelect()}
   >
-    <MenuItemBody
-      lead={props.checked ? 'checkbox-checked' : 'checkbox'}
-      leadSize={18}
-      leadClass="flex size-5 shrink-0 items-center justify-center opacity-90"
-      icon={props.icon}
-    >
+    <MenuItemBody icon={props.icon} trail={props.checked ? 'check' : undefined}>
       {props.children}
     </MenuItemBody>
   </button>
@@ -227,10 +231,7 @@ export const MenuRadio = (props: MenuRadioProps): JSX.Element => (
     class={ITEM_CLASSES}
     onClick={() => props.onSelect()}
   >
-    <MenuItemBody
-      lead={props.checked ? 'check' : undefined}
-      leadClass="flex size-4 shrink-0 items-center justify-center text-primary"
-    >
+    <MenuItemBody trail={props.checked ? 'check' : undefined}>
       {props.children}
     </MenuItemBody>
   </button>

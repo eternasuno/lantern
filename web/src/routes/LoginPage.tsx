@@ -184,7 +184,6 @@ function LoginSkeleton(): JSX.Element {
               <div class="skeleton h-3 w-32" />
             </div>
           </div>
-          <div class="skeleton h-4 w-28" />
           <div class="flex flex-col gap-4">
             <div class="flex flex-col gap-2">
               <div class="skeleton h-3.5 w-12" />
@@ -206,9 +205,7 @@ function LoginCard(props: {
       <div class="card w-full max-w-sm rounded-box border border-base-300 bg-base-200/50 shadow-2xl">
         <div class="card-body gap-6 p-7">
           <LoginBrand />
-          <h1 class="text-base font-medium text-base-content/80">
-            {t('auth.title')}
-          </h1>
+          <h1 class="sr-only">{t('auth.title')}</h1>
           <Show when={props.login.errorCode()}>
             {(code) => <LoginError code={code()} />}
           </Show>

@@ -71,16 +71,10 @@ export function ArticleRowSkeleton(props: { grouped: boolean }): JSX.Element {
         aria-hidden="true"
         class="flex items-start gap-1 rounded-box pt-2 pr-3 pb-2.5 pl-1"
       >
-        <div class="flex size-5 shrink-0 items-center justify-center mt-6 pointer-coarse:mt-4.5 pointer-coarse:size-8">
+        <div class="flex size-5 shrink-0 items-center justify-center pointer-coarse:-mt-1.5 pointer-coarse:size-8">
           <div class="skeleton size-2 rounded-full" />
         </div>
         <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <div class="flex h-4 items-center justify-between gap-2">
-            <Show when={!props.grouped}>
-              <div class="skeleton h-3 w-1/3" />
-            </Show>
-            <div class="skeleton ml-auto h-3 w-10" />
-          </div>
           <div class="flex flex-col gap-1 py-0.5">
             <div class="skeleton h-4 w-11/12" />
             <div class="skeleton h-4 w-2/3" />
@@ -89,6 +83,12 @@ export function ArticleRowSkeleton(props: { grouped: boolean }): JSX.Element {
             <div class="skeleton h-3 w-full" />
             <div class="skeleton h-3 w-11/12" />
             <div class="skeleton h-3 w-4/5" />
+          </div>
+          <div class="mt-0.5 flex h-4 items-center gap-2">
+            <Show when={!props.grouped}>
+              <div class="skeleton h-3 w-1/3" />
+            </Show>
+            <div class="skeleton h-3 w-10" />
           </div>
         </div>
       </div>

@@ -136,6 +136,7 @@ function FolderMenu(props: {
       <ScopeMenuItems scope={{ kind: 'folder', folderId: props.folder.id }} />
       <MenuDivider />
       <MenuItem
+        icon="pencil"
         onSelect={props.state.onRequestRenameFolder.bind(
           undefined,
           props.folder
@@ -144,6 +145,7 @@ function FolderMenu(props: {
         {t('folders.renameFolder')}
       </MenuItem>
       <MenuItem
+        danger
         icon="trash"
         onSelect={() => void deleteFolder(props.state, props.folder)}
       >

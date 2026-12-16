@@ -15,9 +15,9 @@ export const BackHeader = (props: {
     class={MENU_ROW_CLASSES}
     onClick={() => props.onBack()}
   >
-    <span class="flex size-5 shrink-0 items-center justify-center">
-      <Icon name="arrow-left" size={18} />
+    <span class="flex size-4 shrink-0 items-center justify-center opacity-70">
+      <Icon name="arrow-left" size={16} />
     </span>
-    <span>{props.label}</span>
+    <span class="font-medium">{props.label}</span>
   </button>
 );
