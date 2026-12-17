@@ -33,7 +33,7 @@ func TestBuildBooksSplitsOversizedLibrariesInOrder(t *testing.T) {
 		}
 	}
 
-	books, err := newTestBuilder(Config{MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -140,7 +140,7 @@ func TestPackerPacksTinyArticlesWithSublinearMeasurements(t *testing.T) {
 	}
 
 	t.Run("single 20 MiB book skips intermediate measurements", func(t *testing.T) {
-		rawPacker, err := newTestBuilder(Config{}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
+		rawPacker, err := newTestBuilder(testConfig{}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
 			t.Fatalf("NewPacker() error = %v", err)
 		}
@@ -181,7 +181,7 @@ func TestPackerPacksTinyArticlesWithSublinearMeasurements(t *testing.T) {
 		const maxBytes = 96 * 1024
 		articles := articles[:1500]
 		articleCount := len(articles)
-		rawPacker, err := newTestBuilder(Config{MaxEPUBBytes: maxBytes}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
+		rawPacker, err := newTestBuilder(testConfig{MaxEPUBBytes: maxBytes}).NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
 			t.Fatalf("NewPacker() error = %v", err)
 		}
@@ -247,7 +247,7 @@ func TestPackerBoundaryNearLimitNeverExceedsMaxBytes(t *testing.T) {
 		}
 	}
 
-	unnumbered, err := newTestBuilder(Config{}).BuildBooks(context.Background(), "2026-03-15", numberedArticles[:2])
+	unnumbered, err := newTestBuilder(testConfig{}).BuildBooks(context.Background(), "2026-03-15", numberedArticles[:2])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestPackerBoundaryNearLimitNeverExceedsMaxBytes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			maxBytes := tc.maxBytes
-			books, err := newTestBuilder(Config{MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", tc.articles)
+			books, err := newTestBuilder(testConfig{MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", tc.articles)
 			if err != nil {
 				t.Fatalf("BuildBooks(maxBytes=%d) error = %v", maxBytes, err)
 			}
@@ -291,7 +291,7 @@ func TestPackerBoundaryNearLimitNeverExceedsMaxBytes(t *testing.T) {
 func TestPackerSharesBookIdentityBetweenMeasureAndFinalArchive(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	raw, err := newTestBuilder(Config{MaxEPUBBytes: 64 * 1024}).NewPacker(ctx, "2026-03-15", domain.KindleLanguageChinese)
+	raw, err := newTestBuilder(testConfig{MaxEPUBBytes: 64 * 1024}).NewPacker(ctx, "2026-03-15", domain.KindleLanguageChinese)
 	if err != nil {
 		t.Fatal(err)
 	}

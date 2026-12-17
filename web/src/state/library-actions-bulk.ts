@@ -51,33 +51,31 @@ export const markReadAbove = (): void => {
   );
 };
 
-const markScopeReadRequest = async (
+const markScopeReadRequest = (
   scope: LibraryScope,
   before: string
 ): Promise<void> => {
   switch (scope.kind) {
     case 'later':
-      await savedPagesApi.markAllRead(before);
-      break;
+      return savedPagesApi.markAllRead(before);
     case 'all':
-      await feedItemsApi.markAllRead(before);
-      break;
+      return feedItemsApi.markAllRead(before);
     case 'feed':
-      await feedsApi.markAllRead(scope.feedId, before);
-      break;
+      return feedsApi.markAllRead(scope.feedId, before);
     case 'folder':
-      await foldersApi.markAllRead(scope.folderId, before);
-      break;
+      return foldersApi.markAllRead(scope.folderId, before);
   }
 };
 
 const fetchScopeBoundary = async (scope: LibraryScope): Promise<string> => {
   if (scope.kind === 'later') {
     const res = await savedPagesApi.unreadCount();
+
     return res.boundary;
   }
 
   const res = await feedsApi.unreadCounts();
+
   return res.boundary;
 };
 
@@ -152,10 +150,7 @@ const applyMarkAllSuccess = async (
  * list (see `applyMarkAllSuccess`) and refreshes the open reader article if it belonged to the
  * marked scope when the write was sent. Ends silently when the session ends before the request settles.
  */
-export const markScopeAllRead = async (
-  targetScope?: LibraryScope
-): Promise<void> => {
-  const scope = targetScope ?? activeScope();
+export const markScopeAllRead = async (scope: LibraryScope): Promise<void> => {
   const startSession = sessionGeneration();
   const initialBefore = resolveClickBoundary(scope);
   const finishMark = beginScopeMark(scope);

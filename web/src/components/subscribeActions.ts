@@ -13,7 +13,7 @@ const normalizeHref = (value: string): string => {
   }
 };
 
-interface SubscribeOutcomeHandlers {
+export interface SubscribeOutcomeHandlers {
   existingFeeds: ReadonlyArray<Feed>;
   onClose: () => void;
   onSubscribed: (feed: Feed) => void;
@@ -41,12 +41,12 @@ const findExistingFeed = async (
 
 /** `FD-PREVIEW-1`: step one validates and previews the submitted URL. */
 export const previewFeedUrl = async (state: SubscribeState): Promise<void> => {
-  if (state.previewing()) return;
+  if (state.busy()) return;
 
   const trimmedUrl = state.url().trim();
   if (trimmedUrl.length === 0) return;
 
-  state.setPreviewing(true);
+  state.setBusy(true);
   state.setError(undefined);
 
   try {
@@ -57,7 +57,7 @@ export const previewFeedUrl = async (state: SubscribeState): Promise<void> => {
   } catch (err) {
     state.setError(errorText(err));
   } finally {
-    state.setPreviewing(false);
+    state.setBusy(false);
   }
 };
 
@@ -70,9 +70,9 @@ export const subscribeToPreviewed = async (
   state: SubscribeState,
   current: FeedPreview
 ): Promise<void> => {
-  if (state.submitting()) return;
+  if (state.busy()) return;
 
-  state.setSubmitting(true);
+  state.setBusy(true);
   state.setError(undefined);
 
   try {
@@ -87,7 +87,7 @@ export const subscribeToPreviewed = async (
   } catch (err) {
     await handleSubscribeFailure(props, state, err, current);
   } finally {
-    state.setSubmitting(false);
+    state.setBusy(false);
   }
 };
 

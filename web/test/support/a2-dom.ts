@@ -8,6 +8,20 @@ export const must = <T extends Element>(
   return found;
 };
 
+export const button = (
+  name: string,
+  root: ParentNode = document
+): HTMLButtonElement => {
+  const found = [...root.querySelectorAll('button')].find(
+    (item) =>
+      item.textContent?.trim() === name ||
+      item.getAttribute('aria-label') === name
+  );
+  if (!found) throw new Error(`Missing button ${name}`);
+
+  return found;
+};
+
 export const findButton = (
   root: ParentNode,
   text: string

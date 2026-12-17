@@ -6,12 +6,9 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"slices"
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (
@@ -175,15 +172,4 @@ func (n pipeNetwork) dialResolved(ctx context.Context, network, address string, 
 	}
 
 	return nil, syscall.ECONNREFUSED
-}
-
-func blockHosts(hosts []string) func(address string) error {
-	return func(address string) error {
-		addrPort, err := netip.ParseAddrPort(address)
-		if err == nil && slices.Contains(hosts, addrPort.Addr().String()) {
-			return domain.ErrBlockedAddress
-		}
-
-		return nil
-	}
 }

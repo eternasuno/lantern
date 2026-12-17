@@ -39,7 +39,19 @@ interface ArticleListPaneProps {
 
 function ArticleListContent(props: ArticleListPaneProps): JSX.Element {
   const copy = () =>
-    emptyCopy(props.scope, props.onRequestAddLink, props.onRequestAddFeed);
+    props.unreadOnly
+      ? {
+          title: t('library.unreadEmptyTitle'),
+          hint: t('library.unreadEmptyHint'),
+          action: {
+            label: t('library.viewAllArticles'),
+            run: () =>
+              props.onNavigate(
+                buildLibraryUrl(props.scope, { unreadOnly: false })
+              ),
+          },
+        }
+      : emptyCopy(props.scope, props.onRequestAddLink, props.onRequestAddFeed);
   const isEmpty = () =>
     !snapshotLoading() && snapshotError() === null && rowIds().length === 0;
   // The list area outlives emptying and refilling, so first rows and restored rows animate too.
@@ -65,12 +77,7 @@ function ArticleListContent(props: ArticleListPaneProps): JSX.Element {
         />
       </Show>
       <Show when={isEmpty()}>
-        <ArticleListEmpty
-          scope={props.scope}
-          unreadOnly={props.unreadOnly}
-          copy={copy()}
-          onNavigate={props.onNavigate}
-        />
+        <ArticleListEmpty copy={copy()} />
       </Show>
       <Show when={rowIds().length > 0}>
         <Show when={windowError() !== null}>

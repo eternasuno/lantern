@@ -13,6 +13,7 @@ import { SidebarFeedTree } from '../src/components/SidebarFeedTree';
 import { SidebarScopes } from '../src/components/SidebarScopes';
 import type { SidebarProps } from '../src/components/sidebarProps';
 import * as state from '../src/state';
+import { deferResult } from './support/d-state-mocks';
 import {
   ariaBtn,
   clickAria,
@@ -179,10 +180,8 @@ it('renders a single role="alert" on sign-out failure', async () => {
 
 it('shows and clears the mark-all spinner on the marked sidebar ScopeRow and FeedRow', async () => {
   await seedTree();
-  const laterMark = Promise.withResolvers<void>();
-  const feedMark = Promise.withResolvers<void>();
-  vi.mocked(savedPagesApi.markAllRead).mockReturnValueOnce(laterMark.promise);
-  vi.mocked(feedsApi.markAllRead).mockReturnValueOnce(feedMark.promise);
+  const laterMark = deferResult(savedPagesApi.markAllRead);
+  const feedMark = deferResult(feedsApi.markAllRead);
   const container = mount(() => (
     <div>
       <SidebarScopes state={sidebarProps()} />

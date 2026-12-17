@@ -62,7 +62,7 @@ function GuardError(props: { onRetry: () => void }): JSX.Element {
  * revealing contents and forwards unauthenticated visitors to `/login` with a validated relative
  * `?next=` target, keeping the current path and encoded query across sign-in.
  */
-export function SessionGuard(props: SessionGuardProps): JSX.Element {
+function SessionGuard(props: SessionGuardProps): JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const [verified, setVerified] = createSignal(false);

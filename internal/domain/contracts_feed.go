@@ -73,13 +73,8 @@ type StoredRef struct {
 
 // PlannedFeedItem carries source values for a sync insert or update.
 type PlannedFeedItem struct {
-	ID          string
-	GUID        *string
-	URL         *NormalizedURL
-	Title       string
-	Description *string
-	Content     *string
-	PublishedAt *time.Time
+	ID string
+	ParsedFeedEntry
 }
 
 type FeedSyncPlan struct {

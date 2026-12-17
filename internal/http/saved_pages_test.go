@@ -61,10 +61,7 @@ func TestSavedPageCreateAndDuplicate(t *testing.T) {
 	}
 
 	duplicate := h.authed(http.MethodPost, "/api/saved-pages", map[string]any{"url": "https://example.com/post?id=7&utm_campaign=again"})
-	requireAPIError(t, duplicate, http.StatusConflict, "SavedPageAlreadyExists")
-
-	var conflict errorResponse
-	decodeBody(t, duplicate, &conflict)
+	conflict := requireAPIError(t, duplicate, http.StatusConflict, "SavedPageAlreadyExists")
 	if conflict.URL != "https://example.com/post?id=7" || conflict.ID != created.Item.ID {
 		t.Fatalf("conflict = %+v, want url=%q id=%q", conflict, "https://example.com/post?id=7", created.Item.ID)
 	}
@@ -88,10 +85,7 @@ func TestSavedPageCreateConflictAtInsertReturnsID(t *testing.T) {
 	}
 
 	duplicate := h.authed(http.MethodPost, "/api/saved-pages", map[string]any{"url": "https://user:secret@example.com/race?utm_source=x"})
-	requireAPIError(t, duplicate, http.StatusConflict, "SavedPageAlreadyExists")
-
-	var conflict errorResponse
-	decodeBody(t, duplicate, &conflict)
+	conflict := requireAPIError(t, duplicate, http.StatusConflict, "SavedPageAlreadyExists")
 	if competingID == "" || conflict.ID != competingID {
 		t.Fatalf("conflict id = %q, competing page id = %q", conflict.ID, competingID)
 	}
@@ -269,10 +263,7 @@ func TestFeedItemSave(t *testing.T) {
 	}
 
 	duplicate := h.authed(http.MethodPost, "/api/feed-items/"+extracted.ID+"/save", nil)
-	requireAPIError(t, duplicate, http.StatusConflict, "SavedPageAlreadyExists")
-
-	var conflict errorResponse
-	decodeBody(t, duplicate, &conflict)
+	conflict := requireAPIError(t, duplicate, http.StatusConflict, "SavedPageAlreadyExists")
 	if conflict.URL != "https://example.com/extracted" {
 		t.Fatalf("conflict url = %q", conflict.URL)
 	}

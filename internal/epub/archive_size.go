@@ -41,7 +41,7 @@ func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, newIm
 		sw.writeString(ncxNavPointClose)
 	}
 
-	writeOPFChapterItem(sw, chapterIndex, chapter)
+	writeOPFChapterItem(sw, chapterIndex, chapter.hasRemoteResources)
 	for _, img := range newImages {
 		writeOPFImageItem(sw, img)
 	}

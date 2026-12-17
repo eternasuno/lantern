@@ -225,13 +225,14 @@ export const startFirstRefreshWait = (feedId: string): void => {
   void settleFirstRefreshWait(feedId, controller);
 };
 
-export const retryLoad = async (): Promise<void> => {
+export const retryLoad = (): void => {
   if (store.listBoundary() === null) {
-    await loadScopeFirstPage(store.activeScope(), store.activeUnreadOnly());
+    void loadScopeFirstPage(store.activeScope(), store.activeUnreadOnly());
+
     return;
   }
 
-  await retryWindow();
+  retryWindow();
 };
 
 /** `SP-ADD-1`: prepends a freshly created saved page into `/later`. */

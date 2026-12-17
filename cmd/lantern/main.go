@@ -39,7 +39,6 @@ const (
 	defaultPort        = "8080"
 	defaultDataDir     = ".data"
 	sessionSecretBytes = 32
-	shutdownTimeout    = 3 * time.Second
 	databaseFileName   = "lantern.db"
 	epubSpoolDirName   = "spool"
 )
@@ -128,7 +127,7 @@ func serveApp(ctx context.Context, cfg envConfig, store *sqlite.Store, clock dom
 	}
 
 	stopWorkers := startWorkers(appCtx, cancelApp, refreshQueue, kindleSender)
-	shutdownErr := app.Serve(runCtx, listener, handler, stopWorkers, shutdownTimeout)
+	shutdownErr := app.Serve(runCtx, listener, handler, stopWorkers)
 
 	return fatalExitError(runCtx, shutdownErr)
 }

@@ -26,8 +26,6 @@ func TestStartSchedulerChecksImmediatelyAndEveryMinute(t *testing.T) {
 				sends := &fakeKindleSendRepository{dueClaims: claims}
 				sender := newTestKindleSender(t, KindleConfig{
 					KindleSends: sends,
-					EPUBBuilder: &fakeEPUBBuilder{},
-					MailSender:  &fakeMailSender{},
 					Now:         time.Now,
 				})
 
@@ -81,8 +79,6 @@ func TestCheckScheduleLoggedConsecutiveFailuresAndReset(t *testing.T) {
 
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{},
-		MailSender:  &fakeMailSender{},
 		OnFatal:     fatals.Record,
 	})
 
@@ -169,8 +165,6 @@ func TestCheckScheduleLoggedIgnoresCanceledFailures(t *testing.T) {
 
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{},
-		MailSender:  &fakeMailSender{},
 		OnFatal:     fatals.Record,
 	})
 
@@ -216,8 +210,6 @@ func TestCheckScheduleLoggedNeverFatalForNonDatabaseErrors(t *testing.T) {
 
 	sender := newTestKindleSender(t, KindleConfig{
 		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{},
-		MailSender:  &fakeMailSender{},
 	})
 
 	validationErr := domain.NewError(domain.ErrInvalidKindleSetting, errors.New("stored send time invalid"))

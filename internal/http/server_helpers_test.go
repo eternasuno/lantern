@@ -232,7 +232,7 @@ func requireJSONContentType(t *testing.T, recorder *httptest.ResponseRecorder) {
 	}
 }
 
-func requireAPIError(t *testing.T, recorder *httptest.ResponseRecorder, wantStatus int, wantCode string) {
+func requireAPIError(t *testing.T, recorder *httptest.ResponseRecorder, wantStatus int, wantCode string) errorResponse {
 	t.Helper()
 
 	requireStatus(t, recorder, wantStatus)
@@ -244,6 +244,8 @@ func requireAPIError(t *testing.T, recorder *httptest.ResponseRecorder, wantStat
 	if payload.Error != wantCode {
 		t.Fatalf("error code = %q, want %q", payload.Error, wantCode)
 	}
+
+	return payload
 }
 
 func decodeBody(t *testing.T, recorder *httptest.ResponseRecorder, dst any) {

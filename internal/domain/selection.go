@@ -7,10 +7,10 @@ type entryIdentity struct {
 }
 
 // PlanFeedSync plans inserts, source updates, and pruning from refs ordered newest first.
-func PlanFeedSync(sourceEntries []ParsedFeedEntry, storedRefs []StoredRef, retention int, newID func() string) FeedSyncPlan {
+func PlanFeedSync(sourceEntries []ParsedFeedEntry, storedRefs []StoredRef, retention int) FeedSyncPlan {
 	topEntries := dedupeTopEntries(sourceEntries, retention)
 	retained, pending, updates := planRetainedItems(topEntries, storedRefs)
-	newItems := buildNewFeedItems(pending, newID)
+	newItems := buildNewFeedItems(pending)
 	deleteIDs := planPrunedIDs(storedRefs, retained, retention, len(newItems)+len(retained))
 
 	return FeedSyncPlan{NewItems: newItems, Updates: updates, DeleteIDs: deleteIDs}
@@ -64,7 +64,7 @@ func planRetainedItems(topEntries []ParsedFeedEntry, storedRefs []StoredRef) (ma
 		}
 
 		retained[storedID] = struct{}{}
-		updates = append(updates, planFeedItem(storedID, entry))
+		updates = append(updates, PlannedFeedItem{ID: storedID, ParsedFeedEntry: entry})
 	}
 
 	return retained, pending, updates
@@ -87,27 +87,13 @@ func claimStoredItem(entry ParsedFeedEntry, storedIDs map[entryIdentity][]string
 	return ids[0], true
 }
 
-func buildNewFeedItems(pending []ParsedFeedEntry, newID func() string) []PlannedFeedItem {
+func buildNewFeedItems(pending []ParsedFeedEntry) []PlannedFeedItem {
 	newItems := make([]PlannedFeedItem, len(pending))
 	for i := len(pending) - 1; i >= 0; i-- {
-		newItems[i] = planFeedItem(newID(), pending[i])
+		newItems[i] = PlannedFeedItem{ID: NewID(), ParsedFeedEntry: pending[i]}
 	}
 
 	return newItems
-}
-
-func planFeedItem(id string, entry ParsedFeedEntry) PlannedFeedItem {
-	title, description, content := NormalizeArticleValues(entry.Title, entry.Description, entry.Content)
-
-	return PlannedFeedItem{
-		ID:          id,
-		GUID:        entry.GUID,
-		URL:         entry.URL,
-		Title:       title,
-		Description: description,
-		Content:     content,
-		PublishedAt: entry.PublishedAt,
-	}
 }
 
 func planPrunedIDs(storedRefs []StoredRef, retained map[string]struct{}, limit int, total int) []string {

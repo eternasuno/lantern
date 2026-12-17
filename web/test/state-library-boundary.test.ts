@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import type { FeedItemOrder } from '../src/api';
 import { createAppHarness } from './support/app-harness';
+import { deferResult } from './support/d-state-mocks';
 import { uuid } from './support/state-fixture';
 
 const B1 = '019363b8-0000-7000-8000-000000000001';
@@ -9,7 +9,6 @@ const B_FEEDS = '019363b8-0000-7000-8000-000000000010';
 const B_SAVED = '019363b8-0000-7000-8000-000000000020';
 
 const harness = createAppHarness({ settleTimes: 1 });
-harness.installHarnessLifecycle();
 
 it('resets listBoundary during scope and unread filter reloads', async () => {
   const { state } = harness.modules;
@@ -21,17 +20,14 @@ it('resets listBoundary during scope and unread filter reloads', async () => {
   await state.loadScopeFirstPage({ kind: 'later' }, false);
   expect(state.listBoundary()).toBe(B1);
 
-  const scopeOrder = Promise.withResolvers<FeedItemOrder>();
-  const order = vi.mocked(feedItemsApi.order);
-  order.mockReturnValueOnce(scopeOrder.promise);
+  const scopeOrder = deferResult(feedItemsApi.order);
   const scopeReload = state.loadScopeFirstPage({ kind: 'all' }, false);
   expect(state.listBoundary()).toBeNull();
   scopeOrder.resolve({ groups: [], boundary: B2 });
   await scopeReload;
   expect(state.listBoundary()).toBe(B2);
 
-  const filterOrder = Promise.withResolvers<FeedItemOrder>();
-  order.mockReturnValueOnce(filterOrder.promise);
+  const filterOrder = deferResult(feedItemsApi.order);
   const filterReload = state.loadScopeFirstPage({ kind: 'all' }, true);
   expect(state.listBoundary()).toBeNull();
   filterOrder.resolve({ groups: [], boundary: B1 });

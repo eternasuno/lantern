@@ -179,14 +179,11 @@ func TestFeedItemExtractReturnsCurrentItemAfterURLChange(t *testing.T) {
 	}
 }
 
-func TestForegroundFetchSemaphoreBoundsConcurrency(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
+func blockForegroundExtraction(h *harness) (<-chan struct{}, chan struct{}) {
 	entered := make(chan struct{}, maxConcurrentForegroundFetches+2)
 	release := make(chan struct{})
 
-	h.extractor.beforeExtract = func(ctx context.Context, target domain.NormalizedURL) error {
+	h.extractor.beforeExtract = func(ctx context.Context, _ domain.NormalizedURL) error {
 		entered <- struct{}{}
 		select {
 		case <-release:
@@ -196,6 +193,15 @@ func TestForegroundFetchSemaphoreBoundsConcurrency(t *testing.T) {
 		}
 	}
 	h.extractor.article = domain.ExtractedArticle{Title: "Ok", Content: "<p>ok</p>"}
+
+	return entered, release
+}
+
+func TestForegroundFetchSemaphoreBoundsConcurrency(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	entered, release := blockForegroundExtraction(h)
 
 	var wg sync.WaitGroup
 	for i := range maxConcurrentForegroundFetches {
@@ -242,18 +248,7 @@ func TestFeedItemExtractAdmission(t *testing.T) {
 	})
 	overflowItem := h.seedItem(feed.ID, "https://example.com/overflow", nil)
 
-	entered := make(chan struct{}, maxConcurrentForegroundFetches)
-	release := make(chan struct{})
-	h.extractor.beforeExtract = func(ctx context.Context, _ domain.NormalizedURL) error {
-		entered <- struct{}{}
-		select {
-		case <-release:
-			return nil
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	h.extractor.article = domain.ExtractedArticle{Title: "Ok", Content: "<p>ok</p>"}
+	entered, release := blockForegroundExtraction(h)
 
 	var wg sync.WaitGroup
 	for i := range maxConcurrentForegroundFetches {

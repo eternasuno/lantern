@@ -22,7 +22,7 @@ func TestOPFModifiedAtUsesInjectedClock(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 3, 15, 8, 9, 10, 123, time.FixedZone("UTC+8", 8*60*60))
-	books, err := newTestBuilder(Config{Now: func() time.Time { return now }}).BuildBooks(context.Background(), "", []domain.KindleArticle{{
+	books, err := newTestBuilder(testConfig{Now: func() time.Time { return now }}).BuildBooks(context.Background(), "", []domain.KindleArticle{{
 		ID: "a-1", Title: "Example", HTMLBody: "<p>Text</p>",
 	}})
 	if err != nil || len(books) != 1 {
@@ -66,7 +66,7 @@ func TestOPFRemoteResourcesProperty(t *testing.T) {
 		},
 	}
 
-	books, err := newTestBuilder(Config{ImageFetcher: fetcher}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{ImageFetcher: fetcher}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -114,7 +114,7 @@ func TestArchiveEntriesUseZipReaderVersion20(t *testing.T) {
 		"https://example.com/a.png": {data: pngData, mediaType: "image/png"},
 	})
 
-	books, err := newTestBuilder(Config{ImageFetcher: fetcher}).BuildBooks(context.Background(), "2026-03-15", []domain.KindleArticle{
+	books, err := newTestBuilder(testConfig{ImageFetcher: fetcher}).BuildBooks(context.Background(), "2026-03-15", []domain.KindleArticle{
 		{
 			ID:       "a-1",
 			URL:      "https://example.com/posts/1",

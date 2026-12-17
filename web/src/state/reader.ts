@@ -69,12 +69,7 @@ const setDisplayMode = (mode: DisplayMode, article = openArticle()): void => {
 let generation = 0;
 /** Preserves manual mode changes made while initial feed preferences are still resolving. */
 let modeTouched = false;
-let extractToken = 0;
-let inFlightExtract: {
-  articleId: string;
-  generation: number;
-  token: number;
-} | null = null;
+let extractionGeneration: number | null = null;
 
 const isStale = (requestGeneration: number): boolean =>
   requestGeneration !== generation;
@@ -98,7 +93,7 @@ const startingMode = (
 
 const clearOpenArticle = (): void => {
   modeTouched = false;
-  inFlightExtract = null;
+  extractionGeneration = null;
   setOpenArticleId(null);
   setArticleMissing(false);
   setLoadingArticle(false);
@@ -185,12 +180,13 @@ export const openArticleByRoute = async (
 
   if (articleId === null) {
     clearOpenArticle();
+
     return;
   }
 
   library.retainReaderArticle(articleId);
   const cached = library.articleById(articleId);
-  inFlightExtract = null;
+  extractionGeneration = null;
   setOpenArticleId(articleId);
   setArticleMissing(false);
   setExtracting(false);
@@ -208,6 +204,7 @@ export const openArticleByRoute = async (
     setLoadingArticle(false);
     library.retainReaderArticle(null);
     flush();
+
     return;
   }
 
@@ -250,38 +247,6 @@ export const toggleEmbeddedMode = (): void => {
   flush();
 };
 
-const isActiveExtraction = (
-  requestGeneration: number,
-  token: number
-): boolean =>
-  requestGeneration === generation && inFlightExtract?.token === token;
-
-const beginExtraction = (articleId: string): number | null => {
-  if (
-    inFlightExtract?.articleId === articleId &&
-    inFlightExtract.generation === generation
-  ) {
-    return null;
-  }
-
-  extractToken += 1;
-  inFlightExtract = { articleId, generation, token: extractToken };
-  setExtracting(true);
-  flush();
-
-  return extractToken;
-};
-
-const finishExtraction = (requestGeneration: number, token: number): void => {
-  if (inFlightExtract?.token !== token) return;
-
-  inFlightExtract = null;
-  if (requestGeneration === generation) {
-    setExtracting(false);
-    flush();
-  }
-};
-
 const applyExtractionResult = (articleId: string, updated: FeedItem): void => {
   const record = library.articleById(articleId);
   const { extractedContent, url } = updated;
@@ -296,30 +261,39 @@ const applyExtractionResult = (articleId: string, updated: FeedItem): void => {
   }
 };
 
+const finishExtraction = (requestGeneration: number): void => {
+  if (extractionGeneration !== requestGeneration) return;
+
+  extractionGeneration = null;
+  setExtracting(false);
+  flush();
+};
+
 const extractCurrentFeedItem = async (): Promise<void> => {
   const article = openArticle();
   const needsExtraction =
     article?.kind === 'feed' &&
     article.url !== undefined &&
     !article.extractedContent;
-  if (!needsExtraction) return;
+  if (!needsExtraction || extractionGeneration === generation) return;
 
   const requestGeneration = generation;
-  const token = beginExtraction(article.id);
-  if (token === null) return;
+  extractionGeneration = requestGeneration;
+  setExtracting(true);
+  flush();
 
   try {
     const updated = await feedItemsApi.extract(article.id);
-    if (!isActiveExtraction(requestGeneration, token)) return;
+    if (extractionGeneration !== requestGeneration) return;
 
     applyExtractionResult(article.id, updated);
   } catch (error) {
-    if (!isActiveExtraction(requestGeneration, token)) return;
+    if (extractionGeneration !== requestGeneration) return;
 
     if (requestedMode().mode === 'extracted') setDisplayMode('default');
     showToast(errorText(error), 'error');
   } finally {
-    finishExtraction(requestGeneration, token);
+    finishExtraction(requestGeneration);
   }
 };
 

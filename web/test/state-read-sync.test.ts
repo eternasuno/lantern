@@ -2,11 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { BarrierTarget, ReadBarrier } from '../src/state/read-sync';
 import { deferResult } from './support/d-state-mocks';
 import { loadPages } from './support/library-records';
-import { mockSidebar } from './support/mark-all-mocks';
 import {
   createStateTestContext,
   makeFeed,
   makePage,
+  mockSidebar,
   requireArticle,
   uuid,
 } from './support/state-fixture';

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { BrowserlessSettingsView, Settings } from '../src/api';
+import type { BrowserlessSettingsView } from '../src/api';
 import { createSettingsDraftFixture } from './support/settings-draft-fixture';
+import { makeSettings } from './support/state-fixture';
 
 const BL_URL = 'https://browserless.example.com';
 const OTHER_URL = 'https://other.example.com';
@@ -10,11 +11,6 @@ const BL_VIEW: BrowserlessSettingsView = {
   tokenConfigured: true,
   residentialProxy: false,
 };
-
-const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
-  retention: 100,
-  ...overrides,
-});
 
 const fixture = createSettingsDraftFixture(makeSettings);
 const { ctx, load, edit: patchDrafts } = fixture;

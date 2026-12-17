@@ -181,7 +181,7 @@ export function SettingsPage(): JSX.Element {
     draftsFromSettings(untrack(settings))
   );
 
-  useLeaveGuards(() => hasAnyUnsavedChanges(drafts, settings()));
+  useLeaveGuards(() => hasAnyUnsavedChanges(drafts));
 
   onSettled(() => {
     let active = true;

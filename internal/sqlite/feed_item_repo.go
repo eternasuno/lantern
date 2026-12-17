@@ -121,35 +121,29 @@ func (r *FeedItemRepo) GetByIDs(ctx context.Context, ids []string) ([]domain.Fee
 const listStoredRefsByFeedQuery = `SELECT id, guid, url FROM feed_item WHERE feed_id = ? ORDER BY id DESC`
 
 func listStoredRefsByFeed(ctx context.Context, querier rowsQuerier, feedID string) ([]domain.StoredRef, error) {
-	rows, err := querier.QueryContext(ctx, listStoredRefsByFeedQuery, feedID)
+	refs, err := queryRows(ctx, querier, scanStoredRef, listStoredRefsByFeedQuery, feedID)
 	if err != nil {
 		return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
 	}
 
-	defer closeRows(rows)
-
-	refs := []domain.StoredRef{}
-	for rows.Next() {
-		var ref domain.StoredRef
-		var rawURL sql.NullString
-		if err := rows.Scan(&ref.ID, &ref.GUID, &rawURL); err != nil {
-			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
-		}
-
-		parsedURL, err := parseStoredFeedItemURL(rawURL)
-		if err != nil {
-			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
-		}
-
-		ref.URL = parsedURL
-		refs = append(refs, ref)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
-	}
-
 	return refs, nil
+}
+
+func scanStoredRef(row rowScanner) (domain.StoredRef, error) {
+	var ref domain.StoredRef
+	var rawURL sql.NullString
+	if err := row.Scan(&ref.ID, &ref.GUID, &rawURL); err != nil {
+		return domain.StoredRef{}, err
+	}
+
+	parsedURL, err := parseStoredFeedItemURL(rawURL)
+	if err != nil {
+		return domain.StoredRef{}, err
+	}
+
+	ref.URL = parsedURL
+
+	return ref, nil
 }
 
 func (r *FeedItemRepo) GetByID(ctx context.Context, id string) (*domain.FeedItem, error) {

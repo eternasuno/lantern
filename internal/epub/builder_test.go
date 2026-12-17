@@ -11,6 +11,17 @@ import (
 	"time"
 )
 
+type testConfig struct {
+	ImageFetcher            domain.ImageFetcher
+	Now                     domain.Clock
+	MaxEPUBBytes            int
+	MaxBookImageBytes       int64
+	MaxJobSpoolBytes        int64
+	ImageConcurrency        int
+	ImagePrepTimeout        time.Duration
+	ImageDecodeMemoryBudget int64
+}
+
 func TestBuildBooksProducesSingleValidBook(t *testing.T) {
 	t.Parallel()
 
@@ -34,7 +45,7 @@ func TestBuildBooksProducesSingleValidBook(t *testing.T) {
 		},
 	}
 
-	books, err := newTestBuilder(Config{}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -156,7 +167,7 @@ func TestBuildBooksPropagatesParentContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := newTestBuilder(Config{}).BuildBooks(ctx, "2026-03-15", []domain.KindleArticle{{
+	_, err := newTestBuilder(testConfig{}).BuildBooks(ctx, "2026-03-15", []domain.KindleArticle{{
 		ID:       "article-1",
 		Title:    "已取消",
 		HTMLBody: "<p>hello</p>",

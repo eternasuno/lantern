@@ -6,7 +6,7 @@ import { errorText } from '../state';
 import { saveLinkToLater } from '../state/saved-page-create';
 import { Dialog } from '../ui';
 import { createOpenReset } from './createOpenReset';
-import { SingleFieldFormBody } from './SingleFieldFormBody';
+import { SingleFieldForm } from './SingleFieldForm';
 
 interface AddLinkDialogProps {
   open: boolean;
@@ -29,8 +29,7 @@ const useAddLinkDialogForm = (props: AddLinkDialogProps) => {
     }
   );
 
-  const submit = async (event: SubmitEvent): Promise<void> => {
-    event.preventDefault();
+  const submit = async (): Promise<void> => {
     if (submitting()) return;
 
     const target = url().trim();
@@ -69,24 +68,18 @@ export function AddLinkDialog(props: AddLinkDialogProps): JSX.Element {
       busy={form.submitting()}
       onClose={props.onClose}
     >
-      <form
-        class="flex flex-col gap-4"
-        onSubmit={(event) => void form.submit(event)}
-      >
-        <SingleFieldFormBody
-          type="url"
-          label={t('later.urlLabel')}
-          placeholder={t('later.urlPlaceholder')}
-          value={form.url()}
-          error={form.error()}
-          onInput={form.setUrl}
-          busy={form.submitting()}
-          submitLabel={t(
-            form.submitting() ? 'later.adding' : 'later.addSubmit'
-          )}
-          onCancel={props.onClose}
-        />
-      </form>
+      <SingleFieldForm
+        type="url"
+        label={t('later.urlLabel')}
+        placeholder={t('later.urlPlaceholder')}
+        value={form.url()}
+        error={form.error()}
+        onInput={form.setUrl}
+        busy={form.submitting()}
+        submitLabel={t(form.submitting() ? 'later.adding' : 'later.addSubmit')}
+        onSubmit={() => void form.submit()}
+        onCancel={props.onClose}
+      />
     </Dialog>
   );
 }

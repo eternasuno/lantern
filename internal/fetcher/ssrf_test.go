@@ -146,33 +146,31 @@ func TestDialChecksResolvedAddress(t *testing.T) {
 }
 
 func TestCheckedDialerKeepsBlockedSentinelAcrossResolvedAddresses(t *testing.T) {
-	both := []string{"127.0.0.1", "127.0.0.2"}
-	blockedFirst := []string{"127.0.0.2", "127.0.0.1"}
+	blockedFirst := []string{"127.0.0.1", "203.0.113.1"}
 
 	tests := []struct {
 		name        string
 		answers     []string
-		blocked     []string
 		listening   bool
 		wantBlocked bool
 		wantConn    bool
 	}{
-		{name: "refused before blocked", answers: both, blocked: []string{"127.0.0.2"}, wantBlocked: true},
-		{name: "blocked before refused", answers: blockedFirst, blocked: []string{"127.0.0.2"}, wantBlocked: true},
-		{name: "all blocked", answers: both, blocked: both, wantBlocked: true},
-		{name: "nothing blocked", answers: both},
-		{name: "blocked before connectable", answers: blockedFirst, blocked: []string{"127.0.0.2"}, listening: true, wantConn: true},
+		{name: "refused before blocked", answers: []string{"203.0.113.1", "127.0.0.1"}, wantBlocked: true},
+		{name: "blocked before refused", answers: blockedFirst, wantBlocked: true},
+		{name: "all blocked", answers: []string{"127.0.0.1", "127.0.0.2"}, wantBlocked: true},
+		{name: "nothing blocked", answers: []string{"203.0.113.1", "203.0.113.2"}},
+		{name: "blocked before connectable", answers: blockedFirst, listening: true, wantConn: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			network := pipeNetwork{hosts: map[string][]string{"multi.test": tt.answers}}
 			if tt.listening {
-				server := serveHTTP(t, privateTestAddress, http.NotFoundHandler())
+				server := serveHTTP(t, publicTestAddress, http.NotFoundHandler())
 				network.servers = []*pipeServer{server}
 			}
 
-			dialer := newCheckedDialer(blockHosts(tt.blocked), network.dialer)
+			dialer := newCheckedDialer(checkDialAddress, network.dialer)
 			conn, err := dialer.DialContext(context.Background(), "tcp", "multi.test:8080")
 			if conn != nil {
 				_ = conn.Close()

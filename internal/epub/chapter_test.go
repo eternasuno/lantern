@@ -30,7 +30,7 @@ func TestBuildBooksSerializesChapterBodiesAsXML(t *testing.T) {
 		}, ""),
 	}}
 
-	books, err := newTestBuilder(Config{}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}

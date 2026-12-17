@@ -10,7 +10,6 @@ vi.mock('../src/state/browserTimezone', () => ({
 
 const harness = createAppHarness({ settleTimes: 1 });
 const { click, settle, mountApp } = harness;
-harness.installHarnessLifecycle();
 
 const inputValue = (root: ParentNode, selector: string): string =>
   must<HTMLInputElement>(root, selector).value;
@@ -217,9 +216,13 @@ it('settings kindle: shows the saved schedule and keeps an unlisted saved timezo
 it('settings sections: a declined switch keeps the draft and a confirmed switch discards it', async () => {
   const confirm = confirmPair();
   const { container } = await mountSettings();
+  const listSends = vi.mocked(harness.api.kindleApi.listSends);
+  const initialCalls = listSends.mock.calls.length;
   typeInto(container, 'input[name="retention"]', '25');
   harness.modules.solid.flush();
   tab(container, 1, 'Kindle');
+  await settle(2);
+  expect(listSends).toHaveBeenCalledTimes(initialCalls);
   expect(confirm).toHaveBeenCalledTimes(1);
   expect(currentTab(container)).toContain('文章与订阅');
   expect(inputValue(container, 'input[name="retention"]')).toBe('25');

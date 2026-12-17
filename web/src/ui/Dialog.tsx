@@ -34,9 +34,6 @@ const PANEL_CLASSES =
 const CLOSE_CLASSES =
   'ml-auto -mr-2 btn btn-ghost btn-sm btn-square focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
-const focusableIn = (panel: HTMLElement): Array<HTMLElement> =>
-  Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-
 const wrappedFocusTarget = (
   shiftKey: boolean,
   panel: HTMLElement,
@@ -57,7 +54,9 @@ const wrappedFocusTarget = (
 
 /** `UI-FOCUS-2`: Tab and Shift+Tab wrap inside the dialog panel. */
 const trapTab = (event: KeyboardEvent, panel: HTMLElement): void => {
-  const focusable = focusableIn(panel);
+  const focusable = Array.from(
+    panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+  );
   if (focusable.length === 0) {
     event.preventDefault();
     panel.focus();

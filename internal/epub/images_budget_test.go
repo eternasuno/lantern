@@ -27,7 +27,7 @@ func TestPackerEnforcesPerBookImageBudget(t *testing.T) {
 		"https://example.com/3.png": {data: img3, mediaType: "image/png"},
 	})
 
-	books, err := newTestBuilder(Config{
+	books, err := newTestBuilder(testConfig{
 		ImageFetcher:      fetcher,
 		MaxEPUBBytes:      512 * 1024,
 		MaxBookImageBytes: 50 * 1024,
@@ -85,7 +85,7 @@ func TestPackerSharesSingleImagePrepDeadlineAcrossArticles(t *testing.T) {
 
 			return start
 		}
-		books, err := newTestBuilder(Config{
+		books, err := newTestBuilder(testConfig{
 			Now:              clock,
 			ImageFetcher:     fetcher,
 			ImagePrepTimeout: prepTimeout,
@@ -152,7 +152,7 @@ func TestPrepareImagesSkipsOversizedWithoutConsumingBookBudget(t *testing.T) {
 		"https://example.com/3.png": {data: img3, mediaType: "image/png"},
 	})
 
-	books, err := newTestBuilder(Config{
+	books, err := newTestBuilder(testConfig{
 		ImageFetcher:      fetcher,
 		ImageConcurrency:  1,
 		MaxEPUBBytes:      512 * 1024,
@@ -213,7 +213,7 @@ func TestPrepareImagesBookBudgetRejectionDoesNotPoisonLaterBook(t *testing.T) {
 		},
 	}
 
-	books, err := newTestBuilder(Config{
+	books, err := newTestBuilder(testConfig{
 		ImageFetcher:      fetcher,
 		ImageConcurrency:  1,
 		MaxEPUBBytes:      96 * 1024,

@@ -21,18 +21,18 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 
 	items := map[string][]domain.FeedItem{
 		"default": {
-			{ID: "default-content", FeedID: "default", URL: ptrTo(testURL(t, "https://example.com/default-content")), Title: "Default Content", Content: ptrTo("<p>content</p>"), Description: ptrTo("<p>description</p>")},
-			{ID: "default-description", FeedID: "default", URL: ptrTo(testURL(t, "https://example.com/default-description")), Title: "Default Description", Description: ptrTo("<p>description</p>")},
-			{ID: "default-empty", FeedID: "default", URL: ptrTo(testURL(t, "https://example.com/default-empty")), Title: "Default Empty"},
+			{ID: "default-content", FeedID: "default", URL: new(testURL(t, "https://example.com/default-content")), Title: "Default Content", Content: new("<p>content</p>"), Description: new("<p>description</p>")},
+			{ID: "default-description", FeedID: "default", URL: new(testURL(t, "https://example.com/default-description")), Title: "Default Description", Description: new("<p>description</p>")},
+			{ID: "default-empty", FeedID: "default", URL: new(testURL(t, "https://example.com/default-empty")), Title: "Default Empty"},
 		},
 		"extracted": {
-			{ID: "linkless-content", FeedID: "extracted", Title: "Linkless Content", Content: ptrTo("<p>linkless content</p>"), Description: ptrTo("<p>description</p>"), ExtractedContent: ptrTo("<p>stale cached body</p>")},
-			{ID: "linkless-description", FeedID: "extracted", Title: "Linkless Description", Description: ptrTo("<p>linkless description</p>")},
+			{ID: "linkless-content", FeedID: "extracted", Title: "Linkless Content", Content: new("<p>linkless content</p>"), Description: new("<p>description</p>"), ExtractedContent: new("<p>stale cached body</p>")},
+			{ID: "linkless-description", FeedID: "extracted", Title: "Linkless Description", Description: new("<p>linkless description</p>")},
 			{ID: "linkless-empty", FeedID: "extracted", Title: "Linkless Empty"},
-			{ID: "extracted-cached", FeedID: "extracted", URL: ptrTo(testURL(t, "https://example.com/extracted-cached")), Title: "Cached", Content: ptrTo("<p>default content</p>"), ExtractedContent: ptrTo("<p>cached extracted</p>")},
-			{ID: "extracted-fetch", FeedID: "extracted", URL: ptrTo(testURL(t, "https://example.com/uncached")), Title: "Fetched"},
-			{ID: "extracted-fetch-fail", FeedID: "extracted", URL: ptrTo(testURL(t, "https://example.com/fetch-fail")), Title: "Fetch Fail", Content: ptrTo("<p>fetch fallback</p>")},
-			{ID: "extracted-extract-fail", FeedID: "extracted", URL: ptrTo(testURL(t, "https://example.com/extract-fail")), Title: "Extract Fail", Description: ptrTo("<p>description fallback</p>")},
+			{ID: "extracted-cached", FeedID: "extracted", URL: new(testURL(t, "https://example.com/extracted-cached")), Title: "Cached", Content: new("<p>default content</p>"), ExtractedContent: new("<p>cached extracted</p>")},
+			{ID: "extracted-fetch", FeedID: "extracted", URL: new(testURL(t, "https://example.com/uncached")), Title: "Fetched"},
+			{ID: "extracted-fetch-fail", FeedID: "extracted", URL: new(testURL(t, "https://example.com/fetch-fail")), Title: "Fetch Fail", Content: new("<p>fetch fallback</p>")},
+			{ID: "extracted-extract-fail", FeedID: "extracted", URL: new(testURL(t, "https://example.com/extract-fail")), Title: "Extract Fail", Description: new("<p>description fallback</p>")},
 		},
 	}
 
@@ -63,11 +63,7 @@ func TestRunJobResolvesFeedItemBodies(t *testing.T) {
 		Now:              func() time.Time { return now },
 	})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
+	runManualSend(t, sender)
 
 	if sends.completedList()[0].status != domain.KindleStatusSucceeded {
 		t.Fatalf("completed status = %s, want succeeded", sends.completedList()[0].status)
@@ -140,7 +136,7 @@ func TestExtractFeedItemContinuesOnCacheWriteError(t *testing.T) {
 	item := domain.FeedItem{
 		ID:     "item-1",
 		FeedID: "feed-1",
-		URL:    ptrTo(testURL(t, "https://example.com/item")),
+		URL:    new(testURL(t, "https://example.com/item")),
 		Title:  "Item",
 	}
 
@@ -160,11 +156,7 @@ func TestExtractFeedItemContinuesOnCacheWriteError(t *testing.T) {
 		Now:         func() time.Time { return now },
 	})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
+	runManualSend(t, sender)
 
 	captured := builder.captured()
 	if len(captured.articles) != 1 || captured.articles[0].HTMLBody != "<p>fresh</p>" {
@@ -190,10 +182,10 @@ func TestLoadArticleUsesCurrentURLAfterRefresh(t *testing.T) {
 
 			const defaultBody = "<p>Feed body</p>"
 			feed := domain.Feed{ID: "feed-1", ReaderMode: domain.ReaderModeExtracted}
-			item := domain.FeedItem{ID: "item-1", FeedID: feed.ID, URL: ptrTo(testURL(t, "https://example.com/old")), Content: ptrTo(defaultBody)}
+			item := domain.FeedItem{ID: "item-1", FeedID: feed.ID, URL: new(testURL(t, "https://example.com/old")), Content: new(defaultBody)}
 			var newURL *domain.NormalizedURL
 			if tc.url != "" {
-				newURL = ptrTo(testURL(t, tc.url))
+				newURL = new(testURL(t, tc.url))
 			}
 
 			feedItems := &fakeFeedItemRepository{}
@@ -255,7 +247,7 @@ func TestExtractFeedItemKeepsConcurrentWinnerContent(t *testing.T) {
 			now := time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
 			feed := domain.Feed{ID: "feed-1", Title: "Feed", ReaderMode: domain.ReaderModeExtracted, Order: domain.SortOrderNewest}
 			// The unread snapshot predates the winner's write, so it carries no extracted content.
-			item := domain.FeedItem{ID: "item-1", FeedID: "feed-1", URL: ptrTo(testURL(t, "https://example.com/item")), Title: "Item"}
+			item := domain.FeedItem{ID: "item-1", FeedID: "feed-1", URL: new(testURL(t, "https://example.com/item")), Title: "Item"}
 
 			sends := &fakeKindleSendRepository{
 				feeds: []domain.Feed{feed},
@@ -275,11 +267,7 @@ func TestExtractFeedItemKeepsConcurrentWinnerContent(t *testing.T) {
 				Now:         func() time.Time { return now },
 			})
 
-			if _, err := sender.EnqueueManual(context.Background()); err != nil {
-				t.Fatalf("EnqueueManual() error = %v", err)
-			}
-
-			sender.Wait()
+			runManualSend(t, sender)
 
 			captured := builder.captured()
 			if len(captured.articles) != 1 || captured.articles[0].HTMLBody != tt.want {
@@ -303,8 +291,8 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 	feed := domain.Feed{ID: "feed-1", Title: "Feed", Order: domain.SortOrderOldest}
 	items := map[string][]domain.FeedItem{
 		"feed-1": {
-			{ID: "item-1", FeedID: "feed-1", URL: ptrTo(testURL(t, "https://example.com/i1")), Title: "I1", Content: ptrTo("<p>i1</p>")},
-			{ID: "item-2", FeedID: "feed-1", URL: ptrTo(testURL(t, "https://example.com/i2")), Title: "I2", Content: ptrTo("<p>i2</p>")},
+			{ID: "item-1", FeedID: "feed-1", URL: new(testURL(t, "https://example.com/i1")), Title: "I1", Content: new("<p>i1</p>")},
+			{ID: "item-2", FeedID: "feed-1", URL: new(testURL(t, "https://example.com/i2")), Title: "I2", Content: new("<p>i2</p>")},
 		},
 	}
 
@@ -352,11 +340,7 @@ func TestRunJobStreamsArticlesAndBooksWithBoundedLiveState(t *testing.T) {
 		Now:         func() time.Time { return now },
 	})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
+	runManualSend(t, sender)
 
 	if !packer.closed {
 		t.Fatal("expected packer.Close() to be called")
@@ -402,11 +386,7 @@ func TestRunJobClosesPackerOnFailureAndCancellation(t *testing.T) {
 			Now:         func() time.Time { return now },
 		})
 
-		if _, err := sender.EnqueueManual(context.Background()); err != nil {
-			t.Fatalf("EnqueueManual() error = %v", err)
-		}
-
-		sender.Wait()
+		runManualSend(t, sender)
 
 		if !packer.closed {
 			t.Fatal("expected packer.Close() after mail failure")
@@ -433,11 +413,7 @@ func TestRunJobClosesPackerOnFailureAndCancellation(t *testing.T) {
 			Now:         func() time.Time { return now },
 		})
 
-		if _, err := sender.EnqueueManual(context.Background()); err != nil {
-			t.Fatalf("EnqueueManual() error = %v", err)
-		}
-
-		sender.Wait()
+		runManualSend(t, sender)
 
 		if !packer.closed {
 			t.Fatal("expected packer.Close() after context cancellation")

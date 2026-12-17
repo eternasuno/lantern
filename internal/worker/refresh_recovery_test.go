@@ -16,7 +16,7 @@ func TestRefreshClaimDatabaseErrorStopsWorker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("claim failed for https://alice:secret@example.com/db"))
 		fx := newRefreshFixture(testRefreshFeed(t, "feed-1"))
-		fx.cfg.Concurrency = 1
+		fx.concurrency = 1
 		fx.cfg.OnFatal = fx.fatals.Record
 		fx.feeds.claimErr = dbErr
 		fx.feeds.claimFinished = make(chan struct{}, 2)
@@ -44,7 +44,7 @@ func TestRefreshFinishDatabaseErrorStopsWorker(t *testing.T) {
 				logs, _ := captureLogs(t, "feed refresh failed")
 				dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("finish failed for https://alice:secret@example.com/db"))
 				fx := newRefreshFixture(testRefreshFeed(t, "feed-1"), testRefreshFeed(t, "feed-2"))
-				fx.cfg.Concurrency = 1
+				fx.concurrency = 1
 				fx.cfg.OnFatal = fx.fatals.Record
 				if outcome == "success" {
 					fx.feeds.succeedErr = dbErr
@@ -105,7 +105,7 @@ func TestRefreshShutdownDuringFetchWritesNothing(t *testing.T) {
 	t.Parallel()
 
 	fx := newRefreshFixture(testRefreshFeed(t, "feed-1"), testRefreshFeed(t, "feed-2"), testRefreshFeed(t, "feed-3"))
-	fx.cfg.Concurrency = 1
+	fx.concurrency = 1
 	fx.cfg.OnFatal = fx.fatals.Record
 
 	entered := make(chan struct{}, 1)
@@ -146,7 +146,7 @@ func TestRefreshLogsClaimFailureWithoutSecretsAndTruncated(t *testing.T) {
 	dbErr := domain.NewError(domain.ErrFeedRepositoryError, errors.New("claim failed for https://alice:secret@example.com/db "+strings.Repeat("x", 600)))
 
 	fx := newRefreshFixture()
-	fx.cfg.Concurrency = 1
+	fx.concurrency = 1
 	fx.cfg.OnFatal = fx.fatals.Record
 	fx.feeds.claimErr = dbErr
 

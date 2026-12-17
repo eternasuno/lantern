@@ -194,7 +194,7 @@ it('keeps a moved feed hidden when an already dispatched batch settles', async (
   state.requestWindow({ start: 0, end: 1 });
   expect(ctx.api.feedItemsApi.byIds).toHaveBeenCalledWith(
     [moved.id, kept.id],
-    expect.objectContaining({ signal: expect.any(AbortSignal) })
+    expect.any(AbortSignal)
   );
   vi.mocked(ctx.api.feedsApi.moveToFolder).mockResolvedValueOnce(undefined);
   await state.moveFeedToFolder(target, null);

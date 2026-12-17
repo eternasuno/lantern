@@ -33,7 +33,7 @@ const [collapsedFolders, setCollapsedFolders] = createSignal<
   ReadonlySet<string>
 >(loadCollapsed());
 const [sidebarCollapsed, setSidebarCollapsed] = createSignal<boolean>(
-  loadSidebarCollapsed()
+  getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true'
 );
 
 let feedsLoaded = false;
@@ -69,10 +69,6 @@ const applyCollapsed = (next: ReadonlySet<string>): void => {
   setCollapsedFolders(next);
   setItem(COLLAPSED_FOLDERS_STORAGE_KEY, JSON.stringify([...next]));
 };
-
-function loadSidebarCollapsed(): boolean {
-  return getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
-}
 
 export const toggleSidebarCollapse = (): void => {
   const collapsed = !sidebarCollapsed();
@@ -173,26 +169,17 @@ const applySidebarSnapshot = (
 const refreshOwner = createSidebarRefresh(applySidebarSnapshot);
 
 /** `LIB-RELOAD-1`: entering/switching a scope refreshes feeds, folders and unread counts. */
-export const refreshSidebar = (): Promise<void> => refreshOwner.refresh();
+export const refreshSidebar = refreshOwner.refresh;
 
 /** Requests a fresh sidebar snapshot after a server-side write, scheduling at most one trailing
  * round if a pre-mutation refresh is already in flight.
  */
-export const invalidateSidebar = (): Promise<void> => refreshOwner.invalidate();
+export const invalidateSidebar = refreshOwner.invalidate;
 
 /** Resolves once the feed list has been fetched (or joins any in-flight sidebar refresh). */
-export const ensureFeeds = async (): Promise<void> => {
-  const pending = refreshOwner.joinIfActive();
-  if (pending !== null) {
-    await pending;
-
-    return;
-  }
-
-  if (feedsLoaded) return;
-
-  await refreshSidebar();
-};
+export const ensureFeeds = (): Promise<void> =>
+  refreshOwner.joinIfActive() ??
+  (feedsLoaded ? Promise.resolve() : refreshSidebar());
 
 export const toggleFolderCollapse = (folderId: string): void => {
   const next = new Set(collapsedFolders());

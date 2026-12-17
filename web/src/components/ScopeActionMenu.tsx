@@ -2,8 +2,8 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, Match, Show, Switch } from 'solid-js';
 import type { Feed } from '../api';
 import { t } from '../i18n';
-import type { LibraryScope } from '../state';
-import { Menu, MenuDivider, MenuItem } from '../ui';
+import { changeFeedOrder, type LibraryScope } from '../state';
+import { Menu, MenuCheckbox, MenuDivider, MenuItem } from '../ui';
 import { FeedMoveSubpanel } from './FeedMoveSubpanel';
 import { FeedReaderModeSubpanel } from './FeedReaderModeSubpanel';
 import { ScopeMenuItems } from './ScopeRow';
@@ -62,7 +62,7 @@ function MainItems(props: {
 }): JSX.Element {
   return (
     <>
-      <ScopeMenuItems scope={props.menu.scope} feed={props.menu.feed} />
+      <ScopeMenuItems scope={props.menu.scope} />
       <Show when={props.menu.scope.kind === 'later'}>
         <MenuDivider />
         <MenuItem icon="plus" onSelect={props.menu.onRequestAddLink}>
@@ -72,6 +72,8 @@ function MainItems(props: {
       <Show when={props.menu.feed}>
         {(feed) => (
           <>
+            <MenuDivider />
+            <ListOrderCheckbox feed={feed()} />
             <MenuDivider />
             <MenuItem submenu icon="folder" onSelect={props.onMove}>
               {t('feeds.moveTo')}
@@ -90,5 +92,19 @@ function MainItems(props: {
         )}
       </Show>
     </>
+  );
+}
+
+/** `FD-PREF-1`: stores the list order for a single feed. */
+function ListOrderCheckbox(props: { feed: Feed }): JSX.Element {
+  const oldest = (): boolean => props.feed.order === 'oldest';
+  const toggle = (): void => {
+    void changeFeedOrder(props.feed.id, oldest() ? 'newest' : 'oldest');
+  };
+
+  return (
+    <MenuCheckbox icon="sort" checked={oldest()} onSelect={toggle}>
+      {t('feeds.oldestFirst')}
+    </MenuCheckbox>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../src/api';
 import type { SettingsDrafts } from '../src/state';
+import { deferResult } from './support/d-state-mocks';
 import { createSettingsDraftFixture } from './support/settings-draft-fixture';
 import { makeKindleSettings } from './support/state-fixture';
 
@@ -182,10 +183,7 @@ it('settings save: allows only one save at a time', async () => {
   await load();
   edit({ retention: '50' });
 
-  const slow = Promise.withResolvers<void>();
-  vi.mocked(ctx.api.settingsApi.updateRetention).mockReturnValueOnce(
-    slow.promise
-  );
+  const slow = deferResult(ctx.api.settingsApi.updateRetention);
   const saving = ctx.state.saveRetention(fixture.drafts.retention);
   ctx.solid.flush();
   expect(ctx.state.isSaving()).toBe(true);

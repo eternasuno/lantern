@@ -43,7 +43,8 @@ func (p *Parser) sanitizeOptional(rawHTML string, baseURL string, budget *byteBu
 	return &trimmed, nil
 }
 
-func (p *Parser) buildBudgetedEntry(
+func (p *Parser) appendBudgetedEntry(
+	entries []domain.ParsedFeedEntry,
 	guid *string,
 	entryURL *domain.NormalizedURL,
 	base *url.URL,
@@ -52,7 +53,7 @@ func (p *Parser) buildBudgetedEntry(
 	rawDescription string,
 	prepareContent func() string,
 	budget *byteBudget,
-) (domain.ParsedFeedEntry, bool, error) {
+) ([]domain.ParsedFeedEntry, error) {
 	baseURL := entrySanitizationBase(entryURL, base)
 	description, err := p.sanitizeOptional(rawDescription, baseURL, budget)
 	var content *string
@@ -62,24 +63,24 @@ func (p *Parser) buildBudgetedEntry(
 
 	if err != nil {
 		if errors.Is(err, errFeedBudgetExceeded) {
-			return domain.ParsedFeedEntry{}, false, err
+			return nil, err
 		}
 
 		logSkippedEntry(entryURL, err)
 
-		return domain.ParsedFeedEntry{}, false, nil
+		return entries, nil
 	}
 
 	entry, keep := buildEntry(guid, rawTitle, description, content, entryURL, publishedAt)
 	if !keep {
-		return domain.ParsedFeedEntry{}, false, nil
+		return entries, nil
 	}
 
 	if !budget.consume(entryMetadataBytes(entry)) {
-		return domain.ParsedFeedEntry{}, false, errFeedBudgetExceeded
+		return nil, errFeedBudgetExceeded
 	}
 
-	return entry, true, nil
+	return append(entries, entry), nil
 }
 
 func entryMetadataBytes(entry domain.ParsedFeedEntry) int {

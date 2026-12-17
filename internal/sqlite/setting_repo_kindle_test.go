@@ -35,14 +35,7 @@ func TestSettingRepoKindle(t *testing.T) {
 
 	requireNextSendAt(t, store, nil)
 
-	smtp := testSMTPSettings()
-	if err := repo.UpdateSMTP(ctx, smtp); err != nil {
-		t.Fatalf("update smtp: %v", err)
-	}
-
-	if err := repo.UpdateKindle(ctx, kindle, now); err != nil {
-		t.Fatalf("update kindle: %v", err)
-	}
+	configureKindleDeliveryForTest(t, store, kindle, now)
 
 	settings, err = repo.Get(ctx)
 	if err != nil {
@@ -53,7 +46,7 @@ func TestSettingRepoKindle(t *testing.T) {
 		t.Fatalf("expected both smtp and kindle settings, got %+v", settings)
 	}
 
-	assertSMTPSettings(t, *settings.SMTP, smtp)
+	assertSMTPSettings(t, *settings.SMTP, testSMTPSettings())
 	assertKindleSettings(t, *settings.Kindle, kindle)
 
 	// 08:30 Shanghai on 2024-06-01 is 00:30 UTC, already past at 08:00 UTC.

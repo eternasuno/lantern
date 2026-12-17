@@ -110,10 +110,10 @@ describe('in-place reload fallbacks and motion', () => {
     expect(state.snapshotLoading()).toBe(false);
 
     order.mockResolvedValueOnce(savedOrder([third], B2));
-    await state.retryLoad();
+    state.retryLoad();
+    await vi.waitFor(() => expect(state.rowIds()).toEqual([third.id]));
     expect(order).toHaveBeenCalledTimes(3);
     expect(state.snapshotError()).toBeNull();
-    expect(state.rowIds()).toEqual([third.id]);
   });
 
   it('commits the fresh snapshot inside a list transition', async () => {

@@ -125,7 +125,6 @@ describe('library clock lifecycle', () => {
 
 describe('library row publish time', () => {
   const harness = createAppHarness();
-  harness.installHarnessLifecycle();
 
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -163,7 +162,7 @@ describe('library row publish time', () => {
     expect(time?.textContent).toBe('3分钟前');
     expect(savedPagesApi.byIds).toHaveBeenCalledWith(
       [id],
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
+      expect.any(AbortSignal)
     );
 
     await vi.advanceTimersByTimeAsync(34_990);

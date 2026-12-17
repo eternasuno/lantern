@@ -9,7 +9,6 @@ import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 1 });
 const { click, settle, mountApp } = harness;
-harness.installHarnessLifecycle();
 
 const SAVE = '保存 Browserless 设置';
 const CLEAR = '清除 Browserless 设置';

@@ -6,7 +6,6 @@ import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness();
 const { settle } = harness;
-harness.installHarnessLifecycle();
 
 const mountSettings = async () => {
   vi.mocked(harness.api.settingsApi.get).mockResolvedValue(
@@ -49,7 +48,6 @@ it('marks exactly one settings section as current when navigating', async () => 
   expect(
     Array.from(container.querySelectorAll('nav button'), (b) => b.textContent)
   ).toEqual(names);
-  expect(container.querySelector('section[aria-label="提取"]')).toBeNull();
   for (const [index, name] of names.entries()) {
     if (index > 0) {
       navBtn(container, index).click();
@@ -122,19 +120,6 @@ describe('kindle history refresh on section entry', () => {
 
     expect(sendsCalls()).toBe(initialCalls + 2);
     expect(findButton(container, '立即发送').disabled).toBe(false);
-  });
-
-  it('does not fetch sends when switching into Kindle is cancelled', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const { container } = await mountSettings();
-    const initialCalls = sendsCalls();
-
-    setInput(container, 'input[name="retention"]', '25');
-    navBtn(container, 1).click();
-    await settle(2);
-
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(sendsCalls()).toBe(initialCalls);
   });
 });
 

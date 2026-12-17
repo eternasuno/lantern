@@ -6,7 +6,7 @@ import type {
 } from '../../src/ui/virtual-list-scroll';
 import { installResizeObserver } from './virtual-helpers';
 
-export const VIEWPORT_HEIGHT = 150;
+const VIEWPORT_HEIGHT = 150;
 
 export const ROW_HEIGHT = 100;
 

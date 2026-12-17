@@ -3,6 +3,7 @@ package epub
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"context"
 	"crypto/rand"
@@ -33,12 +34,22 @@ func fixedEPUBTime() time.Time {
 	return time.Date(2026, 3, 15, 8, 0, 0, 0, time.UTC)
 }
 
-func newTestBuilder(cfg Config) *Builder {
+func newTestBuilder(cfg testConfig) *Builder {
+	if cfg.ImageFetcher == nil {
+		cfg.ImageFetcher = newFakeImageFetcher(nil)
+	}
+
 	if cfg.Now == nil {
 		cfg.Now = fixedEPUBTime
 	}
 
-	builder := NewBuilder(cfg)
+	builder := NewBuilder(Config{ImageFetcher: cfg.ImageFetcher, Now: cfg.Now})
+	builder.maxEPUBBytes = cmp.Or(cfg.MaxEPUBBytes, builder.maxEPUBBytes)
+	builder.maxBookImageBytes = cmp.Or(cfg.MaxBookImageBytes, builder.maxBookImageBytes)
+	builder.maxJobSpoolBytes = cmp.Or(cfg.MaxJobSpoolBytes, builder.maxJobSpoolBytes)
+	builder.imageConcurrency = cmp.Or(cfg.ImageConcurrency, builder.imageConcurrency)
+	builder.imagePrepTimeout = cmp.Or(cfg.ImagePrepTimeout, builder.imagePrepTimeout)
+	builder.decodeMemoryBudget = cmp.Or(cfg.ImageDecodeMemoryBudget, builder.decodeMemoryBudget)
 	builder.coverImage = testCoverImage
 	builder.spool = &memSpool{files: make(map[string][]byte)}
 

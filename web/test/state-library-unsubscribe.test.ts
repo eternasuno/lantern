@@ -119,7 +119,7 @@ it('discards in-flight content requested before the feed was deleted', async () 
   const { byIds } = context.api.feedItemsApi;
   const lateBatch = deferResult(byIds);
   state.requestWindow({ start: 0, end: 0 });
-  const signal = vi.mocked(byIds).mock.lastCall?.[1]?.signal;
+  const signal = vi.mocked(byIds).mock.lastCall?.[1];
 
   vi.mocked(context.api.feedsApi.remove).mockResolvedValueOnce(undefined);
   queueItems([kept]);

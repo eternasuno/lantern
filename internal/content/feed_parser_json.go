@@ -20,25 +20,20 @@ func (p *Parser) parseJSONFeedReader(r io.Reader, base *url.URL, limits feedLimi
 	}
 
 	budget := byteBudget{remaining: limits.maxOutputBytes}
-	title := feedTitle(feed.Title, base)
-	description := optionalText(feed.Description)
-
-	if err := consumeFeedHeader(title, description, &budget); err != nil {
-		return domain.ParsedFeed{}, err
-	}
-
-	entries, err := p.parseJSONItems(feed.Items, base, &budget)
+	parsed, err := buildFeedHeader(feed.Title, feed.Description, base, &budget)
 	if err != nil {
 		return domain.ParsedFeed{}, err
 	}
 
-	return domain.ParsedFeed{
-		Title:       title,
-		Description: description,
-		SiteURL:     feedURLCandidate(base, feed.HomePageURL),
-		IconURL:     feedURLCandidate(base, feed.Favicon, feed.Icon),
-		Entries:     entries,
-	}, nil
+	parsed.Entries, err = p.parseJSONItems(feed.Items, base, &budget)
+	if err != nil {
+		return domain.ParsedFeed{}, err
+	}
+
+	parsed.SiteURL = feedURLCandidate(base, feed.HomePageURL)
+	parsed.IconURL = feedURLCandidate(base, feed.Favicon, feed.Icon)
+
+	return parsed, nil
 }
 
 func (p *Parser) parseJSONItems(
@@ -55,7 +50,9 @@ func (p *Parser) parseJSONItems(
 			entryURL = guidEntryURL(guid)
 		}
 
-		entry, keep, err := p.buildBudgetedEntry(
+		var err error
+		entries, err = p.appendBudgetedEntry(
+			entries,
 			guid,
 			entryURL,
 			base,
@@ -67,10 +64,6 @@ func (p *Parser) parseJSONItems(
 		)
 		if err != nil {
 			return nil, err
-		}
-
-		if keep {
-			entries = append(entries, entry)
 		}
 	}
 

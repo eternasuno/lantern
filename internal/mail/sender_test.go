@@ -29,9 +29,8 @@ func TestSendEPUBImplicitTLS(t *testing.T) {
 		{"STARTTLS configured port", domain.SMTPSecuritySTARTTLS, "", "", 25},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			serverTLS, clientTLS := newTestTLSConfigs(t)
-			server := &smtpServer{tlsConfig: serverTLS, implicitTLS: tt.security == domain.SMTPSecurityTLS, authUser: tt.user, authPass: tt.password, messages: make(chan capturedMail, 1)}
-			startSMTPServer(t, server)
+			server := &smtpServer{implicitTLS: tt.security == domain.SMTPSecurityTLS, authUser: tt.user, authPass: tt.password}
+			clientTLS := startSMTPServer(t, server)
 			delivery := kindleDelivery(tt.security, tt.user, tt.password)
 			if tt.port != 0 {
 				delivery.SMTP.Port = tt.port
@@ -61,14 +60,11 @@ func TestSendEPUBImplicitTLS(t *testing.T) {
 }
 
 func TestSendEPUBIgnoresCloseFailureAfterAcceptance(t *testing.T) {
-	serverTLS, clientTLS := newTestTLSConfigs(t)
 	server := &smtpServer{
-		tlsConfig:      serverTLS,
 		implicitTLS:    true,
 		closeAfterData: true,
-		messages:       make(chan capturedMail, 1),
 	}
-	startSMTPServer(t, server)
+	clientTLS := startSMTPServer(t, server)
 
 	delivery := kindleDelivery(domain.SMTPSecurityTLS, "", "")
 	book := domain.EPUBBook{
@@ -95,22 +91,20 @@ func TestSendEPUBAuthFailureStatusCodes(t *testing.T) {
 	for _, tt := range cases {
 		code := tt.code
 		t.Run(tt.name, func(t *testing.T) {
-			serverTLS, clientTLS := newTestTLSConfigs(t)
 			user := "reader"
 			password := "sup3r+s3cret/pass?="
 			if tt.plaintext {
 				password = "sup3r-s3cret-password"
 			}
+
 			server := &smtpServer{
-				tlsConfig:      serverTLS,
 				implicitTLS:    true,
 				authUser:       user,
 				authPass:       password,
 				echoRawAuth:    !tt.plaintext,
 				authRejectCode: code,
-				messages:       make(chan capturedMail, 1),
 			}
-			startSMTPServer(t, server)
+			clientTLS := startSMTPServer(t, server)
 
 			delivery := kindleDelivery(domain.SMTPSecurityTLS, user, password)
 			book := domain.EPUBBook{Title: "Lantern", Filename: "lantern.epub", Data: []byte("PK\x03\x04")}
@@ -129,14 +123,11 @@ func TestSendEPUBAuthFailureStatusCodes(t *testing.T) {
 	}
 
 	t.Run("auth_not_advertised", func(t *testing.T) {
-		serverTLS, clientTLS := newTestTLSConfigs(t)
 		server := &smtpServer{
-			tlsConfig:   serverTLS,
 			implicitTLS: true,
 			omitAuthExt: true,
-			messages:    make(chan capturedMail, 1),
 		}
-		startSMTPServer(t, server)
+		clientTLS := startSMTPServer(t, server)
 
 		delivery := kindleDelivery(domain.SMTPSecurityTLS, "reader", "smtp-secret")
 		book := domain.EPUBBook{Title: "Lantern", Filename: "lantern.epub", Data: []byte("PK\x03\x04")}
@@ -157,7 +148,6 @@ func TestSendEPUBAuthFailureStatusCodes(t *testing.T) {
 func TestSendEPUBSendStageAuthRejection(t *testing.T) {
 	for _, code := range []int{454, 530, 535, 550} {
 		t.Run(strconv.Itoa(code), func(t *testing.T) {
-			serverTLS, clientTLS := newTestTLSConfigs(t)
 			user := "reader"
 			password := "sup3r+s3cret/pass?="
 			plainBlob := base64.StdEncoding.EncodeToString([]byte("\x00" + user + "\x00" + password))
@@ -165,16 +155,15 @@ func TestSendEPUBSendStageAuthRejection(t *testing.T) {
 			if code == 550 {
 				message = "Message rejected with secret-server-echo"
 			}
+
 			server := &smtpServer{
-				tlsConfig:         serverTLS,
 				implicitTLS:       true,
 				authUser:          user,
 				authPass:          password,
 				rejectDataCode:    code,
 				rejectDataMessage: message,
-				messages:          make(chan capturedMail, 1),
 			}
-			startSMTPServer(t, server)
+			clientTLS := startSMTPServer(t, server)
 
 			delivery := kindleDelivery(domain.SMTPSecurityTLS, user, password)
 			book := domain.EPUBBook{Title: "Lantern", Filename: "lantern.epub", Data: []byte("PK\x03\x04")}
@@ -238,7 +227,6 @@ func TestSanitizedErrorAuthAndTypedCategories(t *testing.T) {
 
 func TestSendEPUBSingleWallClockDeadlineAcrossDialAndSend(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		serverTLS, clientTLS := newTestTLSConfigs(t)
 		// Spend part of the sender's virtual deadline waiting for the greeting.
 		greeting, cancelGreeting := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer cancelGreeting()
@@ -246,13 +234,12 @@ func TestSendEPUBSingleWallClockDeadlineAcrossDialAndSend(t *testing.T) {
 		defer close(stall)
 		enteredData := make(chan struct{})
 		server := &smtpServer{
-			tlsConfig:       serverTLS,
 			implicitTLS:     true,
 			releaseGreeting: greeting.Done(),
 			enteredData:     enteredData,
 			stallData:       stall,
 		}
-		startSMTPServer(t, server)
+		clientTLS := startSMTPServer(t, server)
 
 		var dialDeadline time.Time
 		dialContext := func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -284,12 +271,11 @@ func TestSendEPUBSingleWallClockDeadlineAcrossDialAndSend(t *testing.T) {
 
 func TestSendEPUBContextCancelClosesStalledPeerImmediately(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		serverTLS, clientTLS := newTestTLSConfigs(t)
 		stall := make(chan struct{})
 		defer close(stall)
 		enteredData := make(chan struct{})
-		server := &smtpServer{tlsConfig: serverTLS, implicitTLS: true, enteredData: enteredData, stallData: stall}
-		startSMTPServer(t, server)
+		server := &smtpServer{implicitTLS: true, enteredData: enteredData, stallData: stall}
+		clientTLS := startSMTPServer(t, server)
 
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -316,14 +302,11 @@ func TestSendEPUBContextCancelClosesStalledPeerImmediately(t *testing.T) {
 
 func TestSendEPUBRejectsOversizedServerReply(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		serverTLS, clientTLS := newTestTLSConfigs(t)
 		server := &smtpServer{
-			tlsConfig:      serverTLS,
 			implicitTLS:    true,
 			oversizedGreet: true,
-			messages:       make(chan capturedMail, 1),
 		}
-		startSMTPServer(t, server)
+		clientTLS := startSMTPServer(t, server)
 
 		delivery := kindleDelivery(domain.SMTPSecurityTLS, "", "")
 		book := domain.EPUBBook{Title: "Lantern", Filename: "lantern.epub", Data: []byte("PK\x03\x04")}

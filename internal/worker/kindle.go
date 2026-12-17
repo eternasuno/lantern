@@ -13,7 +13,6 @@ import (
 
 const (
 	kindleTickInterval        = time.Minute
-	kindleDateLayout          = "2006-01-02"
 	detachedWriteTimeout      = 5 * time.Second
 	recordAcceptedTimeout     = 15 * time.Second
 	recordAcceptedMaxAttempts = 3
@@ -137,7 +136,7 @@ func (s *KindleSender) checkScheduleLogged(ctx context.Context) {
 		return
 	}
 
-	if isCanceled(ctx, err) {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		return
 	}
 
@@ -214,7 +213,7 @@ func bookDate(claimed domain.ClaimedKindleSend) string {
 		return ""
 	}
 
-	return claimed.ScheduledFor.In(claimed.ScheduleLocation).Format(kindleDateLayout)
+	return claimed.ScheduledFor.In(claimed.ScheduleLocation).Format(time.DateOnly)
 }
 
 func (s *KindleSender) packArticles(

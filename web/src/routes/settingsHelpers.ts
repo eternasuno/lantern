@@ -11,15 +11,10 @@ export interface SettingsDraftProps {
 
 export const controlsDisabled = (): boolean => isSaving() || !isSettingsReady();
 
-const STATUS_KEYS = {
-  on: 'settings.statusConfigured',
-  off: 'settings.statusNotConfigured',
-} as const;
-
-type StatusKey = (typeof STATUS_KEYS)[keyof typeof STATUS_KEYS];
-
-export const statusKey = (configured: boolean | undefined): StatusKey =>
-  configured ? STATUS_KEYS.on : STATUS_KEYS.off;
+export const statusText = (configured: boolean | undefined): string =>
+  String(
+    t(configured ? 'settings.statusConfigured' : 'settings.statusNotConfigured')
+  );
 
 export const TRIGGER_KEYS = {
   manual: 'kindle.triggerManual',

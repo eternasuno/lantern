@@ -67,14 +67,7 @@ func TestOPMLImportRawXML(t *testing.T) {
 	req := h.rawPost("/api/opml", document)
 	req.Header.Set("Content-Type", "text/x-opml+xml")
 
-	recorder := h.do(req)
-	requireStatus(t, recorder, http.StatusOK)
-
-	var result opmlImportResponse
-	decodeBody(t, recorder, &result)
-	if result.ImportedFeeds != 1 || result.SkippedFeeds != 1 || result.CreatedFolders != 1 {
-		t.Fatalf("import result = %+v", result)
-	}
+	requireOPMLImport(t, h, req, opmlImportResponse{ImportedFeeds: 1, SkippedFeeds: 1, CreatedFolders: 1})
 
 	if wakes := h.refresher.wakeCount(); wakes != 1 {
 		t.Fatalf("refresher wakes after import = %d, want 1", wakes)
@@ -165,14 +158,7 @@ func TestOPMLImportMultipart(t *testing.T) {
 
 	req := h.opmlMultipartRequest(opmlPart{field: "file", filename: "subscriptions.opml", content: document})
 
-	recorder := h.do(req)
-	requireStatus(t, recorder, http.StatusOK)
-
-	var result opmlImportResponse
-	decodeBody(t, recorder, &result)
-	if result.ImportedFeeds != 2 || result.SkippedFeeds != 0 || result.CreatedFolders != 1 {
-		t.Fatalf("import result = %+v", result)
-	}
+	requireOPMLImport(t, h, req, opmlImportResponse{ImportedFeeds: 2, CreatedFolders: 1})
 }
 
 func TestOPMLImportRejectsMisplacedDeclaration(t *testing.T) {
@@ -199,13 +185,19 @@ func TestOPMLImportEmptyDocument(t *testing.T) {
 	h := newHarness(t)
 	req := h.rawPost("/api/opml", `<opml version="2.0"><body/></opml>`)
 	req.Header.Set("Content-Type", "text/x-opml+xml")
+	requireOPMLImport(t, h, req, opmlImportResponse{})
+}
+
+func requireOPMLImport(t *testing.T, h *harness, req *http.Request, want opmlImportResponse) {
+	t.Helper()
+
 	recorder := h.do(req)
 	requireStatus(t, recorder, http.StatusOK)
 
 	var result opmlImportResponse
 	decodeBody(t, recorder, &result)
-	if result.ImportedFeeds != 0 || result.SkippedFeeds != 0 || result.CreatedFolders != 0 {
-		t.Fatalf("empty import result = %+v", result)
+	if result != want {
+		t.Fatalf("import result = %+v, want %+v", result, want)
 	}
 }
 

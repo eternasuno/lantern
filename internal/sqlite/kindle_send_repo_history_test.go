@@ -10,6 +10,22 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
+func completeManualSend(t *testing.T, store *Store, startedAt, finishedAt time.Time) string {
+	t.Helper()
+
+	repo := store.KindleSends()
+	claimed, err := repo.ClaimManualSend(t.Context(), domain.NewID(), startedAt)
+	if err != nil {
+		t.Fatalf("claim manual send at %v: %v", startedAt, err)
+	}
+
+	if err := repo.CompleteSend(t.Context(), claimed.Record.ID, domain.KindleStatusSucceeded, nil, finishedAt); err != nil {
+		t.Fatalf("complete manual send at %v: %v", finishedAt, err)
+	}
+
+	return claimed.Record.ID
+}
+
 func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
 	t.Parallel()
 
@@ -35,15 +51,7 @@ func TestKindleSendRepoPruneKeepsOnlyNewestTwentyCompleted(t *testing.T) {
 	manualIDs := make([]string, 25)
 	for i := range manualIDs {
 		startedAt := day(2).Add(time.Duration(i+1) * time.Minute)
-		claimed, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt)
-		if err != nil {
-			t.Fatalf("claim manual send %d: %v", i, err)
-		}
-
-		manualIDs[i] = claimed.Record.ID
-		if err := repo.CompleteSend(ctx, manualIDs[i], domain.KindleStatusSucceeded, nil, startedAt.Add(time.Second)); err != nil {
-			t.Fatalf("complete manual send %d: %v", i, err)
-		}
+		manualIDs[i] = completeManualSend(t, store, startedAt, startedAt.Add(time.Second))
 	}
 
 	if got := countRows(t, store, `SELECT COUNT(*) FROM kindle_send WHERE trigger = 'manual'`); got != 20 {
@@ -89,16 +97,7 @@ func TestKindleSendRepoRecoverRunningOnStartupPrunesAndIsIdempotent(t *testing.T
 	completed := make([]string, kindleSendLimit)
 	for i := range completed {
 		startedAt := base.Add(time.Duration(i) * time.Minute)
-		claimed, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt)
-		if err != nil {
-			t.Fatalf("claim manual send %d: %v", i, err)
-		}
-
-		completed[i] = claimed.Record.ID
-
-		if err := repo.CompleteSend(ctx, claimed.Record.ID, domain.KindleStatusSucceeded, nil, startedAt.Add(30*time.Second)); err != nil {
-			t.Fatalf("complete send %d: %v", i, err)
-		}
+		completed[i] = completeManualSend(t, store, startedAt, startedAt.Add(30*time.Second))
 	}
 
 	// Twenty completed rows plus one running row: recovery turns the running row
@@ -157,19 +156,12 @@ func TestKindleSendRepoPruneKeepsRunningSendWithNewerHistory(t *testing.T) {
 	repo := store.KindleSends()
 	configureManualKindleForTest(t, store)
 
-	page := createReceiptPage(t, store)
+	page := createTestSavedPage(t, store)
 
 	now := time.Date(2024, 5, 1, 8, 0, 0, 0, time.UTC)
 	for i := range kindleSendLimit {
 		future := now.Add(time.Duration(i+1) * time.Minute)
-		claimed, err := repo.ClaimManualSend(ctx, domain.NewID(), future)
-		if err != nil {
-			t.Fatalf("claim seeded send %d: %v", i, err)
-		}
-
-		if err := repo.CompleteSend(ctx, claimed.Record.ID, domain.KindleStatusSucceeded, nil, future.Add(30*time.Second)); err != nil {
-			t.Fatalf("complete seeded send %d: %v", i, err)
-		}
+		completeManualSend(t, store, future, future.Add(30*time.Second))
 	}
 
 	claimed, err := repo.ClaimManualSend(ctx, domain.NewID(), now)

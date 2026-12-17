@@ -124,10 +124,10 @@ it('retries window failures without removing skeleton IDs', async () => {
   vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
     items: pages.slice(0, 21),
   });
-  await state.retryLoad();
+  state.retryLoad();
+  await vi.waitFor(() => expect(state.articleById(ids[0])).not.toBeNull());
   const [first, retry] = vi.mocked(ctx.api.savedPagesApi.byIds).mock.calls;
   expect(retry[0]).toEqual(first[0]);
-  expect(state.articleById(ids[0])).not.toBeNull();
   expect(state.windowError()).toBeNull();
 });
 
@@ -142,14 +142,14 @@ it('retries the order request after a snapshot failure', async () => {
   vi.mocked(ctx.api.savedPagesApi.order).mockResolvedValueOnce(
     savedOrder([], boundary)
   );
-  await state.retryLoad();
+  state.retryLoad();
+  await vi.waitFor(() => expect(state.listBoundary()).toBe(boundary));
   expect(ctx.api.savedPagesApi.order).toHaveBeenNthCalledWith(1, {
     unread: false,
   });
   expect(ctx.api.savedPagesApi.order).toHaveBeenNthCalledWith(2, {
     unread: false,
   });
-  expect(state.listBoundary()).toBe(boundary);
   expect(state.snapshotError()).toBeNull();
 });
 
@@ -169,7 +169,7 @@ it('discards stale content and omissions after a generation change', async () =>
     items: pages.slice(429),
   });
   state.requestWindow({ start: 449, end: 449 });
-  expect(byIds.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  expect(byIds.mock.calls[0]?.[1]?.aborted).toBe(true);
   expect(byIds).toHaveBeenCalledTimes(1);
 
   late.resolve({ items: pages.slice(0, 1) });

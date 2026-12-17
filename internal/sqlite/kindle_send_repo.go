@@ -350,24 +350,14 @@ func (r *KindleSendRepo) CompleteSend(ctx context.Context, sendID string, status
 }
 
 func listUnreadSavedPageRefs(ctx context.Context, tx *sql.Tx) ([]domain.KindleArticleRef, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM saved_page WHERE read = 0 ORDER BY id ASC`)
-	if err != nil {
-		return nil, err
-	}
+	return queryRows(ctx, tx, scanUnreadSavedPageRef, `SELECT id FROM saved_page WHERE read = 0 ORDER BY id ASC`)
+}
 
-	defer closeRows(rows)
+func scanUnreadSavedPageRef(row rowScanner) (domain.KindleArticleRef, error) {
+	ref := domain.KindleArticleRef{IsSavedPage: true}
+	err := row.Scan(&ref.ID)
 
-	refs := []domain.KindleArticleRef{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-
-		refs = append(refs, domain.KindleArticleRef{ID: id, IsSavedPage: true})
-	}
-
-	return refs, rows.Err()
+	return ref, err
 }
 
 func appendUnreadFeedItemRefs(ctx context.Context, tx *sql.Tx, refs []domain.KindleArticleRef) ([]domain.KindleArticleRef, error) {
@@ -380,8 +370,7 @@ func appendUnreadFeedItemRefs(ctx context.Context, tx *sql.Tx, refs []domain.Kin
 		 WHERE fi.read = 0
 		 ORDER BY fo.id IS NULL ASC, fo.name ASC, fo.id ASC, f.title ASC, f.id ASC,
 		   CASE WHEN f.sort_order = ? THEN fi.id END ASC,
-		   CASE WHEN f.sort_order != ? THEN fi.id END DESC`,
-		string(domain.SortOrderOldest),
+		   fi.id DESC`,
 		string(domain.SortOrderOldest),
 	)
 	if err != nil {

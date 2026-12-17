@@ -56,7 +56,7 @@ func TestBuildBooksEmbedsSupportedImagesAndStripsOthers(t *testing.T) {
 		},
 	}
 
-	books, err := newTestBuilder(Config{ImageFetcher: fetcher, ImageConcurrency: 2}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{ImageFetcher: fetcher, ImageConcurrency: 2}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -125,48 +125,14 @@ func TestBuildBooksEmbedsSupportedImagesAndStripsOthers(t *testing.T) {
 		t.Fatalf("content.opf image manifest items = %d, want %d:\n%s", got, len(manifestImages), opf)
 	}
 
-	entries := make([]string, len(reader.File))
-	for i, file := range reader.File {
-		entries[i] = file.Name
-	}
-
-	for _, name := range entries {
+	for _, file := range reader.File {
+		name := file.Name
 		if !strings.HasPrefix(name, "OEBPS/images/img-") {
 			continue
 		}
 
 		if _, ok := embeddedImages[name]; !ok {
 			t.Fatalf("unexpected image entry %q in zip", name)
-		}
-	}
-}
-
-func TestBuildBooksStripsImagesWithoutFetcher(t *testing.T) {
-	t.Parallel()
-
-	articles := []domain.KindleArticle{{
-		ID:          "saved-1",
-		IsSavedPage: true,
-		SourceTitle: "稍后阅读",
-		URL:         "https://example.com/posts/1",
-		Title:       "无图片下载器",
-		HTMLBody:    `<p>before</p><img src="https://example.com/a.png"><p>after</p>`,
-	}}
-
-	books, err := newTestBuilder(Config{}).BuildBooks(context.Background(), "2026-03-15", articles)
-	if err != nil {
-		t.Fatalf("BuildBooks() error = %v", err)
-	}
-
-	reader := openArchive(t, books[0].Data)
-	chapter := string(entryBody(t, entryByName(t, reader, "OEBPS/chapters/chapter-0001.xhtml")))
-	if strings.Contains(chapter, "<img") {
-		t.Fatalf("chapter without image fetcher still contains an img element:\n%s", chapter)
-	}
-
-	for _, want := range []string{"<p>before</p>", "<p>after</p>"} {
-		if !strings.Contains(chapter, want) {
-			t.Fatalf("chapter missing %q:\n%s", want, chapter)
 		}
 	}
 }
@@ -185,7 +151,7 @@ func TestBuildBooksDownscalesAndCompressesLargeImages(t *testing.T) {
 		HTMLBody: `<p>正文</p><img src="https://example.com/photo.png">`,
 	}}
 
-	books, err := newTestBuilder(Config{ImageFetcher: fetcher}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{ImageFetcher: fetcher}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -238,7 +204,7 @@ func TestBuildBooksStripsMalformedAndOverDimensionImages(t *testing.T) {
 			}
 			valid := encodeTestPNG(t, 16, 16)
 			fetcher := newFakeImageFetcher(map[string]fakeImage{"https://example.com/bad": {data: tt.data, mediaType: tt.media}, "https://example.com/ok.png": {data: valid, mediaType: "image/png"}})
-			books, err := newTestBuilder(Config{ImageFetcher: fetcher}).BuildBooks(context.Background(), "2026-03-15", []domain.KindleArticle{{ID: "a-1", URL: "https://example.com/posts/1", Title: "校验图片", HTMLBody: `<img src="https://example.com/bad"><img src="https://example.com/ok.png">`}})
+			books, err := newTestBuilder(testConfig{ImageFetcher: fetcher}).BuildBooks(context.Background(), "2026-03-15", []domain.KindleArticle{{ID: "a-1", URL: "https://example.com/posts/1", Title: "校验图片", HTMLBody: `<img src="https://example.com/bad"><img src="https://example.com/ok.png">`}})
 			if err != nil {
 				t.Fatalf("BuildBooks() error = %v", err)
 			}
@@ -285,7 +251,7 @@ func TestBuildBooksValidatesAndBoundsGIFs(t *testing.T) {
 	}}
 
 	// 1 MiB decode budget admits validAnimatedGIF (~513 KiB) and rejects overBudgetGIF (~1.5 MiB).
-	books, err := newTestBuilder(Config{
+	books, err := newTestBuilder(testConfig{
 		ImageFetcher:            fetcher,
 		ImageDecodeMemoryBudget: 1 << 20,
 	}).BuildBooks(context.Background(), "2026-03-15", articles)

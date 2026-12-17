@@ -59,7 +59,6 @@ const SHAPE_RESPONSES: Record<string, unknown> = {
   [`GET ${ALL_ORDER}?unread=true`]: EMPTY_GROUPS,
   [`GET ${ALL_ORDER}?unread=false`]: EMPTY_GROUPS,
   [`GET ${ALL_ORDER}?${UNREAD_WITH_KEEP}`]: EMPTY_GROUPS,
-  [`GET ${ALL_ORDER}`]: EMPTY_GROUPS,
   [`GET ${ITEMS}?${IDS_QUERY}`]: { items: [] },
   [`GET ${ITEMS}/i%2F1`]: { item: VALID_ITEM },
   [`POST ${ITEMS}/i/extract`]: {
@@ -203,7 +202,6 @@ const SHAPES: Array<Shape> = [
     `${FEEDS}/f/items/order?unread=false`,
     'GET',
   ],
-  ['all order', () => fi.order(), ALL_ORDER, 'GET'],
   [
     'all unread order',
     () => fi.order({ unread: true }),

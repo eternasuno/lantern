@@ -9,8 +9,6 @@ import {
 import { installMediaQuery } from './support/media-query';
 import { makePage, savedOrder, uuid } from './support/state-fixture';
 
-const app = createAppHarness();
-
 let media: ReturnType<typeof installMediaQuery>;
 
 beforeEach(() => {
@@ -18,7 +16,7 @@ beforeEach(() => {
   media = installMediaQuery();
 });
 
-app.installHarnessLifecycle();
+const app = createAppHarness();
 
 const LIST_ROUTE = '/later?all';
 

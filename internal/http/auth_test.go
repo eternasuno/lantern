@@ -62,46 +62,37 @@ func TestLoginSessionLifecycle(t *testing.T) {
 		t.Fatalf("session cookie is not signed: %q", cookie.Value)
 	}
 
-	recorder = h.authed(http.MethodGet, "/api/auth/session", nil)
-	requireStatus(t, recorder, http.StatusOK)
-	decodeBody(t, recorder, &session)
-	if !session.Authenticated {
-		t.Fatal("expected an authenticated session")
-	}
+	requireSession(t, h, cookie, true)
 
 	// A tampered expiry must fail the HMAC check.
 	tampered := *cookie
 	tampered.Value = "9999999999." + strings.SplitN(cookie.Value, ".", 2)[1]
-	req := h.newRequest(http.MethodGet, "/api/auth/session", nil)
-	req.AddCookie(&tampered)
-	recorder = h.do(req)
-	requireStatus(t, recorder, http.StatusOK)
-	decodeBody(t, recorder, &session)
-	if session.Authenticated {
-		t.Fatal("tampered session cookie must not authenticate")
-	}
+	requireSession(t, h, &tampered, false)
 
 	// Signatures are verified with hmac.Equal, so a forged signature fails.
 	forged := *cookie
 	forged.Value = strings.SplitN(cookie.Value, ".", 2)[0] + "." + strings.Repeat("00", 32)
-	req = h.newRequest(http.MethodGet, "/api/auth/session", nil)
-	req.AddCookie(&forged)
-	recorder = h.do(req)
-	requireStatus(t, recorder, http.StatusOK)
-	decodeBody(t, recorder, &session)
-	if session.Authenticated {
-		t.Fatal("forged session signature must not authenticate")
-	}
+	requireSession(t, h, &forged, false)
 
 	// The signed expiry must be enforced against the injected clock.
 	h.clock.Advance(31 * 24 * time.Hour)
-	req = h.newRequest(http.MethodGet, "/api/auth/session", nil)
+	requireSession(t, h, cookie, false)
+}
+
+func requireSession(t *testing.T, h *harness, cookie *http.Cookie, want bool) {
+	t.Helper()
+
+	req := h.newRequest(http.MethodGet, "/api/auth/session", nil)
 	req.AddCookie(cookie)
-	recorder = h.do(req)
+	recorder := h.do(req)
 	requireStatus(t, recorder, http.StatusOK)
+
+	var session struct {
+		Authenticated *bool `json:"authenticated"`
+	}
 	decodeBody(t, recorder, &session)
-	if session.Authenticated {
-		t.Fatal("expired session cookie must not authenticate")
+	if session.Authenticated == nil || *session.Authenticated != want {
+		t.Fatalf("authenticated = %v, want %t", session.Authenticated, want)
 	}
 }
 
@@ -109,11 +100,7 @@ func TestLogoutClearsSessionCookie(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	cookie := h.sessionCookie()
-
-	req := h.newRequest(http.MethodPost, "/api/auth/logout", nil)
-	req.AddCookie(cookie)
-	recorder := h.do(req)
+	recorder := h.authed(http.MethodPost, "/api/auth/logout", nil)
 	requireStatus(t, recorder, http.StatusNoContent)
 
 	cleared := findCookie(t, recorder)

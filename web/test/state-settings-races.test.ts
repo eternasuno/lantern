@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { KindleSends, Settings } from '../src/api';
+import type { KindleSends } from '../src/api';
 import type { SettingsDrafts } from '../src/state';
 
 import { deferResult } from './support/d-state-mocks';
-import { createStateTestContext } from './support/state-fixture';
+import { createStateTestContext, makeSettings } from './support/state-fixture';
 
 const ctx = createStateTestContext();
 const disposers: Array<() => void> = [];
@@ -23,11 +23,6 @@ afterEach(() => {
 
 beforeEach(async () => {
   await ctx.reset();
-});
-
-const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
-  retention: 100,
-  ...overrides,
 });
 
 it('ignores an earlier visit GET resolving after remount and edits', async () => {
@@ -90,10 +85,7 @@ describe('delayed Kindle history after logout', () => {
   it('ignores loadSettings sends resolving after markUnauthenticated', async () => {
     ctx.state.markAuthenticated();
     vi.mocked(ctx.api.settingsApi.get).mockResolvedValueOnce(makeSettings());
-    const sendsSlot = Promise.withResolvers<KindleSends>();
-    vi.mocked(ctx.api.kindleApi.listSends).mockReturnValueOnce(
-      sendsSlot.promise
-    );
+    const sendsSlot = deferResult(ctx.api.kindleApi.listSends);
     const loading = ctx.state.loadSettings();
     await vi.waitFor(() => {
       expect(ctx.api.settingsApi.get).toHaveBeenCalledTimes(1);
@@ -112,10 +104,7 @@ describe('delayed Kindle history after logout', () => {
 
   it('ignores refreshKindleSends resolving after markUnauthenticated', async () => {
     ctx.state.markAuthenticated();
-    const sendsSlot = Promise.withResolvers<KindleSends>();
-    vi.mocked(ctx.api.kindleApi.listSends).mockReturnValueOnce(
-      sendsSlot.promise
-    );
+    const sendsSlot = deferResult(ctx.api.kindleApi.listSends);
     const refreshing = ctx.state.refreshKindleSends();
 
     ctx.state.markUnauthenticated();

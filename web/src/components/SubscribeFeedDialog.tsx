@@ -1,20 +1,20 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
-import type { Feed, Folder } from '../api';
+import type { Folder } from '../api';
 import { t } from '../i18n';
 import { Dialog } from '../ui';
 import { SubscribePreviewForm } from './SubscribePreviewForm';
 import { SubscribeUrlForm } from './SubscribeUrlForm';
-import { previewFeedUrl, subscribeToPreviewed } from './subscribeActions';
+import {
+  previewFeedUrl,
+  type SubscribeOutcomeHandlers,
+  subscribeToPreviewed,
+} from './subscribeActions';
 import { createSubscribeState } from './subscribeState';
 
-interface SubscribeFeedDialogProps {
+interface SubscribeFeedDialogProps extends SubscribeOutcomeHandlers {
   open: boolean;
   folders: ReadonlyArray<Folder>;
-  existingFeeds: ReadonlyArray<Feed>;
-  onClose: () => void;
-  onSubscribed: (feed: Feed) => void;
-  onDuplicateFound: (feed: Feed) => void;
 }
 
 /**
@@ -42,7 +42,6 @@ export function SubscribeFeedDialog(
             url={state.url()}
             error={state.error()}
             busy={state.busy()}
-            previewing={state.previewing()}
             onUrl={state.setUrl}
             onSubmit={() => void previewFeedUrl(state)}
             onCancel={props.onClose}
@@ -56,7 +55,6 @@ export function SubscribeFeedDialog(
             folderId={state.folderId()}
             error={state.error()}
             busy={state.busy()}
-            submitting={state.submitting()}
             onFolder={state.setFolderId}
             onBack={() => {
               state.setPreview(null);

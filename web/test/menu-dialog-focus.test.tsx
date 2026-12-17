@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { button } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
 import { makeFeed } from './support/state-fixture';
 
@@ -8,19 +9,8 @@ beforeEach(() => {
 });
 
 const harness = createAppHarness();
-harness.installHarnessLifecycle();
 
 const feed = makeFeed({ id: 'feed-1', title: 'Example feed' });
-
-const button = (name: string): HTMLButtonElement => {
-  const found = [...document.querySelectorAll('button')].find(
-    (item) =>
-      item.textContent?.trim() === name ||
-      item.getAttribute('aria-label') === name
-  );
-  if (!found) throw new Error(`Missing button ${name}`);
-  return found;
-};
 
 const openFolderDialog = async (): Promise<HTMLButtonElement> => {
   vi.mocked(harness.api.feedsApi.list).mockResolvedValue([feed]);

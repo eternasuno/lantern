@@ -24,7 +24,7 @@ import { ServiceFooter } from './ServiceFooter';
 import {
   controlsDisabled,
   type SettingsDraftProps,
-  statusKey,
+  statusText,
 } from './settingsHelpers';
 
 type ServiceTextDraftKey =
@@ -83,7 +83,6 @@ function BrowserlessFooter(
       onRemoveSecret={() => void removeBrowserlessToken(props.setDrafts)}
       onClear={() => void removeBrowserless(props.setDrafts)}
       pending={savingAction() === 'browserless'}
-      disabled={controlsDisabled()}
     />
   );
 }
@@ -101,7 +100,7 @@ function BrowserlessCard(props: SettingsDraftProps): JSX.Element {
         aside={
           <StatusBadge on={isBrowserlessConfigured()}>
             {t('settings.browserlessStatus', {
-              status: String(t(statusKey(isBrowserlessConfigured()))),
+              status: statusText(isBrowserlessConfigured()),
             })}
           </StatusBadge>
         }
@@ -203,7 +202,7 @@ function SmtpCredentialFields(props: SettingsDraftProps): JSX.Element {
         label={t('settings.smtpPasswordLabel')}
         placeholder={t('settings.smtpPasswordPlaceholder')}
         hint={t('settings.smtpPasswordStatus', {
-          status: String(t(statusKey(settings()?.smtp?.passwordConfigured))),
+          status: statusText(settings()?.smtp?.passwordConfigured),
         })}
         {...bindDraftInput(props, 'smtpPassword')}
       />
@@ -223,7 +222,6 @@ function SmtpFooter(props: Pick<SettingsDraftProps, 'setDrafts'>): JSX.Element {
       onRemoveSecret={() => void removeSmtpPassword(props.setDrafts)}
       onClear={() => void removeSmtp(props.setDrafts)}
       pending={savingAction() === 'smtp'}
-      disabled={controlsDisabled()}
     />
   );
 }
@@ -242,7 +240,7 @@ function SmtpCard(props: SettingsDraftProps): JSX.Element {
         aside={
           <StatusBadge on={isSmtpConfigured()}>
             {t('settings.smtpStatus', {
-              status: String(t(statusKey(isSmtpConfigured()))),
+              status: statusText(isSmtpConfigured()),
             })}
           </StatusBadge>
         }

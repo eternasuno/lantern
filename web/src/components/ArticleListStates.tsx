@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 import { t } from '../i18n';
-import { buildLibraryUrl, type LibraryScope, retryLoad } from '../state';
+import { retryLoad } from '../state';
 import { Button, Icon } from '../ui';
 import { ArticleRowSkeleton, SKELETON_HEIGHT } from './ArticleListBody';
 import type { EmptyCopy } from './articleListScope';
@@ -28,7 +28,7 @@ export function ArticleListError(props: { compact?: boolean }): JSX.Element {
           </p>
         </Show>
       </div>
-      <Button variant="secondary" size="sm" onClick={() => void retryLoad()}>
+      <Button variant="secondary" size="sm" onClick={retryLoad}>
         {t('common.retry')}
       </Button>
     </div>
@@ -60,53 +60,10 @@ export function ArticleListLoading(props: {
   );
 }
 
-interface ArticleListEmptyProps {
-  scope: LibraryScope;
-  unreadOnly: boolean;
-  copy: EmptyCopy;
-  onNavigate: (url: string) => void;
-}
-
-/** `LIB-EMPTY-1`: an unread filter with no rows offers the unfiltered list. */
-export function ArticleListEmpty(props: ArticleListEmptyProps): JSX.Element {
+export function ArticleListEmpty(props: { copy: EmptyCopy }): JSX.Element {
   return (
     <div class="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center">
       <Icon name="inbox" size={40} class="mb-1 opacity-30" />
-      <Show
-        when={props.unreadOnly}
-        fallback={<ScopeEmptyCopy copy={props.copy} />}
-      >
-        <UnreadEmptyCopy scope={props.scope} onNavigate={props.onNavigate} />
-      </Show>
-    </div>
-  );
-}
-
-function UnreadEmptyCopy(props: {
-  scope: LibraryScope;
-  onNavigate: (url: string) => void;
-}): JSX.Element {
-  return (
-    <>
-      <p class="text-base font-medium">{t('library.unreadEmptyTitle')}</p>
-      <p class="text-sm text-base-content/60">{t('library.unreadEmptyHint')}</p>
-      <Button
-        variant="secondary"
-        size="sm"
-        class="mt-2"
-        onClick={() =>
-          props.onNavigate(buildLibraryUrl(props.scope, { unreadOnly: false }))
-        }
-      >
-        {t('library.viewAllArticles')}
-      </Button>
-    </>
-  );
-}
-
-function ScopeEmptyCopy(props: { copy: EmptyCopy }): JSX.Element {
-  return (
-    <>
       <p class="text-base font-medium">{props.copy.title}</p>
       <p class="text-sm text-base-content/60">{props.copy.hint}</p>
       <Show when={props.copy.action}>
@@ -121,6 +78,6 @@ function ScopeEmptyCopy(props: { copy: EmptyCopy }): JSX.Element {
           </Button>
         )}
       </Show>
-    </>
+    </div>
   );
 }

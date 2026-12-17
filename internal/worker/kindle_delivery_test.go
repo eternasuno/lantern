@@ -24,11 +24,7 @@ func TestRunJobEmptyUnreadSucceedsWithoutMail(t *testing.T) {
 		Now:         func() time.Time { return now },
 	})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
+	runManualSend(t, sender)
 
 	if builder.callCount() != 0 {
 		t.Fatalf("BuildBooks calls = %d, want 0", builder.callCount())
@@ -92,11 +88,7 @@ func TestRunJobFailures(t *testing.T) {
 				Now:         func() time.Time { return now },
 			})
 
-			if _, err := sender.EnqueueManual(context.Background()); err != nil {
-				t.Fatalf("EnqueueManual() error = %v", err)
-			}
-
-			sender.Wait()
+			runManualSend(t, sender)
 
 			completed := sends.completedList()
 			if len(completed) != 1 {
@@ -152,11 +144,7 @@ func TestRunJobStopsAfterMailFailure(t *testing.T) {
 		Now:         func() time.Time { return now },
 	})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
+	runManualSend(t, sender)
 
 	if mailCalls != 2 {
 		t.Fatalf("SendEPUB calls = %d, want 2", mailCalls)

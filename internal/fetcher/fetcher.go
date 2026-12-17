@@ -145,12 +145,13 @@ func (c *Client) FetchImage(ctx context.Context, rawURL string) (data []byte, me
 		return nil, "", errEmptyResponseBody
 	}
 
-	detected, ok := detectImageType(result.body)
-	if !ok {
+	mediaType = http.DetectContentType(result.body)
+	switch mediaType {
+	case "image/jpeg", "image/png", "image/gif":
+		return result.body, mediaType, nil
+	default:
 		return nil, "", errUnsupportedImage
 	}
-
-	return result.body, detected, nil
 }
 
 func browserlessBudget(ctx context.Context) (time.Duration, bool) {
@@ -335,16 +336,6 @@ func newRequest(ctx context.Context, target domain.NormalizedURL) (*http.Request
 	}
 
 	return req, nil
-}
-
-func detectImageType(data []byte) (mediaType string, ok bool) {
-	mediaType = http.DetectContentType(data)
-	switch mediaType {
-	case "image/jpeg", "image/png", "image/gif":
-		return mediaType, true
-	default:
-		return "", false
-	}
 }
 
 type sanitizedMessageError struct {

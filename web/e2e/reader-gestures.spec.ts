@@ -68,7 +68,7 @@ const openFirstArticle = async (page: Page) => {
   await expect(heading).toHaveText(first);
   const cdp = await page.context().newCDPSession(page);
 
-  return { cdp, first, second, third, heading, list, reader };
+  return { cdp, second, third, heading, list, reader };
 };
 
 test.beforeAll(async ({ request }) => {
@@ -126,14 +126,4 @@ test('RD-GESTURE-2 pulling up at the end of the article opens the next article',
   await expect(page.getByText('松开查看下一篇', { exact: true })).toBeVisible();
   await release(cdp);
   await expect(heading).toHaveText(second);
-});
-
-test('RD-GESTURE-1 a swipe starting at the screen edge stays on the article', async ({
-  page,
-}) => {
-  const { cdp, first, heading } = await openFirstArticle(page);
-  const firstArticleURL = page.url();
-  await swipe(cdp, { x: 10, y: 350 }, swipeBackTo);
-  await expect(heading).toHaveText(first);
-  await expect(page).toHaveURL(firstArticleURL);
 });

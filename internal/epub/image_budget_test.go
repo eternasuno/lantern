@@ -51,7 +51,7 @@ func TestImageOptimizationHoldsDecodeBudgetUntilEncodingFinishes(t *testing.T) {
 			return encodeDownscaledJPEG(src, width, height)
 		}
 
-		builder := newTestBuilder(Config{})
+		builder := newTestBuilder(testConfig{})
 		if img := builder.optimizeOrKeepImage(t.Context(), data, pngFormat, cfg, budget, encode); !img.valid() {
 			t.Fatal("image preparation returned no image")
 		}
@@ -284,7 +284,8 @@ func TestBuildBooksChargesInterlacedPNGAgainstDecodeBudget(t *testing.T) {
 				fetch[url] = fakeImage{data: imgs[name], mediaType: "image/png"}
 				body.WriteString(`<img alt="` + name + `" src="` + url + `">`)
 			}
-			books, err := newTestBuilder(Config{ImageFetcher: newFakeImageFetcher(fetch), ImageDecodeMemoryBudget: tt.budget}).BuildBooks(context.Background(), "2026-03-15", []domain.KindleArticle{{ID: "article-1", URL: "https://example.com/posts/1", Title: "位深", HTMLBody: body.String()}})
+
+			books, err := newTestBuilder(testConfig{ImageFetcher: newFakeImageFetcher(fetch), ImageDecodeMemoryBudget: tt.budget}).BuildBooks(context.Background(), "2026-03-15", []domain.KindleArticle{{ID: "article-1", URL: "https://example.com/posts/1", Title: "位深", HTMLBody: body.String()}})
 			if err != nil {
 				t.Fatalf("BuildBooks() error = %v", err)
 			}
@@ -330,7 +331,7 @@ func TestBuildBooksRejectsSmallJPEGExceedingDecodeBudget(t *testing.T) {
 		HTMLBody: `<p>正文</p><img src="https://example.com/big-decode.jpg"><img src="https://example.com/tiny.png">`,
 	}}
 
-	books, err := newTestBuilder(Config{
+	books, err := newTestBuilder(testConfig{
 		ImageFetcher:            fetcher,
 		ImageDecodeMemoryBudget: 640 << 10,
 	}).BuildBooks(context.Background(), "2026-03-15", articles)

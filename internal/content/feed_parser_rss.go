@@ -19,25 +19,22 @@ func (p *Parser) parseRSSFeed(payload []byte, base *url.URL, root string, budget
 	}
 
 	isRDF := strings.EqualFold(root, "RDF") || feed.Version == "1.0"
-	title := feedTitle(rssTitle(feed.Title, feed.DublinCoreExt), base)
-	description := optionalText(feed.Description)
-
-	if err := consumeFeedHeader(title, description, budget); err != nil {
-		return domain.ParsedFeed{}, err
-	}
-
-	entries, err := p.parseRSSItems(feed.Items, base, isRDF, budget)
+	parsed, err := buildFeedHeader(rssTitle(feed.Title, feed.DublinCoreExt), feed.Description, base, budget)
 	if err != nil {
 		return domain.ParsedFeed{}, err
 	}
 
-	return domain.ParsedFeed{
-		Title:       title,
-		Description: description,
-		SiteURL:     feedURLCandidate(base, feed.Link),
-		IconURL:     feedURLCandidate(base, rssFeedIcon(feed)),
-		Entries:     entries,
-	}, nil
+	parsed.Entries, err = p.parseRSSItems(feed.Items, base, isRDF, budget)
+	if err != nil {
+		return domain.ParsedFeed{}, err
+	}
+
+	parsed.SiteURL = feedURLCandidate(base, feed.Link)
+	if feed.Image != nil {
+		parsed.IconURL = feedURLCandidate(base, feed.Image.URL)
+	}
+
+	return parsed, nil
 }
 
 func (p *Parser) parseRSSItems(
@@ -55,7 +52,9 @@ func (p *Parser) parseRSSItems(
 
 		guid, entryURL := rssEntryGUIDAndURL(base, item)
 
-		entry, keep, err := p.buildBudgetedEntry(
+		var err error
+		entries, err = p.appendBudgetedEntry(
+			entries,
 			guid,
 			entryURL,
 			base,
@@ -67,10 +66,6 @@ func (p *Parser) parseRSSItems(
 		)
 		if err != nil {
 			return nil, err
-		}
-
-		if keep {
-			entries = append(entries, entry)
 		}
 	}
 
@@ -114,12 +109,4 @@ func rssTitle(title string, dublinCore *ext.DublinCoreExtension) string {
 	}
 
 	return ""
-}
-
-func rssFeedIcon(feed *rss.Feed) string {
-	if feed.Image == nil {
-		return ""
-	}
-
-	return feed.Image.URL
 }
