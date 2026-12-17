@@ -31,6 +31,11 @@ interface LoadedLibraryOptions {
   saved?: number;
 }
 
+export const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
+  retention: 100,
+  ...overrides,
+});
+
 export const makeKindleSettings = (
   overrides: Partial<Settings> = {}
 ): Settings => ({
@@ -223,11 +228,30 @@ const loadFreshModules = async () => {
   return { api, solid, i18n, ui, state };
 };
 
+type SidebarApi = Pick<
+  Awaited<ReturnType<typeof loadApi>>,
+  'feedsApi' | 'foldersApi' | 'savedPagesApi'
+>;
+
+export const mockSidebar = (
+  api: SidebarApi,
+  saved = 0,
+  boundary = uuid(2)
+): void => {
+  vi.mocked(api.feedsApi.list).mockResolvedValue([]);
+  vi.mocked(api.foldersApi.list).mockResolvedValue([]);
+  vi.mocked(api.feedsApi.unreadCounts).mockResolvedValue({
+    items: [],
+    boundary,
+  });
+  vi.mocked(api.savedPagesApi.unreadCount).mockResolvedValue({
+    count: saved,
+    boundary,
+  });
+};
+
 export const queueSidebar = (
-  api: Pick<
-    Awaited<ReturnType<typeof loadApi>>,
-    'feedsApi' | 'foldersApi' | 'savedPagesApi'
-  >,
+  api: SidebarApi,
   boundary: string,
   options: SidebarSnapshotOptions = {}
 ): void => {

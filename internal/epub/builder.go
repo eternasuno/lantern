@@ -1,7 +1,6 @@
 package epub
 
 import (
-	"cmp"
 	"context"
 	"time"
 
@@ -17,15 +16,9 @@ const (
 )
 
 type Config struct {
-	ImageFetcher            domain.ImageFetcher
-	Now                     domain.Clock
-	MaxEPUBBytes            int
-	MaxBookImageBytes       int64
-	MaxJobSpoolBytes        int64
-	SpoolDir                string
-	ImageConcurrency        int
-	ImagePrepTimeout        time.Duration
-	ImageDecodeMemoryBudget int64
+	ImageFetcher domain.ImageFetcher
+	Now          domain.Clock
+	SpoolDir     string
 }
 
 type Builder struct {
@@ -45,13 +38,13 @@ func NewBuilder(cfg Config) *Builder {
 	return &Builder{
 		imageFetcher:       cfg.ImageFetcher,
 		now:                cfg.Now,
-		maxEPUBBytes:       cmp.Or(cfg.MaxEPUBBytes, domain.MaxKindleEPUBBytes),
-		maxBookImageBytes:  cmp.Or(cfg.MaxBookImageBytes, defaultMaxBookImageBytes),
-		maxJobSpoolBytes:   cmp.Or(cfg.MaxJobSpoolBytes, defaultMaxJobSpoolBytes),
+		maxEPUBBytes:       domain.MaxKindleEPUBBytes,
+		maxBookImageBytes:  defaultMaxBookImageBytes,
+		maxJobSpoolBytes:   defaultMaxJobSpoolBytes,
 		spool:              dirSpool{dir: cfg.SpoolDir},
-		imageConcurrency:   cmp.Or(cfg.ImageConcurrency, defaultImageConcurrency),
-		imagePrepTimeout:   cmp.Or(cfg.ImagePrepTimeout, defaultImagePrepTimeout),
-		decodeMemoryBudget: cmp.Or(cfg.ImageDecodeMemoryBudget, defaultDecodeMemoryBudget),
+		imageConcurrency:   defaultImageConcurrency,
+		imagePrepTimeout:   defaultImagePrepTimeout,
+		decodeMemoryBudget: defaultDecodeMemoryBudget,
 		coverImage:         coverJPEG,
 	}
 }

@@ -12,16 +12,13 @@ import { errorCodeOf, feedItemsApi, savedPagesApi } from '../api';
 import { isCurrent } from './library-snapshot';
 import type { LibraryArticle, RecordSnapshot } from './library-store';
 import * as store from './library-store';
-import type { LibraryScope } from './scope';
 
 type RenderedRange = { start: number; end: number };
-
-type WindowRequest = { controller: AbortController; task?: Promise<void> };
 
 const WINDOW_PADDING = 20;
 const CONTENT_BATCH_SIZE = 200;
 let desiredRange: RenderedRange | null = null;
-let windowRequest: WindowRequest | null = null;
+let windowController: AbortController | null = null;
 let refreshVersion = 0;
 
 const expandedWindow = (range: RenderedRange | null): RenderedRange | null => {
@@ -64,7 +61,7 @@ const applyWindowBatch = (
 };
 
 const loadWindowBatch = async (
-  scope: LibraryScope,
+  kind: LibraryArticle['kind'],
   ids: Array<string>,
   generation: number,
   signal: AbortSignal
@@ -72,15 +69,15 @@ const loadWindowBatch = async (
   const version = refreshVersion;
   const boundary = store.listBoundary();
   const snapshot = store.recordSnapshot();
-  const { items } = await (scope.kind === 'later'
-    ? savedPagesApi.byIds(ids, { signal })
-    : feedItemsApi.byIds(ids, { signal }));
+  const { items } = await (kind === 'later'
+    ? savedPagesApi.byIds(ids, signal)
+    : feedItemsApi.byIds(ids, signal));
   if (!isCurrent(generation)) return;
 
   applyWindowBatch(
     ids,
     items,
-    store.articleKindOf(scope),
+    kind,
     snapshot,
     version !== refreshVersion,
     boundary
@@ -102,13 +99,14 @@ const nextBatch = (
 };
 
 const fetchBatch = async (
-  scope: LibraryScope,
+  kind: LibraryArticle['kind'],
   ids: Array<string>,
   generation: number,
   signal: AbortSignal
 ): Promise<string | null> => {
   try {
-    await loadWindowBatch(scope, ids, generation, signal);
+    await loadWindowBatch(kind, ids, generation, signal);
+
     return null;
   } catch (error) {
     return errorCodeOf(error);
@@ -128,7 +126,7 @@ const isWindowFailure = (
 
 const runWindow = async (controller: AbortController): Promise<void> => {
   const generation = store.requestState.generation;
-  const scope = store.activeScope();
+  const kind = store.articleKindOf(store.activeScope());
   const processed = new Set<string>();
   let range = desiredRange;
   let version = refreshVersion;
@@ -143,17 +141,19 @@ const runWindow = async (controller: AbortController): Promise<void> => {
       const ids = nextBatch(range, processed);
       if (ids.length === 0) {
         store.setWindowError(null);
+
         return;
       }
 
       const failure = await fetchBatch(
-        scope,
+        kind,
         ids,
         generation,
         controller.signal
       );
       if (isWindowFailure(failure, range, version, generation)) {
         store.setWindowError(failure);
+
         return;
       }
 
@@ -162,7 +162,7 @@ const runWindow = async (controller: AbortController): Promise<void> => {
       });
     }
   } finally {
-    windowRequest = null;
+    windowController = null;
     flush();
     if (!isCurrent(generation)) startWindow();
   }
@@ -170,17 +170,15 @@ const runWindow = async (controller: AbortController): Promise<void> => {
 
 export const startWindow = (): void => {
   if (
-    windowRequest !== null ||
+    windowController !== null ||
     store.listBoundary() === null ||
     expandedWindow(desiredRange) === null
   )
     return;
 
-  const request: WindowRequest = {
-    controller: new AbortController(),
-  };
-  windowRequest = request;
-  request.task = runWindow(request.controller);
+  const controller = new AbortController();
+  windowController = controller;
+  void runWindow(controller);
 };
 
 export const requestWindow = (range: RenderedRange): void => {
@@ -199,16 +197,15 @@ export const refreshWindow = (): void => {
 
 /** Aborts the in-flight content request and keeps the desired range for the next request. */
 export const abortWindow = (): void => {
-  windowRequest?.controller.abort();
+  windowController?.abort();
 };
 
 export const resetWindow = (): void => {
   desiredRange = null;
-  windowRequest?.controller.abort();
+  windowController?.abort();
 };
 
-export const retryWindow = async (): Promise<void> => {
+export const retryWindow = (): void => {
   store.setWindowError(null);
   startWindow();
-  await windowRequest?.task;
 };

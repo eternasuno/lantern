@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { button } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
 import { makeFeed } from './support/state-fixture';
 
 const harness = createAppHarness();
-harness.installHarnessLifecycle();
 
 const feeds = ['A', 'B'].map((id) => makeFeed({ id }));
 
@@ -12,19 +12,6 @@ beforeEach(() => {
     HTMLElement.prototype.showPopover = () => undefined;
   vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
-
-const button = (
-  name: string,
-  root: ParentNode = document
-): HTMLButtonElement => {
-  const found = [...root.querySelectorAll('button')].find(
-    (item) =>
-      item.textContent?.trim() === name ||
-      item.getAttribute('aria-label') === name
-  );
-  if (!found) throw new Error(`Missing button ${name}`);
-  return found;
-};
 
 const setup = async (path: string) => {
   const { feedsApi } = harness.api;

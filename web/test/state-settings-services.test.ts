@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Settings, SmtpSettingsView } from '../src/api';
+import type { SmtpSettingsView } from '../src/api';
 import { createSettingsDraftFixture } from './support/settings-draft-fixture';
+import { makeSettings } from './support/state-fixture';
 
 const SMTP_REQ = {
   senderEmail: 'sender@example.com',
@@ -13,11 +14,6 @@ const SMTP_VIEW: SmtpSettingsView = {
   ...SMTP_REQ,
   passwordConfigured: true,
 };
-
-const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
-  retention: 100,
-  ...overrides,
-});
 
 const fixture = createSettingsDraftFixture(makeSettings);
 const { ctx, load, edit: patchDrafts } = fixture;

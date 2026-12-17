@@ -175,7 +175,7 @@ func applyFeedSync(ctx context.Context, tx *sql.Tx, feedID string, meta domain.F
 		return err
 	}
 
-	plan := domain.PlanFeedSync(entries, storedRefs, retention, domain.NewID)
+	plan := domain.PlanFeedSync(entries, storedRefs, retention)
 	if err := updateFeedSyncMeta(ctx, tx, feedID, meta); err != nil {
 		return err
 	}

@@ -38,29 +38,24 @@ func (p *packer) fitAndCommitPlan(
 		return false, 0, err
 	}
 
-	estimate := estimateBookSize(book, plan)
-	if estimate <= maxBytes-measurementMargin(maxBytes) {
-		if err := p.commitCandidate(book, article, plan, 0); err != nil {
-			return false, 0, err
+	var measured int64
+	if estimateBookSize(book, plan) > maxBytes-measurementMargin(maxBytes) {
+		var err error
+		measured, err = p.measureCandidate(ctx, book, plan, maxBytes)
+		if errors.Is(err, errArchiveTooLarge) {
+			return false, measured, nil
 		}
 
-		return true, estimate, nil
-	}
-
-	measured, err := p.measureCandidate(ctx, book, plan, maxBytes)
-	if errors.Is(err, errArchiveTooLarge) {
-		return false, measured, nil
-	}
-
-	if err != nil {
-		return false, 0, err
+		if err != nil {
+			return false, 0, err
+		}
 	}
 
 	if err := p.commitCandidate(book, article, plan, measured); err != nil {
 		return false, 0, err
 	}
 
-	return true, measured, nil
+	return true, 0, nil
 }
 
 func estimateBookSize(book *draftBook, plan *candidatePlan) int64 {
@@ -99,7 +94,7 @@ func (p *packer) measureCandidate(
 
 func (p *packer) prepareCandidateImages(ctx context.Context, book *draftBook, cand *preparedCandidate) error {
 	remaining := p.builder.maxBookImageBytes - book.imageBytesUsed
-	if p.builder.imageFetcher == nil || remaining <= 0 {
+	if remaining <= 0 {
 		return ctx.Err()
 	}
 

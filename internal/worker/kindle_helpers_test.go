@@ -17,7 +17,6 @@ type acceptedBook struct {
 }
 
 type completedSend struct {
-	sendID      string
 	status      domain.KindleStatus
 	errSummary  *string
 	finishedAt  time.Time
@@ -240,7 +239,6 @@ func (r *fakeKindleSendRepository) CompleteSend(ctx context.Context, sendID stri
 
 	_, hasDeadline := ctx.Deadline()
 	r.completed = append(r.completed, completedSend{
-		sendID:      sendID,
 		status:      status,
 		errSummary:  errSummary,
 		finishedAt:  finishedAt,

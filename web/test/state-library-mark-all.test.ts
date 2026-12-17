@@ -1,12 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
-import { loadLater, mockSidebar } from './support/mark-all-mocks';
+import { loadLater } from './support/mark-all-mocks';
 import {
   createStateTestContext,
   feedOrder,
   makeFeed,
   makeItem,
   makePage,
+  mockSidebar,
   mountTestWindow,
   requireArticle,
   uuid,

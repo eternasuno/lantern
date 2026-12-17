@@ -11,7 +11,12 @@ import * as state from '../src/state';
 import { mountLiveList } from '../src/state/library-live';
 import { mountSidebarRefresh } from '../src/state/sidebar-refresh';
 import { mount, setupInteractions } from './support/list-helpers';
-import { makePage, savedOrder, uuid } from './support/state-fixture';
+import {
+  makePage,
+  mockSidebar,
+  savedOrder,
+  uuid,
+} from './support/state-fixture';
 import { installResizeObserver } from './support/virtual-helpers';
 
 const scope = { kind: 'later' } as const;
@@ -79,13 +84,7 @@ const mockListResponses = () => {
   byIds.mockImplementation(async (ids) => ({
     items: ids.flatMap((id) => pages.get(id) ?? []),
   }));
-  vi.mocked(feedsApi.list).mockResolvedValue([]);
-  vi.mocked(foldersApi.list).mockResolvedValue([]);
-  vi.mocked(feedsApi.unreadCounts).mockResolvedValue({ items: [], boundary });
-  vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
-    count: 0,
-    boundary,
-  });
+  mockSidebar({ feedsApi, foldersApi, savedPagesApi }, 0, boundary);
 
   return {
     anchor: initial[20],

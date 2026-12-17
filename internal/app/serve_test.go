@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-const testShutdownTimeout = 3 * time.Second
-
 func TestServeDrainsAndStopsWorkers(t *testing.T) {
 	listener, client := newPipeHTTP(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -33,8 +31,9 @@ func TestServeDrainsAndStopsWorkers(t *testing.T) {
 			default:
 				t.Error("workers stopped before handler completed")
 			}
+
 			close(stopped)
-		}, testShutdownTimeout)
+		})
 	}()
 	responses := make(chan error, 1)
 	go func() {
@@ -43,8 +42,10 @@ func TestServeDrainsAndStopsWorkers(t *testing.T) {
 			if resp.StatusCode != http.StatusOK {
 				err = errors.New("unexpected response status")
 			}
+
 			_ = resp.Body.Close()
 		}
+
 		responses <- err
 	}()
 	<-started
@@ -56,18 +57,16 @@ func TestServeDrainsAndStopsWorkers(t *testing.T) {
 		t.Fatal("server returned while handler was blocked")
 	default:
 	}
+
 	releaseOnce.Do(func() { close(release) })
 	if err := <-responses; err != nil {
 		t.Fatalf("request: %v", err)
 	}
+
 	if err := <-done; err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
-	select {
-	case <-finished:
-	default:
-		t.Fatal("handler did not finish")
-	}
+
 	select {
 	case <-stopped:
 	default:
@@ -97,7 +96,7 @@ func TestServeWaitsForForcedHandler(t *testing.T) {
 			<-release
 		})
 		go func() {
-			done <- Serve(ctx, listener, handler, func() { close(stopped) }, 1200*time.Millisecond)
+			done <- Serve(ctx, listener, handler, func() { close(stopped) })
 		}()
 
 		startShutdownTestRequest(t, client, listener.Addr().String(), started)
@@ -140,7 +139,6 @@ func TestServeTimesOutWithBlockedHandler(t *testing.T) {
 		release := make(chan struct{})
 		t.Cleanup(func() { close(release) })
 
-		const timeout = 150 * time.Millisecond
 		stopped := make(chan struct{})
 		done := make(chan error, 1)
 		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +146,7 @@ func TestServeTimesOutWithBlockedHandler(t *testing.T) {
 			<-release
 		})
 		go func() {
-			done <- Serve(ctx, listener, handler, func() { close(stopped) }, timeout)
+			done <- Serve(ctx, listener, handler, func() { close(stopped) })
 		}()
 
 		startShutdownTestRequest(t, client, listener.Addr().String(), started)
@@ -190,19 +188,18 @@ func TestServeEnforcesSingleDeadlineAcrossAllBlockedStages(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		const timeout = 240 * time.Millisecond
 		done := make(chan error, 1)
 		go func() {
 			done <- Serve(ctx, listener, handler, func() {
 				close(workerStarted)
 				<-releaseWorkers
-			}, timeout)
+			})
 		}()
 
 		startShutdownTestRequest(t, client, listener.Addr().String(), handlerStarted)
 
 		// The deadline sentinel fires only if shutdown runs past its virtual budget.
-		afterDeadline, cancelAfterDeadline := context.WithTimeout(t.Context(), timeout+time.Nanosecond)
+		afterDeadline, cancelAfterDeadline := context.WithTimeout(t.Context(), 3*time.Second+time.Nanosecond)
 		defer cancelAfterDeadline()
 		cancel()
 

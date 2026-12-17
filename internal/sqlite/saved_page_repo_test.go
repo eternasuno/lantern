@@ -108,17 +108,7 @@ func TestSavedPageReadMarking(t *testing.T) {
 
 	pages := make([]domain.SavedPage, 5)
 	for i := range pages {
-		created, err := store.SavedPages().Create(ctx, domain.SavedPage{
-			ID:      domain.NewID(),
-			URL:     mustURL(t, "https://example.com/pages/"+domain.NewID()),
-			Title:   fmt.Sprintf("Page %d", i),
-			Content: "<p>body</p>",
-		})
-		if err != nil {
-			t.Fatalf("create saved page: %v", err)
-		}
-
-		pages[i] = created
+		pages[i] = createTestSavedPage(t, store)
 	}
 
 	if err := store.SavedPages().SetRead(ctx, pages[1].ID, true); err != nil {
@@ -137,14 +127,7 @@ func TestSavedPageReadMarking(t *testing.T) {
 		t.Fatalf("mark saved page ids read: %v", err)
 	}
 
-	unread, err := store.SavedPages().Snapshot(ctx, domain.SnapshotParams{Unread: true, Boundary: maxTestBoundary})
-	if err != nil {
-		t.Fatalf("list unread saved pages: %v", err)
-	}
-
-	if !slices.Equal(unread, []string{pages[1].ID, pages[0].ID}) {
-		t.Fatalf("unread saved page ids = %v", unread)
-	}
+	assertSavedPageSnapshot(t, store.SavedPages(), domain.SnapshotParams{Unread: true, Boundary: maxTestBoundary}, []string{pages[1].ID, pages[0].ID})
 
 	if err := store.SavedPages().Delete(ctx, pages[0].ID); err != nil {
 		t.Fatalf("delete saved page: %v", err)

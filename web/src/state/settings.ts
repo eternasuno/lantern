@@ -96,10 +96,6 @@ const smtpDirty = (
   );
 };
 
-const servicesDirty = (drafts: SettingsDrafts, loaded: Settings): boolean =>
-  browserlessDirty(drafts, loaded.browserless) ||
-  smtpDirty(drafts, loaded.smtp);
-
 /** The schedule time and timezone only count while scheduled sending is enabled. */
 const kindleDirty = (
   drafts: SettingsDrafts,
@@ -136,19 +132,24 @@ export const isSectionDirty = (
     case 'kindle':
       return kindleDirty(drafts, loaded.kindle);
     case 'services':
-      return servicesDirty(drafts, loaded);
+      return (
+        browserlessDirty(drafts, loaded.browserless) ||
+        smtpDirty(drafts, loaded.smtp)
+      );
     case 'api':
       return false;
   }
 };
 
-export const hasAnyUnsavedChanges = (
-  drafts: SettingsDrafts,
-  loaded: Settings | null = settings()
-): boolean =>
-  isSectionDirty('articles', drafts, loaded) ||
-  isSectionDirty('kindle', drafts, loaded) ||
-  isSectionDirty('services', drafts, loaded);
+export const hasAnyUnsavedChanges = (drafts: SettingsDrafts): boolean => {
+  const loaded = settings();
+
+  return (
+    isSectionDirty('articles', drafts, loaded) ||
+    isSectionDirty('kindle', drafts, loaded) ||
+    isSectionDirty('services', drafts, loaded)
+  );
+};
 
 export const isSaving = (): boolean => savingAction() !== null;
 

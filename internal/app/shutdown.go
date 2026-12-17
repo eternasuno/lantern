@@ -9,23 +9,25 @@ import (
 	"time"
 )
 
+const shutdownTimeout = 3 * time.Second
+
 var errShutdownDeadline = errors.New("shutdown deadline exceeded")
 
-func shutdownAll(server *http.Server, tracker *handlerTracker, stopWorkers func(), timeout time.Duration) error {
-	rootCtx, cancelRoot := context.WithTimeout(context.Background(), timeout)
+func shutdownAll(server *http.Server, tracker *handlerTracker, stopWorkers func()) error {
+	rootCtx, cancelRoot := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancelRoot()
 
 	// Anchor each phase to shutdown start, including phases created after a drain.
 	rootDeadline, _ := rootCtx.Deadline()
-	start := rootDeadline.Add(-timeout)
+	start := rootDeadline.Add(-shutdownTimeout)
 
-	httpCtx, cancelHTTP := context.WithDeadline(rootCtx, start.Add(timeout/2))
+	httpCtx, cancelHTTP := context.WithDeadline(rootCtx, start.Add(shutdownTimeout/2))
 	defer cancelHTTP()
 
 	shutdownErr := drainHTTPServer(httpCtx, server)
 	tracker.closeAdmission()
 
-	handlerCtx, cancelHandler := context.WithDeadline(rootCtx, start.Add(timeout*2/3))
+	handlerCtx, cancelHandler := context.WithDeadline(rootCtx, start.Add(shutdownTimeout*2/3))
 	defer cancelHandler()
 
 	handlerErr := tracker.wait(handlerCtx)

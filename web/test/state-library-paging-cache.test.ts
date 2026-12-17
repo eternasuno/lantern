@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
 import { queueFeedBatches } from './support/library-api-mocks';
-import { loadThousandRecords } from './support/library-records';
+import { requestOverflowRecord } from './support/library-records';
 import {
   createStateTestContext,
   feedOrder,
@@ -76,26 +76,13 @@ it('retires a settled read pin even while an older GET remains in flight', async
   const { state } = ctx;
   const { hasActiveEntry } = await import('../src/state/read-sync-state');
   const { queueIdle } = await import('../src/state/read-sync');
-  const items = Array.from({ length: 1001 }, (_, index) =>
-    makeItem({ id: uuid(index + 1), feedId: uuid(2001) })
-  );
-  const first = items[0].id;
-  const last = items[1000].id;
-  await loadThousandRecords(ctx, items);
-
-  const get = deferResult(ctx.api.feedItemsApi.byIds);
-  state.requestWindow({ start: 1000, end: 1000 });
-  expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
-    6,
-    [last],
-    expect.anything()
-  );
+  const { items, first, last, pending } = await requestOverflowRecord(ctx);
   vi.mocked(ctx.api.feedItemsApi.setRead).mockResolvedValueOnce(undefined);
   await state.toggleArticleRead(requireArticle(state, first), true);
   await vi.waitFor(() => expect(queueIdle()).toBe(true));
   expect(hasActiveEntry(first)).toBe(false);
 
-  get.resolve({ items: [items[1000]] });
+  pending.resolve({ items: [items[1000]] });
   await vi.waitFor(() => expect(state.articleById(last)).not.toBeNull());
   expect(items.filter(({ id }) => state.articleById(id) !== null)).toHaveLength(
     1000

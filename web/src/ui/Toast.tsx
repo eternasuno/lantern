@@ -31,10 +31,7 @@ const clearTimer = () => {
  * Shows a toast, replacing any visible one and resetting the auto-dismiss timer.
  * `LIB-TOAST-1`: at most one toast is visible at a time.
  */
-export function showToast(
-  message: string,
-  variant: ToastVariant = 'info'
-): void {
+export function showToast(message: string, variant: ToastVariant): void {
   clearTimer();
   activeToast = { message, variant };
   notify();

@@ -180,14 +180,14 @@ describe('external AbortSignal', () => {
     fetchMock.mockImplementation(stalledFetch);
 
     const settled = captureError(
-      savedPagesApi.byIds(['019363b8-0000-7000-8000-000000000000'], {
-        signal: controller.signal,
-        timeoutMs: 1_000,
-      })
+      savedPagesApi.byIds(
+        ['019363b8-0000-7000-8000-000000000000'],
+        controller.signal
+      )
     );
 
     controller.abort();
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(DEFAULT_TIMEOUT_MS);
 
     const error = await settled;
     expect(error).toMatchObject({ name: 'AbortError' });

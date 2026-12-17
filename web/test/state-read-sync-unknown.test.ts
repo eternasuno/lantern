@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { deferResult } from './support/d-state-mocks';
 import { loadPages } from './support/library-records';
-import { mockSidebar } from './support/mark-all-mocks';
 import {
   createStateTestContext,
   makePage,
+  mockSidebar,
   requireArticle,
   savedOrder,
   uuid,

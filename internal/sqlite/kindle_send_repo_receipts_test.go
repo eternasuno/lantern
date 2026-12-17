@@ -18,7 +18,7 @@ func TestKindleSendRepoRecordBookAccepted(t *testing.T) {
 
 	feed := domain.Feed{ID: first.item.FeedID, Title: "Example"}
 	items := addItems(t, first.store, feed, 2)
-	page := createReceiptPage(t, first.store)
+	page := createTestSavedPage(t, first.store)
 
 	second := receiptFixture{store: first.store, sendID: first.sendID, page: page, item: items[0]}
 	if err := repo.RecordBookAccepted(ctx, first.sendID, 0, []string{first.page.ID}, []string{first.item.ID}, 2); err != nil {
@@ -99,7 +99,7 @@ func newReceiptFixture(t *testing.T) receiptFixture {
 	feed := createFeed(t, store, "Example", nil)
 	items := addItems(t, store, feed, 1)
 
-	page := createReceiptPage(t, store)
+	page := createTestSavedPage(t, store)
 
 	configureManualKindleForTest(t, store)
 
@@ -111,7 +111,7 @@ func newReceiptFixture(t *testing.T) receiptFixture {
 	return receiptFixture{store: store, sendID: claimed.Record.ID, page: page, item: items[0]}
 }
 
-func createReceiptPage(t *testing.T, store *Store) domain.SavedPage {
+func createTestSavedPage(t *testing.T, store *Store) domain.SavedPage {
 	t.Helper()
 
 	page, err := store.SavedPages().Create(t.Context(), domain.SavedPage{

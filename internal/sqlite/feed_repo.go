@@ -124,24 +124,14 @@ func checkFeedItemBudget(ctx context.Context, tx *sql.Tx, retention int) error {
 }
 
 func storedCountsPerFeed(ctx context.Context, tx *sql.Tx) ([]int, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT (SELECT COUNT(*) FROM feed_item WHERE feed_item.feed_id = feed.id) FROM feed`)
-	if err != nil {
-		return nil, err
-	}
+	return queryRows(ctx, tx, scanStoredCount, `SELECT (SELECT COUNT(*) FROM feed_item WHERE feed_item.feed_id = feed.id) FROM feed`)
+}
 
-	defer closeRows(rows)
+func scanStoredCount(row rowScanner) (int, error) {
+	var count int
+	err := row.Scan(&count)
 
-	counts := []int{}
-	for rows.Next() {
-		var count int
-		if err := rows.Scan(&count); err != nil {
-			return nil, err
-		}
-
-		counts = append(counts, count)
-	}
-
-	return counts, rows.Err()
+	return count, err
 }
 
 func (r *FeedRepo) Delete(ctx context.Context, id string) error {

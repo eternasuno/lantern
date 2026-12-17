@@ -6,12 +6,14 @@ import {
 } from './deadline';
 import type { Decoder, TypeGuard } from './decoders';
 import { decodeField, isUuidV7 } from './decoders';
-import type { ErrorResponse, RequestCallOptions } from './types';
+import type { ErrorResponse } from './types';
 import { ApiError, RequestTimeoutError } from './types';
 
 type QueryValue = string | boolean | undefined;
 
-type RequestOptions = RequestCallOptions & {
+type RequestOptions = {
+  signal?: AbortSignal;
+  timeoutMs?: number;
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   rawBody?: BodyInit;
@@ -58,8 +60,7 @@ const buildUrl = (
     search.set(key, String(value));
   }
 
-  const query = search.toString();
-  return query.length > 0 ? `${path}?${query}` : path;
+  return `${path}?${search}`;
 };
 
 const throwDeadlineOrNetworkError = (
@@ -263,7 +264,7 @@ export const request = <T>(
 
 export const requestNoContent = (
   path: string,
-  options: RequestOptions = {},
+  options: RequestOptions,
   expectedStatus = 204
 ): Promise<void> =>
   executeRequest(path, options, async (response) => {
@@ -300,7 +301,7 @@ export const itemsByIds = async <T>(
   path: string,
   decode: Decoder<T>,
   ids: ReadonlyArray<string>,
-  options?: RequestCallOptions
+  signal?: AbortSignal
 ): Promise<T> => {
   if (
     ids.length === 0 ||
@@ -311,5 +312,5 @@ export const itemsByIds = async <T>(
     throw new ApiError('RequestFailed', 400);
   }
 
-  return request(`${path}?ids=${ids.join(',')}`, decode, options);
+  return request(`${path}?ids=${ids.join(',')}`, decode, { signal });
 };

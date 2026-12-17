@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { Input } from '../ui';
 import { DialogActions } from './DialogActions';
 
-interface SingleFieldFormBodyProps {
+interface SingleFieldFormProps {
   type: 'text' | 'url';
   label: string;
   placeholder: string;
@@ -12,16 +12,20 @@ interface SingleFieldFormBodyProps {
   busy: boolean;
   onInput: (value: string) => void;
   submitLabel: string;
+  onSubmit: () => void;
   onCancel: () => void;
   inputRef?: (element: HTMLInputElement) => void;
-  submitLoading?: boolean;
 }
 
-export function SingleFieldFormBody(
-  props: SingleFieldFormBodyProps
-): JSX.Element {
+export function SingleFieldForm(props: SingleFieldFormProps): JSX.Element {
   return (
-    <>
+    <form
+      class="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onSubmit();
+      }}
+    >
       <Input
         ref={(element) => props.inputRef?.(element)}
         type={props.type}
@@ -37,9 +41,8 @@ export function SingleFieldFormBody(
         busy={props.busy}
         cancelLabel={t('common.cancel')}
         submitLabel={props.submitLabel}
-        submitLoading={props.submitLoading}
         onCancel={props.onCancel}
       />
-    </>
+    </form>
   );
 }

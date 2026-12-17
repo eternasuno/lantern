@@ -1,12 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Settings } from '../src/api';
+import { deferResult } from './support/d-state-mocks';
 
 import { createSettingsDraftFixture } from './support/settings-draft-fixture';
-
-const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
-  retention: 100,
-  ...overrides,
-});
+import { makeSettings } from './support/state-fixture';
 
 const fixture = createSettingsDraftFixture(makeSettings);
 const { ctx, load } = fixture;
@@ -98,10 +94,7 @@ it('prevents an old in-flight save from releasing a newer session lock', async (
   fixture.setDrafts((d) => ({ ...d, retention: '50' }));
   solid.flush();
 
-  const oldRequest = Promise.withResolvers<void>();
-  vi.mocked(api.settingsApi.updateRetention).mockReturnValueOnce(
-    oldRequest.promise
-  );
+  const oldRequest = deferResult(api.settingsApi.updateRetention);
   const oldSave = state.saveRetention(fixture.drafts.retention);
   solid.flush();
   expect(state.savingAction()).toBe('retention');
@@ -115,10 +108,7 @@ it('prevents an old in-flight save from releasing a newer session lock', async (
   }));
   solid.flush();
 
-  const newRequest = Promise.withResolvers<void>();
-  vi.mocked(api.settingsApi.saveBrowserless).mockReturnValueOnce(
-    newRequest.promise
-  );
+  const newRequest = deferResult(api.settingsApi.saveBrowserless);
   const newSave = state.saveBrowserless(fixture.drafts, fixture.setDrafts);
   solid.flush();
   expect(state.savingAction()).toBe('browserless');

@@ -13,10 +13,8 @@ export const createSubscribeState = (props: SubscribeStateProps) => {
   const [url, setUrl] = createSignal('');
   const [preview, setPreview] = createSignal<FeedPreview | null>(null);
   const [folderId, setFolderId] = createSignal('');
-  const [previewing, setPreviewing] = createSignal(false);
-  const [submitting, setSubmitting] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>(undefined);
-  const busy = () => previewing() || submitting();
 
   createOpenReset(
     () => props.open,
@@ -24,8 +22,7 @@ export const createSubscribeState = (props: SubscribeStateProps) => {
       setUrl('');
       setPreview(null);
       setFolderId('');
-      setPreviewing(false);
-      setSubmitting(false);
+      setBusy(false);
       setError(undefined);
     }
   );
@@ -34,15 +31,12 @@ export const createSubscribeState = (props: SubscribeStateProps) => {
     url,
     preview,
     folderId,
-    previewing,
-    submitting,
     error,
     busy,
     setUrl,
     setPreview,
     setFolderId,
-    setPreviewing,
-    setSubmitting,
+    setBusy,
     setError,
   };
 };

@@ -27,14 +27,13 @@ const article = (slug: string, title: string): Article => ({
   paragraphs: paragraphs(title),
 });
 
+const eveningReading = article('evening-reading', 'Evening Reading');
+
 const feeds: Record<string, Feed> = {
   'lantern-notes': {
     title: 'Lantern Notes',
     description: 'Notes about calm reading.',
-    articles: [
-      article('evening-reading', 'Evening Reading'),
-      article('morning-pages', 'Morning Pages'),
-    ],
+    articles: [eveningReading, article('morning-pages', 'Morning Pages')],
   },
   'gesture-notes': {
     title: 'Gesture Notes',
@@ -65,7 +64,7 @@ const feeds: Record<string, Feed> = {
 
 const pages: Record<string, Article> = Object.fromEntries(
   [
-    ...Object.values(feeds).flatMap((feed) => feed.articles),
+    eveningReading,
     article('slow-reading', 'The Art of Slow Reading'),
     article('external-api', 'Saved Through The External API'),
   ].map((entry) => [entry.slug, entry])

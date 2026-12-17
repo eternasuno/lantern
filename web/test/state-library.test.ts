@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferResult } from './support/d-state-mocks';
 import {
   createStateTestContext,
   feedOrder,
@@ -87,8 +88,7 @@ it('refetches with the new keep when the route moves to another article before t
   state.setRouteArticleId(a);
   try {
     const order = vi.mocked(ctx.api.feedItemsApi.order);
-    const stale = Promise.withResolvers<Awaited<ReturnType<typeof order>>>();
-    order.mockReturnValueOnce(stale.promise);
+    const stale = deferResult(order);
     const load = state.loadScopeFirstPage({ kind: 'all' }, true);
     state.setRouteArticleId(b);
     order.mockResolvedValueOnce(

@@ -53,11 +53,7 @@ func TestDeliverBooksUsesDetachedRecordContextAndChecksCancelBeforeNextBook(t *t
 		Now:        func() time.Time { return now },
 	})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
+	runManualSend(t, sender)
 
 	if mailCalls != 1 {
 		t.Fatalf("SendEPUB calls = %d, want 1 (book 2 must not start after cancel)", mailCalls)
@@ -103,11 +99,7 @@ func TestRunJobRetriesRecordBookAcceptedWithoutResendingMail(t *testing.T) {
 			Now:        func() time.Time { return now },
 		})
 
-		if _, err := sender.EnqueueManual(context.Background()); err != nil {
-			t.Fatalf("EnqueueManual() error = %v", err)
-		}
-
-		sender.Wait()
+		runManualSend(t, sender)
 
 		if sent := mailer.sentList(); len(sent) != 2 {
 			t.Fatalf("mails sent = %d, want 2 (one per book)", len(sent))

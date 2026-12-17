@@ -28,7 +28,6 @@ import type {
   FeedPreview,
   OPMLImportResult,
   OrderParams,
-  RequestCallOptions,
   SortOrder,
   UnreadCounts,
 } from './types';
@@ -79,7 +78,7 @@ export const feedsApi = {
       method: 'POST',
       body: { before },
     }),
-  itemsOrder: (id: string, params: OrderParams & { order?: SortOrder } = {}) =>
+  itemsOrder: (id: string, params: OrderParams & { order?: SortOrder }) =>
     request(
       `/api/feeds/${encodeURIComponent(id)}/items/order`,
       decodeSingleFeedOrder,
@@ -98,10 +97,10 @@ export const feedsApi = {
 };
 
 export const feedItemsApi = {
-  order: (params: OrderParams = {}) =>
+  order: (params: OrderParams) =>
     request('/api/feed-items/order', decodeFeedItemOrder, { params }),
-  byIds: (ids: ReadonlyArray<string>, options?: RequestCallOptions) =>
-    itemsByIds('/api/feed-items', decodeFeedItems, ids, options),
+  byIds: (ids: ReadonlyArray<string>, signal?: AbortSignal) =>
+    itemsByIds('/api/feed-items', decodeFeedItems, ids, signal),
   getById: (id: string): Promise<FeedItem | null> =>
     item(`/api/feed-items/${encodeURIComponent(id)}`, isNullable(isFeedItem)),
   ...readActions('/api/feed-items'),

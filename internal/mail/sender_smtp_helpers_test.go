@@ -34,8 +34,12 @@ type smtpServer struct {
 	client            net.Conn
 }
 
-func startSMTPServer(t *testing.T, server *smtpServer) {
+func startSMTPServer(t *testing.T, server *smtpServer) *tls.Config {
 	t.Helper()
+
+	serverTLS, clientTLS := newTestTLSConfigs(t)
+	server.tlsConfig = serverTLS
+	server.messages = make(chan capturedMail, 1)
 
 	client, peer := net.Pipe()
 	server.client = client
@@ -53,6 +57,8 @@ func startSMTPServer(t *testing.T, server *smtpServer) {
 		_ = client.Close()
 		<-done
 	})
+
+	return clientTLS
 }
 
 func (s *smtpServer) dialContext(context.Context, string, string) (net.Conn, error) {
@@ -106,10 +112,6 @@ func (s *smtpSession) run() error {
 	for {
 		line, err := s.reader.ReadString('\n')
 		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-
 			return err
 		}
 
@@ -151,11 +153,7 @@ func (s *smtpSession) handleCommand(line string) (bool, error) {
 	case upper == "NOOP":
 		return false, s.reply(250, "OK")
 	case upper == "QUIT":
-		if err := s.reply(221, "Bye"); err != nil {
-			return true, err
-		}
-
-		return true, nil
+		return true, s.reply(221, "Bye")
 	default:
 		return false, s.reply(501, "Syntax error")
 	}

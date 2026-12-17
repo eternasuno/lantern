@@ -6,7 +6,6 @@ import { uuid } from './support/state-fixture';
 
 const harness = createAppHarness({ settleTimes: 1 });
 const { click, settle } = harness;
-harness.installHarnessLifecycle();
 afterEach(() => vi.unstubAllGlobals());
 
 const tokenOf = (index: number): ApiToken => ({

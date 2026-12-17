@@ -116,7 +116,7 @@ it('reloads saved pages and refreshes count only after server confirmation', asy
   solid.flush();
 
   const markReq = deferResult(ctx.api.savedPagesApi.markAllRead);
-  const marking = state.markScopeAllRead();
+  const marking = state.markScopeAllRead({ kind: 'later' });
   solid.flush();
 
   expect(ctx.api.savedPagesApi.markAllRead).toHaveBeenCalledExactlyOnceWith(B1);

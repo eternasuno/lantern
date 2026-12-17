@@ -4,7 +4,6 @@ import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 1 });
 const { settle, mountApp: mount } = harness;
-harness.installHarnessLifecycle();
 
 const mountApp = async (path: string) => {
   const result = mount(path);

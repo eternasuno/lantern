@@ -50,11 +50,7 @@ func TestRunJobCompletesWithoutCanceledContext(t *testing.T) {
 		Now:        sequenceClock(start, finish),
 	})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatalf("EnqueueManual() error = %v", err)
-	}
-
-	sender.Wait()
+	runManualSend(t, sender)
 
 	completed := sends.completedList()
 	if len(completed) != 1 || completed[0].status != domain.KindleStatusFailed {
@@ -120,11 +116,7 @@ func TestTerminalStatusReleasesSlotWithoutFatalOnMissingSend(t *testing.T) {
 		MailSender:  &fakeMailSender{},
 	})
 
-	if _, err := sender.EnqueueManual(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
-	sender.Wait()
+	runManualSend(t, sender)
 
 	if len(sends.completedList()) != 1 || sender.IsRunning() {
 		t.Fatalf("attempts = %d, running = %v, want 1 and false", len(sends.completedList()), sender.IsRunning())

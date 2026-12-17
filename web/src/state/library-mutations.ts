@@ -138,8 +138,4 @@ export class LatestTokenMap {
 
 export const feedMoveTracker = new FeedMoveTracker();
 
-const clearLibraryMutationsState = (): void => {
-  feedMoveTracker.reset();
-};
-
-onSessionCleared(clearLibraryMutationsState);
+onSessionCleared(() => feedMoveTracker.reset());

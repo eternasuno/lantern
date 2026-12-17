@@ -117,10 +117,7 @@ func TestFeedSubscribe(t *testing.T) {
 	}
 
 	duplicate := h.authed(http.MethodPost, "/api/feeds", map[string]any{"url": "https://feeds.example.com/rss?utm_source=x"})
-	requireAPIError(t, duplicate, http.StatusConflict, "FeedAlreadyExists")
-
-	var conflict errorResponse
-	decodeBody(t, duplicate, &conflict)
+	conflict := requireAPIError(t, duplicate, http.StatusConflict, "FeedAlreadyExists")
 	if conflict.URL != "https://feeds.example.com/rss" {
 		t.Fatalf("conflict url = %q", conflict.URL)
 	}

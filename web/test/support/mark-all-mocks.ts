@@ -5,22 +5,6 @@ import { loadWindowedScope, savedOrder } from './state-fixture';
 
 type StateTestContext = ReturnType<typeof createStateTestContext>;
 
-type Api = StateTestContext['api'];
-
-export const mockSidebar = (api: Api, saved = 0): void => {
-  const boundary = '019363b8-0000-7000-8000-000000000002';
-  vi.mocked(api.feedsApi.list).mockResolvedValue([]);
-  vi.mocked(api.foldersApi.list).mockResolvedValue([]);
-  vi.mocked(api.feedsApi.unreadCounts).mockResolvedValue({
-    items: [],
-    boundary,
-  });
-  vi.mocked(api.savedPagesApi.unreadCount).mockResolvedValue({
-    count: saved,
-    boundary,
-  });
-};
-
 export const loadLater = async (
   ctx: StateTestContext,
   items: Array<SavedPage>,

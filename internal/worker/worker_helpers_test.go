@@ -9,10 +9,6 @@ import (
 	"time"
 )
 
-func ptrTo[T any](value T) *T {
-	return &value
-}
-
 func testURL(t *testing.T, raw string) domain.NormalizedURL {
 	t.Helper()
 
@@ -82,16 +78,14 @@ func newTestKindleSender(t *testing.T, cfg KindleConfig) *KindleSender {
 	return NewKindleSender(cfg)
 }
 
-func newTestRefreshQueue(t *testing.T, cfg RefreshConfig) *RefreshQueue {
+func runManualSend(t *testing.T, sender *KindleSender) {
 	t.Helper()
 
-	if cfg.OnFatal == nil {
-		cfg.OnFatal = func(err error) {
-			t.Errorf("unexpected fatal: %v", err)
-		}
+	if _, err := sender.EnqueueManual(context.Background()); err != nil {
+		t.Fatalf("EnqueueManual() error = %v", err)
 	}
 
-	return NewRefreshQueue(cfg)
+	sender.Wait()
 }
 
 func configuredKindleDelivery() domain.KindleDelivery {
@@ -101,8 +95,8 @@ func configuredKindleDelivery() domain.KindleDelivery {
 			Host:        "smtp.example.com",
 			Port:        587,
 			Security:    domain.SMTPSecuritySTARTTLS,
-			User:        ptrTo("smtp-user"),
-			Password:    ptrTo("smtp-password"),
+			User:        new("smtp-user"),
+			Password:    new("smtp-password"),
 		},
 		KindleEmail: "reader@kindle.com",
 		Language:    domain.KindleLanguageChinese,

@@ -5,11 +5,6 @@ export type SMTPSecurity = 'tls' | 'starttls';
 type KindleTrigger = 'manual' | 'scheduled';
 type KindleStatus = 'running' | 'succeeded' | 'failed';
 
-export type RequestCallOptions = {
-  signal?: AbortSignal;
-  timeoutMs?: number;
-};
-
 export interface ErrorResponse {
   error: string;
   url?: string;
@@ -98,7 +93,7 @@ export interface SavedPageOrder {
 }
 
 /** `keep`: an ID the unread filter must not drop (the open article, `LIB-FILTER-1`). */
-export type OrderParams = { unread?: boolean; keep?: string };
+export type OrderParams = { unread: boolean; keep?: string };
 
 export interface FeedCreateInput {
   url: string;

@@ -1,9 +1,6 @@
-// Call installHarnessLifecycle() once per suite. Inside tests, configure
-// vi.mocked(harness.api.<api>.<method>) before mountApp(path), which returns
-// { container, history }. settle(times?) flushes async work; modules exposes
-// the matching app modules. notifyUnauthorized() delivers the client's 401 event.
 import { afterEach, beforeEach, vi } from 'vitest';
 import { loadApi, mockApiObjects, resetApiMocks } from './api-mock';
+import { mockSidebar } from './state-fixture';
 
 const { subscribeUnauthorized } = vi.hoisted(() => ({
   subscribeUnauthorized: vi.fn<typeof import('../../src/api').onUnauthorized>(),
@@ -29,13 +26,7 @@ const configureApiDefaults = (
   } = api;
 
   vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: true });
-  vi.mocked(feedsApi.list).mockResolvedValue([]);
-  vi.mocked(foldersApi.list).mockResolvedValue([]);
-  vi.mocked(feedsApi.unreadCounts).mockResolvedValue({ items: [], boundary });
-  vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
-    count: 0,
-    boundary,
-  });
+  mockSidebar(api, 0, boundary);
   vi.mocked(savedPagesApi.order).mockResolvedValue({ ids: [], boundary });
   vi.mocked(feedItemsApi.order).mockResolvedValue({ groups: [], boundary });
   vi.mocked(feedsApi.itemsOrder).mockResolvedValue({ groups: [], boundary });
@@ -74,7 +65,21 @@ const load = async () => {
 class AppHarness {
   modules!: Awaited<ReturnType<typeof load>>;
   private readonly disposers: Array<() => void> = [];
-  constructor(private readonly settleTimes: number) {}
+  constructor(private readonly settleTimes: number) {
+    beforeEach(async () => {
+      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      localStorage.clear();
+      this.modules = await load();
+      this.modules.i18n.setLocale('zh-CN');
+    });
+    afterEach(() => {
+      for (const dispose of this.disposers.splice(0)) dispose();
+
+      this.modules?.ui.dismissToast();
+      document.body.innerHTML = '';
+      vi.restoreAllMocks();
+    });
+  }
 
   get api() {
     return this.modules.api;
@@ -112,22 +117,8 @@ class AppHarness {
       )
     );
     h.solid.flush();
-    return { container, history };
-  };
 
-  installHarnessLifecycle = () => {
-    beforeEach(async () => {
-      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-      localStorage.clear();
-      this.modules = await load();
-      this.modules.i18n.setLocale('zh-CN');
-    });
-    afterEach(() => {
-      for (const dispose of this.disposers.splice(0)) dispose();
-      this.modules?.ui.dismissToast();
-      document.body.innerHTML = '';
-      vi.restoreAllMocks();
-    });
+    return { container, history };
   };
 }
 

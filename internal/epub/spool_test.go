@@ -17,7 +17,7 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 	t.Run("success removes spool files", func(t *testing.T) {
 		t.Parallel()
 
-		builder := newTestBuilder(Config{MaxEPUBBytes: 200 * 1024})
+		builder := newTestBuilder(testConfig{MaxEPUBBytes: 200 * 1024})
 		spool := builder.spool.(*memSpool)
 		packer, err := builder.NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
@@ -74,7 +74,7 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 	t.Run("oversize text-only failure cleans up prior spool files", func(t *testing.T) {
 		t.Parallel()
 
-		builder := newTestBuilder(Config{MaxEPUBBytes: 64 * 1024})
+		builder := newTestBuilder(testConfig{MaxEPUBBytes: 64 * 1024})
 		spool := builder.spool.(*memSpool)
 		packer, err := builder.NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
@@ -112,7 +112,7 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		builder := newTestBuilder(Config{MaxEPUBBytes: 128 * 1024})
+		builder := newTestBuilder(testConfig{MaxEPUBBytes: 128 * 1024})
 		spool := builder.spool.(*memSpool)
 		packer, err := builder.NewPacker(ctx, "2026-03-15", domain.KindleLanguageChinese)
 		if err != nil {
@@ -149,7 +149,7 @@ func TestPackerSpoolCleanupOnSuccessFailureAndCancel(t *testing.T) {
 func TestPackerEnforcesPerJobSpoolQuota(t *testing.T) {
 	t.Parallel()
 
-	builder := newTestBuilder(Config{
+	builder := newTestBuilder(testConfig{
 		MaxEPUBBytes:     128 * 1024,
 		MaxJobSpoolBytes: 150 * 1024,
 	})
@@ -188,7 +188,7 @@ func TestPackerEnforcesPerJobSpoolQuota(t *testing.T) {
 func TestPackerRetriesSpoolRemovalOnCloseAfterReadBookFailure(t *testing.T) {
 	t.Parallel()
 
-	builder := newTestBuilder(Config{})
+	builder := newTestBuilder(testConfig{})
 	spool := builder.spool.(*memSpool)
 	p, err := builder.NewPacker(context.Background(), "2026-03-15", domain.KindleLanguageChinese)
 	if err != nil {

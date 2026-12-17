@@ -13,7 +13,7 @@ import {
   mount,
   setupInteractions,
 } from './support/list-helpers';
-import { makeFeed } from './support/state-fixture';
+import { makeFeed, mockSidebar } from './support/state-fixture';
 
 setupInteractions();
 
@@ -84,13 +84,7 @@ const stubPendingMarkAll = () => {
 
     return pending.promise;
   });
-  vi.mocked(feedsApi.list).mockResolvedValue([]);
-  vi.mocked(foldersApi.list).mockResolvedValue([]);
-  vi.mocked(feedsApi.unreadCounts).mockResolvedValue({ items: [], boundary });
-  vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
-    count: 0,
-    boundary,
-  });
+  mockSidebar({ feedsApi, foldersApi, savedPagesApi }, 0, boundary);
 
   return pendingReads;
 };

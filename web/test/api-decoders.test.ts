@@ -68,7 +68,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
 });
 
-const spList = () => savedPagesApi.order();
+const feedOrder = () => feedsApi.itemsOrder('f', { unread: false });
+const folderOrder = () => foldersApi.itemsOrder('f', { unread: false });
+const allOrder = () => feedItemsApi.order({ unread: false });
+const spList = () => savedPagesApi.order({ unread: false });
 const spUnread = () => savedPagesApi.unreadCount();
 const spAdd = () => savedPagesApi.create(PAGE);
 const fCounts = () => feedsApi.unreadCounts();
@@ -86,9 +89,9 @@ const UNWRAP_CASES: Array<UnwrapCase> = [
   ['feed prev', fPrev, { preview: PREVIEW_OK }, PREVIEW_OK],
   ['feed add', fAdd, { item: FEED_OK }, FEED_OK, 201],
   ['counts', fCounts, COUNTS_RES, COUNTS_RES],
-  ['feed order', () => feedsApi.itemsOrder('f'), FEED_ORDER, FEED_ORDER],
-  ['folder order', () => foldersApi.itemsOrder('f'), FEED_ORDER, FEED_ORDER],
-  ['all order', () => feedItemsApi.order(), FEED_ORDER, FEED_ORDER],
+  ['feed order', feedOrder, FEED_ORDER, FEED_ORDER],
+  ['folder order', folderOrder, FEED_ORDER, FEED_ORDER],
+  ['all order', allOrder, FEED_ORDER, FEED_ORDER],
   ['feed items by ID', () => feedItemsApi.byIds([B]), ITEM_BATCH, ITEM_BATCH],
   [
     'saved pages by ID',

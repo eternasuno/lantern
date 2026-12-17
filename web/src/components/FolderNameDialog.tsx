@@ -4,7 +4,7 @@ import { type Folder, foldersApi } from '../api';
 import { t } from '../i18n';
 import { errorText } from '../state';
 import { Dialog, showToast } from '../ui';
-import { SingleFieldFormBody } from './SingleFieldFormBody';
+import { SingleFieldForm } from './SingleFieldForm';
 
 export type FolderNameDialogProps = {
   opener?: HTMLElement;
@@ -26,8 +26,7 @@ const useFolderNameDialogForm = (props: FolderNameDialogProps) => {
   const [submitting, setSubmitting] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>(undefined);
 
-  const submit = async (event: SubmitEvent): Promise<void> => {
-    event.preventDefault();
+  const submit = async (): Promise<void> => {
     if (submitting()) return;
 
     const trimmedName = name().trim();
@@ -67,24 +66,20 @@ export function FolderNameDialog(props: FolderNameDialogProps): JSX.Element {
       busy={form.submitting()}
       onClose={props.onClose}
     >
-      <form
-        class="flex flex-col gap-4"
-        onSubmit={(event) => void form.submit(event)}
-      >
-        <SingleFieldFormBody
-          type="text"
-          label={t('folders.folderNameLabel')}
-          placeholder={t('folders.folderNamePlaceholder')}
-          value={form.name()}
-          error={form.error()}
-          onInput={form.setName}
-          busy={form.submitting()}
-          submitLabel={t(
-            form.submitting() ? 'folders.savingFolder' : 'folders.saveFolder'
-          )}
-          onCancel={props.onClose}
-        />
-      </form>
+      <SingleFieldForm
+        type="text"
+        label={t('folders.folderNameLabel')}
+        placeholder={t('folders.folderNamePlaceholder')}
+        value={form.name()}
+        error={form.error()}
+        onInput={form.setName}
+        busy={form.submitting()}
+        submitLabel={t(
+          form.submitting() ? 'folders.savingFolder' : 'folders.saveFolder'
+        )}
+        onSubmit={() => void form.submit()}
+        onCancel={props.onClose}
+      />
     </Dialog>
   );
 }

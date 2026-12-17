@@ -27,8 +27,8 @@ func TestRefreshSyncsDueFeed(t *testing.T) {
 	}
 	fx.parser.parsed = domain.ParsedFeed{
 		Title:   "Fresh Title",
-		SiteURL: ptrTo("https://example.com/"),
-		IconURL: ptrTo("https://example.com/icon.png"),
+		SiteURL: new("https://example.com/"),
+		IconURL: new("https://example.com/icon.png"),
 		Entries: slices.Clone(entries),
 	}
 
@@ -67,8 +67,8 @@ func assertSucceededRefresh(t *testing.T, got succeededRefresh, attemptID string
 
 	wantMeta := domain.FeedSyncMeta{
 		Title:   "Fresh Title",
-		SiteURL: ptrTo("https://example.com/"),
-		IconURL: ptrTo("https://example.com/icon.png"),
+		SiteURL: new("https://example.com/"),
+		IconURL: new("https://example.com/icon.png"),
 	}
 	if !reflect.DeepEqual(got.meta, wantMeta) {
 		t.Fatalf("meta = %+v, want %+v", got.meta, wantMeta)
@@ -223,7 +223,7 @@ func TestRefreshDrainsMoreDueFeedsThanWorkers(t *testing.T) {
 	}
 
 	fx := newRefreshFixture(feeds...)
-	fx.cfg.Concurrency = 2
+	fx.concurrency = 2
 
 	release := make(chan struct{})
 	entered := make(chan struct{}, len(feeds))

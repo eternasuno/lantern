@@ -20,11 +20,8 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 	requireCode(t, err, domain.ErrKindleNotConfigured)
 
 	// The schedule was set a day ago, so its stored next send (04-30 09:00 UTC) is overdue.
-	configureKindleDeliveryForTest(t, store, domain.KindleSettings{
-		Language:    domain.KindleLanguageChinese,
-		KindleEmail: "reader@kindle.com",
-		Schedule:    &domain.KindleSchedule{Hour: 9, Minute: 0, Timezone: "UTC"},
-	}, startedAt.Add(-24*time.Hour))
+	schedule := domain.KindleSchedule{Hour: 9, Minute: 0, Timezone: "UTC"}
+	configureDailyScheduleForTest(t, store, schedule, startedAt.Add(-24*time.Hour))
 
 	claimed, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt)
 	if err != nil {
@@ -119,15 +116,29 @@ func TestKindleSendRepoCreateAndRecover(t *testing.T) {
 	if recent[0].FinishedAt == nil || !recent[0].FinishedAt.Equal(recoveredAt) {
 		t.Fatalf("recovered send finished at = %v, want %v", recent[0].FinishedAt, recoveredAt)
 	}
+}
+
+func TestKindleSendRepoCompleteSendRedactsCredentials(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	configureManualKindleForTest(t, store)
+	ctx := t.Context()
+	repo := store.KindleSends()
+	startedAt := time.Date(2024, 5, 1, 8, 0, 0, 0, time.UTC)
+	claimed, err := repo.ClaimManualSend(ctx, domain.NewID(), startedAt)
+	if err != nil {
+		t.Fatalf("claim manual send: %v", err)
+	}
 
 	failure := "smtp rejected https://user:secret@example.com/feed"
-	if err := repo.CompleteSend(ctx, crashed.ID, domain.KindleStatusFailed, &failure, recoveredAt.Add(time.Minute)); err != nil {
+	if err := repo.CompleteSend(ctx, claimed.Record.ID, domain.KindleStatusFailed, &failure, startedAt.Add(time.Minute)); err != nil {
 		t.Fatalf("complete failed send: %v", err)
 	}
 
-	recent, err = repo.ListRecent(ctx)
-	if err != nil {
-		t.Fatalf("list recent sends after failure: %v", err)
+	recent, err := repo.ListRecent(ctx)
+	if err != nil || len(recent) != 1 || recent[0].ID != claimed.Record.ID {
+		t.Fatalf("list recent sends after failure = %+v, err %v", recent, err)
 	}
 
 	if recent[0].Error == nil || *recent[0].Error != "smtp rejected https://example.com/feed" {

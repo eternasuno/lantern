@@ -22,7 +22,6 @@ import {
 import type {
   Folder,
   OrderParams,
-  RequestCallOptions,
   SavedPage,
   SavedPageUnreadCount,
   Session,
@@ -44,10 +43,10 @@ export const authApi = {
 };
 
 export const savedPagesApi = {
-  order: (params: OrderParams = {}) =>
+  order: (params: OrderParams) =>
     request('/api/saved-pages/order', decodeSavedPageOrder, { params }),
-  byIds: (ids: ReadonlyArray<string>, options?: RequestCallOptions) =>
-    itemsByIds('/api/saved-pages', decodeSavedPages, ids, options),
+  byIds: (ids: ReadonlyArray<string>, signal?: AbortSignal) =>
+    itemsByIds('/api/saved-pages', decodeSavedPages, ids, signal),
   unreadCount: (): Promise<SavedPageUnreadCount> =>
     request('/api/saved-pages/unread-count', decodeSavedPageUnreadCount),
   getById: (id: string): Promise<SavedPage | null> =>
@@ -92,7 +91,7 @@ export const foldersApi = {
       method: 'POST',
       body: { before },
     }),
-  itemsOrder: (id: string, params: OrderParams = {}) =>
+  itemsOrder: (id: string, params: OrderParams) =>
     request(
       `/api/folders/${encodeURIComponent(id)}/items/order`,
       decodeFeedItemOrder,

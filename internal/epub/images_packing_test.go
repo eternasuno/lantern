@@ -29,7 +29,7 @@ func TestBuildBooksRetriesTextOnlyForOversizedImage(t *testing.T) {
 		HTMLBody:    `<p>before</p><img src="https://example.com/huge-1.png"><img src="https://example.com/huge-2.png"><p>after</p>`,
 	}}
 
-	books, err := newTestBuilder(Config{ImageFetcher: fetcher, MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{ImageFetcher: fetcher, MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -116,7 +116,7 @@ func TestBuildBooksFetchesFailedImageOnceAcrossSplits(t *testing.T) {
 		}
 	}
 
-	books, err := newTestBuilder(Config{ImageFetcher: fetcher, MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{ImageFetcher: fetcher, MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -162,7 +162,7 @@ func TestBuildBooksRejectsOversizedSingleImageInFirstDraft(t *testing.T) {
 		},
 	}
 
-	books, err := newTestBuilder(Config{ImageFetcher: fetcher, MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{ImageFetcher: fetcher, MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}

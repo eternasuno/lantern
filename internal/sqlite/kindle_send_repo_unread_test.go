@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"testing"
 
@@ -17,17 +16,7 @@ func TestKindleSendRepoListUnreadForKindle(t *testing.T) {
 
 	savedPages := make([]domain.SavedPage, 3)
 	for i := range savedPages {
-		created, err := store.SavedPages().Create(ctx, domain.SavedPage{
-			ID:      domain.NewID(),
-			URL:     mustURL(t, "https://example.com/saved/"+domain.NewID()),
-			Title:   fmt.Sprintf("Saved %d", i),
-			Content: "<p>body</p>",
-		})
-		if err != nil {
-			t.Fatalf("create saved page: %v", err)
-		}
-
-		savedPages[i] = created
+		savedPages[i] = createTestSavedPage(t, store)
 	}
 
 	if err := store.SavedPages().SetRead(ctx, savedPages[1].ID, true); err != nil {

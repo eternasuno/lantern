@@ -22,11 +22,11 @@ const SETTINGS_OK = { retention: 100 };
 
 const OPML_FILE = new File(['<opml/>'], 'a.opml', { type: 'text/xml' });
 
-const spList = () => savedPagesApi.order();
+const spList = () => savedPagesApi.order({ unread: false });
 const spUnread = () => savedPagesApi.unreadCount();
 const spAdd = () => savedPagesApi.create(PAGE);
-const fList = () => feedsApi.itemsOrder('f1');
-const dList = () => foldersApi.itemsOrder('f1');
+const fList = () => feedsApi.itemsOrder('f1', { unread: false });
+const dList = () => foldersApi.itemsOrder('f1', { unread: false });
 const fCounts = () => feedsApi.unreadCounts();
 const fPrev = () => feedsApi.preview(PAGE);
 const fAdd = () => feedsApi.create({ url: PAGE });
@@ -126,7 +126,7 @@ const BOUNDARY_ENDPOINTS: Array<
   ['folder order', dList, (boundary) => ({ groups: [], boundary })],
   [
     'all-feed order',
-    feedItemsApi.order,
+    () => feedItemsApi.order({ unread: false }),
     (boundary) => ({ groups: [], boundary }),
   ],
   [

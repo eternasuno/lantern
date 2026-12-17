@@ -60,9 +60,9 @@ func TestEnqueueManualRunsJob(t *testing.T) {
 	item := domain.FeedItem{
 		ID:          "item-1",
 		FeedID:      "feed-1",
-		URL:         ptrTo(testURL(t, "https://example.com/item")),
+		URL:         new(testURL(t, "https://example.com/item")),
 		Title:       "Feed Item",
-		Content:     ptrTo("<p>item</p>"),
+		Content:     new("<p>item</p>"),
 		PublishedAt: &publishedAt,
 	}
 

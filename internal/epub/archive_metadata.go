@@ -193,7 +193,7 @@ func writeOPF(w io.Writer, meta archiveMeta) error {
 	sw.writeString("<item id=\"cover\" href=\"" + coverPageHref + "\" media-type=\"application/xhtml+xml\"/>\n")
 
 	writeOPFManifest(sw, meta)
-	writeOPFSpine(sw, meta.chapters)
+	writeOPFSpine(sw, len(meta.chapters))
 	sw.writeString("<guide>\n")
 	sw.writeString("<reference type=\"cover\" title=\"" + meta.locale.cover + "\" href=\"" + coverPageHref + "\"/>\n")
 	sw.writeString("<reference type=\"toc\" title=\"" + meta.locale.toc + "\" href=\"" + navHref + "\"/>\n")
@@ -209,7 +209,7 @@ func writeOPFManifest(sw *stickyXMLWriter, meta archiveMeta) {
 			return
 		}
 
-		writeOPFChapterItem(sw, i, ch)
+		writeOPFChapterItem(sw, i, ch.hasRemoteResources)
 	}
 
 	for _, img := range meta.images {
@@ -223,9 +223,9 @@ func writeOPFManifest(sw *stickyXMLWriter, meta archiveMeta) {
 	sw.writeString("</manifest>\n")
 }
 
-func writeOPFChapterItem(sw *stickyXMLWriter, i int, ch chapterMeta) {
+func writeOPFChapterItem(sw *stickyXMLWriter, i int, hasRemoteResources bool) {
 	props := ""
-	if ch.hasRemoteResources {
+	if hasRemoteResources {
 		props = remoteResourcesAttr
 	}
 
@@ -236,10 +236,10 @@ func writeOPFImageItem(sw *stickyXMLWriter, img imageManifestItem) {
 	sw.printf("<item id=\"img-%04d\" href=\"images/%s\" media-type=\"%s\"/>\n", img.number, img.fileName, img.mediaType)
 }
 
-func writeOPFSpine(sw *stickyXMLWriter, chapters []chapterMeta) {
+func writeOPFSpine(sw *stickyXMLWriter, chapterCount int) {
 	sw.writeString("<spine toc=\"ncx\">\n<itemref idref=\"cover\"/>\n<itemref idref=\"nav\"/>\n")
 
-	for i := range chapters {
+	for i := range chapterCount {
 		if !sw.ok() {
 			return
 		}

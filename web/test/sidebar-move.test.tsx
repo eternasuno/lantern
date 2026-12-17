@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import type { Feed } from '../src/api';
+import { button } from './support/a2-dom';
 import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 1 });
 const { settle } = harness;
-harness.installHarnessLifecycle();
 
 const feed: Feed = {
   id: 'feed-1',
@@ -14,16 +14,6 @@ const feed: Feed = {
   failureCount: 0,
   readerMode: 'default',
   order: 'newest',
-};
-
-const button = (name: string): HTMLButtonElement => {
-  const found = Array.from(document.querySelectorAll('button')).find(
-    (item) =>
-      item.textContent?.trim() === name ||
-      item.getAttribute('aria-label') === name
-  );
-  if (!found) throw new Error(`Missing button ${name}`);
-  return found;
 };
 
 it('moves a feed to a newly created folder', async () => {

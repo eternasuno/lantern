@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { deferResult } from './support/d-state-mocks';
 import { ids, loadLater, pages } from './support/library-paging-fixture';
-import { loadThousandRecords } from './support/library-records';
+import { requestOverflowRecord } from './support/library-records';
 import {
   createStateTestContext,
   makeItem,
@@ -64,23 +63,10 @@ it('clears a window error when scrolling back to a fully cached range', async ()
 
 it('evicts the farthest cached record once an off-window fetch exceeds the cache budget', async () => {
   const { state } = ctx;
-  const items = Array.from({ length: 1001 }, (_, index) =>
-    makeItem({ id: uuid(index + 1), feedId: uuid(2001) })
-  );
-  const first = items[0].id;
-  const last = items[1000].id;
-  await loadThousandRecords(ctx, items);
-
-  const batch = deferResult(ctx.api.feedItemsApi.byIds);
-  state.requestWindow({ start: 1000, end: 1000 });
-  expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
-    6,
-    [last],
-    expect.anything()
-  );
+  const { items, first, last, pending } = await requestOverflowRecord(ctx);
   expect(state.articleById(first)).not.toBeNull();
 
-  batch.resolve({ items: [items[1000]] });
+  pending.resolve({ items: [items[1000]] });
   await vi.waitFor(() => expect(state.articleById(last)).not.toBeNull());
   expect(state.articleById(first)).toBeNull();
   expect(state.rowIds()).toContain(first);
@@ -157,13 +143,13 @@ it('retries only missing window IDs and keeps cached records fresh', async () =>
   vi.mocked(ctx.api.savedPagesApi.byIds).mockResolvedValueOnce({
     items: pages.slice(0, 22),
   });
-  await state.retryLoad();
+  state.retryLoad();
+  await vi.waitFor(() => expect(state.articleById(ids[21])).not.toBeNull());
   expect(ctx.api.savedPagesApi.byIds).toHaveBeenNthCalledWith(
     4,
     ids.slice(21, 22),
     expect.anything()
   );
-  expect(state.articleById(ids[21])).not.toBeNull();
   expect(state.windowError()).toBeNull();
 
   state.requestWindow({ start: 449, end: 449 });

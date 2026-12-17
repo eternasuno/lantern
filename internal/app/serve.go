@@ -22,7 +22,7 @@ const (
 
 // Serve runs HTTP until the context ends or serving stops, then drains requests
 // and stops workers within shutdownTimeout.
-func Serve(ctx context.Context, listener net.Listener, handler http.Handler, stopWorkers func(), shutdownTimeout time.Duration) error {
+func Serve(ctx context.Context, listener net.Listener, handler http.Handler, stopWorkers func()) error {
 	trackedHandler := &handlerTracker{handler: handler, drained: make(chan struct{})}
 	server := &http.Server{
 		Handler:           trackedHandler,
@@ -44,7 +44,7 @@ func Serve(ctx context.Context, listener net.Listener, handler http.Handler, sto
 	case serveErr = <-serveErrs:
 	}
 
-	shutdownErr := shutdownAll(server, trackedHandler, stopWorkers, shutdownTimeout)
+	shutdownErr := shutdownAll(server, trackedHandler, stopWorkers)
 	if serveErr != nil {
 		return errors.Join(fmt.Errorf("serve http: %w", serveErr), shutdownErr)
 	}

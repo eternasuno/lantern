@@ -7,16 +7,19 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
-func consumeFeedHeader(title string, description *string, budget *byteBudget) error {
+func buildFeedHeader(rawTitle, rawDescription string, base *url.URL, budget *byteBudget) (domain.ParsedFeed, error) {
+	title := feedTitle(rawTitle, base)
+	description := optionalText(rawDescription)
+
 	if !budget.consume(len(title)) {
-		return errFeedBudgetExceeded
+		return domain.ParsedFeed{}, errFeedBudgetExceeded
 	}
 
 	if description != nil && !budget.consume(len(*description)) {
-		return errFeedBudgetExceeded
+		return domain.ParsedFeed{}, errFeedBudgetExceeded
 	}
 
-	return nil
+	return domain.ParsedFeed{Title: title, Description: description}, nil
 }
 
 func feedTitle(rawTitle string, base *url.URL) string {

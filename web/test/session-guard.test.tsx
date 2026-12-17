@@ -3,7 +3,6 @@ import { createAppHarness } from './support/app-harness';
 
 const harness = createAppHarness({ settleTimes: 3 });
 const { settle, mountApp } = harness;
-harness.installHarnessLifecycle();
 
 it('SessionGuard revalidates the session on protected route entry before revealing contents', async () => {
   const { authApi, settingsApi } = harness.api;

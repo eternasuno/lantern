@@ -14,7 +14,6 @@ interface SubscribePreviewFormProps {
   folderId: string;
   error?: string;
   busy: boolean;
-  submitting: boolean;
   onFolder: (value: string) => void;
   onBack: () => void;
   onSubmit: () => void;
@@ -61,9 +60,8 @@ export function SubscribePreviewForm(
         busy={props.busy}
         cancelLabel={t('feeds.backToEdit')}
         submitLabel={t(
-          props.submitting ? 'feeds.subscribing' : 'feeds.confirmSubscribe'
+          props.busy ? 'feeds.subscribing' : 'feeds.confirmSubscribe'
         )}
-        submitLoading={props.submitting}
         onCancel={props.onBack}
       />
     </form>

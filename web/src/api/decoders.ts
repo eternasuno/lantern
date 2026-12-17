@@ -278,14 +278,9 @@ export const isKindleSendRecord: TypeGuard<KindleSendRecord> = (
   value
 ): value is KindleSendRecord => isRecord(value) && isUuidV7(value.id);
 
-export const decodeKindleSends: Decoder<KindleSends> = (payload, status) => {
-  if (
-    !isRecord(payload) ||
-    !isBoolean(payload.running) ||
-    !isArrayOf(isKindleSendRecord)(payload.items)
-  ) {
-    throw invalidResponse(status);
-  }
-
-  return payload as unknown as KindleSends;
-};
+export const decodeKindleSends = decodeWith(
+  (value): value is KindleSends =>
+    isRecord(value) &&
+    isBoolean(value.running) &&
+    isArrayOf(isKindleSendRecord)(value.items)
+);

@@ -13,11 +13,12 @@ import (
 var refreshTestNow = time.Date(2026, 3, 14, 8, 0, 0, 0, time.UTC)
 
 type refreshFixture struct {
-	feeds   *fakeFeedRepository
-	fetcher *fakeFeedFetcher
-	parser  *fakeFeedParser
-	fatals  fatalRecorder
-	cfg     RefreshConfig
+	feeds       *fakeFeedRepository
+	fetcher     *fakeFeedFetcher
+	parser      *fakeFeedParser
+	fatals      fatalRecorder
+	cfg         RefreshConfig
+	concurrency int
 }
 
 // newRefreshFixture wires fakes where the given feeds are due.
@@ -44,7 +45,17 @@ func newRefreshFixture(due ...domain.Feed) *refreshFixture {
 func (fx *refreshFixture) start(t *testing.T) (queue *RefreshQueue, stop func()) {
 	t.Helper()
 
-	queue = newTestRefreshQueue(t, fx.cfg)
+	cfg := fx.cfg
+	if cfg.OnFatal == nil {
+		cfg.OnFatal = func(err error) {
+			t.Errorf("unexpected fatal: %v", err)
+		}
+	}
+
+	queue = NewRefreshQueue(cfg)
+	if fx.concurrency > 0 {
+		queue.concurrency = fx.concurrency
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stop = func() {

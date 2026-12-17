@@ -7,8 +7,6 @@ interface DialogActionsProps {
   cancelLabel: string;
   submitLabel: string;
   onCancel: () => void;
-  /** Defaults to `busy`. */
-  submitLoading?: boolean;
 }
 
 /**
@@ -31,8 +29,7 @@ export function DialogActions(props: DialogActionsProps): JSX.Element {
         variant="primary"
         size="sm"
         class="min-w-20"
-        loading={props.submitLoading ?? props.busy}
-        disabled={props.busy}
+        loading={props.busy}
       >
         {props.submitLabel}
       </Button>

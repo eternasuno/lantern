@@ -35,7 +35,7 @@ func TestNewBuilderDefaultsToEmbeddedCover(t *testing.T) {
 func TestBuildBooksAddsCoverAndReadableTOC(t *testing.T) {
 	t.Parallel()
 
-	books, err := newTestBuilder(Config{}).BuildBooks(context.Background(), "2026-03-15", []domain.KindleArticle{
+	books, err := newTestBuilder(testConfig{}).BuildBooks(context.Background(), "2026-03-15", []domain.KindleArticle{
 		{ID: "saved-1", IsSavedPage: true, Section: "Read Later", Title: "第一篇", HTMLBody: "<p>one</p>"},
 	})
 	if err != nil {
@@ -88,7 +88,7 @@ func TestBuildBooksGroupsChaptersIntoSections(t *testing.T) {
 		{ID: "item-3", Section: "Solo Feed", Title: "订阅一", HTMLBody: "<p>d</p>"},
 	}
 
-	books, err := newTestBuilder(Config{}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -176,7 +176,7 @@ func TestBuildBooksRepeatsSplitSectionInNextBook(t *testing.T) {
 		}
 	}
 
-	books, err := newTestBuilder(Config{MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
+	books, err := newTestBuilder(testConfig{MaxEPUBBytes: maxBytes}).BuildBooks(context.Background(), "2026-03-15", articles)
 	if err != nil {
 		t.Fatalf("BuildBooks() error = %v", err)
 	}
@@ -222,7 +222,7 @@ func TestBuildBooksChapterTOCBacklinksRoundTrip(t *testing.T) {
 		{name: "split", maxBytes: 200 * 1024, books: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			books, err := newTestBuilder(Config{MaxEPUBBytes: tc.maxBytes}).BuildBooks(t.Context(), "", articles)
+			books, err := newTestBuilder(testConfig{MaxEPUBBytes: tc.maxBytes}).BuildBooks(t.Context(), "", articles)
 			if err != nil {
 				t.Fatalf("BuildBooks() error = %v", err)
 			}
@@ -341,7 +341,7 @@ func TestPackerWritesFixedTextInPrimaryLanguage(t *testing.T) {
 			t.Parallel()
 
 			ctx := context.Background()
-			raw, err := newTestBuilder(Config{}).NewPacker(ctx, "", tc.language)
+			raw, err := newTestBuilder(testConfig{}).NewPacker(ctx, "", tc.language)
 			if err != nil {
 				t.Fatalf("NewPacker() error = %v", err)
 			}
@@ -399,7 +399,7 @@ func TestPackerWritesFixedTextInPrimaryLanguage(t *testing.T) {
 func TestNewPackerRejectsUnsupportedLanguage(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newTestBuilder(Config{}).NewPacker(context.Background(), "", "fr"); err == nil {
+	if _, err := newTestBuilder(testConfig{}).NewPacker(context.Background(), "", "fr"); err == nil {
 		t.Fatal("NewPacker(fr) error = nil, want unsupported language error")
 	}
 }

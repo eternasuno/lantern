@@ -18,25 +18,20 @@ func (p *Parser) parseAtomFeed(payload []byte, base *url.URL, scan payloadScan, 
 		return domain.ParsedFeed{}, err
 	}
 
-	title := feedTitle(feed.Title, base)
-	description := optionalText(feed.Subtitle)
-
-	if err := consumeFeedHeader(title, description, budget); err != nil {
-		return domain.ParsedFeed{}, err
-	}
-
-	entries, err := p.parseAtomEntries(feed.Entries, scan, base, budget)
+	parsed, err := buildFeedHeader(feed.Title, feed.Subtitle, base, budget)
 	if err != nil {
 		return domain.ParsedFeed{}, err
 	}
 
-	return domain.ParsedFeed{
-		Title:       title,
-		Description: description,
-		SiteURL:     feedURLCandidate(base, atomSiteHref(feed.Links)),
-		IconURL:     feedURLCandidate(base, feed.Icon, feed.Logo),
-		Entries:     entries,
-	}, nil
+	parsed.Entries, err = p.parseAtomEntries(feed.Entries, scan, base, budget)
+	if err != nil {
+		return domain.ParsedFeed{}, err
+	}
+
+	parsed.SiteURL = feedURLCandidate(base, atomSiteHref(feed.Links))
+	parsed.IconURL = feedURLCandidate(base, feed.Icon, feed.Logo)
+
+	return parsed, nil
 }
 
 func (p *Parser) parseAtomEntries(
@@ -56,7 +51,9 @@ func (p *Parser) parseAtomEntries(
 		entryURL := atomEntryURL(base, entry.Links, guid)
 		types := scan.entryTypesAt(index)
 
-		item, keep, err := p.buildBudgetedEntry(
+		var err error
+		parsed, err = p.appendBudgetedEntry(
+			parsed,
 			guid,
 			entryURL,
 			base,
@@ -70,10 +67,6 @@ func (p *Parser) parseAtomEntries(
 		)
 		if err != nil {
 			return nil, err
-		}
-
-		if keep {
-			parsed = append(parsed, item)
 		}
 	}
 
@@ -137,7 +130,7 @@ const (
 )
 
 func atomAlternateRank(link *atom.Link) int {
-	if link == nil || strings.TrimSpace(link.Href) == "" || !isAlternateLink(link) {
+	if link == nil || strings.TrimSpace(link.Href) == "" || !isAlternateLink(link.Rel) {
 		return atomNotAlternate
 	}
 
@@ -151,8 +144,8 @@ func atomAlternateRank(link *atom.Link) int {
 	}
 }
 
-func isAlternateLink(link *atom.Link) bool {
-	rel := strings.TrimSpace(link.Rel)
+func isAlternateLink(rel string) bool {
+	rel = strings.TrimSpace(rel)
 
 	return rel == "" || strings.EqualFold(rel, "alternate")
 }

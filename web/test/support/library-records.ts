@@ -1,5 +1,6 @@
 import { expect, vi } from 'vitest';
 import type { SavedPage } from '../../src/api';
+import { deferResult } from './d-state-mocks';
 import { queueFeedBatches } from './library-api-mocks';
 import {
   type createStateTestContext,
@@ -39,11 +40,13 @@ export const openReadFeedItem = async (
   ctx.solid.flush();
 };
 
-export const loadThousandRecords = async (
-  ctx: StateTestContext,
-  items: ReadonlyArray<ReturnType<typeof makeItem>>
-): Promise<void> => {
+export const requestOverflowRecord = async (ctx: StateTestContext) => {
   const { state } = ctx;
+  const items = Array.from({ length: 1001 }, (_, index) =>
+    makeItem({ id: uuid(index + 1), feedId: uuid(2001) })
+  );
+  const first = items[0].id;
+  const last = items[1000].id;
   vi.mocked(ctx.api.feedItemsApi.order).mockResolvedValueOnce(
     feedOrder(items, uuid(2000))
   );
@@ -54,4 +57,14 @@ export const loadThousandRecords = async (
   await vi.waitFor(() =>
     expect(state.articleById(items[999].id)).not.toBeNull()
   );
+
+  const pending = deferResult(ctx.api.feedItemsApi.byIds);
+  state.requestWindow({ start: 1000, end: 1000 });
+  expect(ctx.api.feedItemsApi.byIds).toHaveBeenNthCalledWith(
+    6,
+    [last],
+    expect.anything()
+  );
+
+  return { items, first, last, pending };
 };

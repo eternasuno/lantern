@@ -19,12 +19,11 @@ const (
 )
 
 type RefreshConfig struct {
-	Feeds       domain.FeedRepository
-	Fetcher     domain.FeedFetcher
-	Parser      domain.FeedParser
-	Concurrency int
-	Now         domain.Clock
-	OnFatal     func(error)
+	Feeds   domain.FeedRepository
+	Fetcher domain.FeedFetcher
+	Parser  domain.FeedParser
+	Now     domain.Clock
+	OnFatal func(error)
 }
 
 // RefreshQueue refreshes due feeds through a bounded worker pool. The database
@@ -43,16 +42,11 @@ type RefreshQueue struct {
 }
 
 func NewRefreshQueue(cfg RefreshConfig) *RefreshQueue {
-	concurrency := cfg.Concurrency
-	if concurrency <= 0 {
-		concurrency = defaultRefreshConcurrency
-	}
-
 	return &RefreshQueue{
 		feeds:       cfg.Feeds,
 		fetcher:     cfg.Fetcher,
 		parser:      cfg.Parser,
-		concurrency: concurrency,
+		concurrency: defaultRefreshConcurrency,
 		now:         cfg.Now,
 		onFatal:     cfg.OnFatal,
 		wake:        make(chan struct{}, 1),
@@ -203,8 +197,4 @@ func resolveFeedTitle(parsedTitle string, feed domain.Feed) string {
 func (q *RefreshQueue) recordDBFailure(msg string, err error, attrs ...any) {
 	logFailure(slog.LevelError, msg, err, attrs...)
 	q.onFatal(fmt.Errorf("%s: %w", msg, sanitizedError{cause: err}))
-}
-
-func isCanceled(ctx context.Context, err error) bool {
-	return ctx.Err() != nil || errors.Is(err, context.Canceled)
 }

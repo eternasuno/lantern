@@ -16,13 +16,14 @@ import { ReaderToolbar } from '../src/components/ReaderToolbar';
 import { deleteOpenArticle } from '../src/components/readerActions';
 import { setLocale } from '../src/i18n';
 import * as state from '../src/state';
+import { deferResult } from './support/d-state-mocks';
 import {
   ariaBtn,
   clickAria,
   mount,
   setupInteractions,
 } from './support/list-helpers';
-import { makeItem, makePage, uuid } from './support/state-fixture';
+import { makeItem, makePage, mockSidebar, uuid } from './support/state-fixture';
 
 setupInteractions();
 
@@ -57,13 +58,7 @@ beforeEach(() => {
   state.clearLibraryState();
   state.clearSidebarState();
   const boundary = uuid(2000);
-  vi.mocked(feedsApi.list).mockResolvedValue([]);
-  vi.mocked(foldersApi.list).mockResolvedValue([]);
-  vi.mocked(feedsApi.unreadCounts).mockResolvedValue({ items: [], boundary });
-  vi.mocked(savedPagesApi.unreadCount).mockResolvedValue({
-    count: 0,
-    boundary,
-  });
+  mockSidebar({ feedsApi, foldersApi, savedPagesApi }, 0, boundary);
 });
 
 afterEach(() => {
@@ -166,8 +161,7 @@ it('ReaderStoredBody keeps the original body without a spinner while extraction 
     makeItem({ id: 'i1', feedId: 'f1', read: true })
   );
   await state.openArticleByRoute({ kind: 'feed', feedId: 'f1' }, 'i1');
-  const pending = Promise.withResolvers<FeedItem>();
-  vi.mocked(feedItemsApi.extract).mockReturnValueOnce(pending.promise);
+  const pending = deferResult(feedItemsApi.extract);
 
   const container = mount(() => (
     <ReaderStoredBody article={makeFeedArticle('i1')} />

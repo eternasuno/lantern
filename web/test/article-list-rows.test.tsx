@@ -4,15 +4,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   ApiError,
   type Feed,
-  type FeedItem,
   feedItemsApi,
   feedsApi,
   foldersApi,
-  type SavedPage,
   savedPagesApi,
 } from '../src/api';
 import { ArticleListBody } from '../src/components/ArticleListBody';
 import * as state from '../src/state';
+import { deferResult } from './support/d-state-mocks';
 import {
   feedOrder,
   makeFeed,
@@ -131,8 +130,7 @@ it.each(['all', 'folder'] as const)(
       feedOrder([first, second], BOUNDARY)
     );
     await state.loadScopeFirstPage(scope, false);
-    const batch = Promise.withResolvers<{ items: Array<FeedItem> }>();
-    vi.mocked(feedItemsApi.byIds).mockReturnValueOnce(batch.promise);
+    const batch = deferResult(feedItemsApi.byIds);
 
     const scroller = mountList(() => null, scope);
     const wrapper = scroller.querySelector('[data-index="0"]');
@@ -163,8 +161,7 @@ it('reserves the combined skeleton and separator height with a coarse-pointer ro
     feedOrder([first, second], BOUNDARY)
   );
   await state.loadScopeFirstPage({ kind: 'all' }, false);
-  const pending = Promise.withResolvers<{ items: Array<FeedItem> }>();
-  vi.mocked(feedItemsApi.byIds).mockReturnValueOnce(pending.promise);
+  const pending = deferResult(feedItemsApi.byIds);
   document.documentElement.style.fontSize = '18px';
 
   try {
@@ -206,8 +203,7 @@ it('fetches restored folder rows after a move rolls back', async () => {
   );
   await state.loadScopeFirstPage(scope, false);
 
-  const move = Promise.withResolvers<void>();
-  vi.mocked(feedsApi.moveToFolder).mockReturnValueOnce(move.promise);
+  const move = deferResult(feedsApi.moveToFolder);
   const byIds = vi.mocked(feedItemsApi.byIds);
   const moving = state.moveFeedToFolder(movedFeed, null);
   byIds.mockResolvedValueOnce({ items: [sibling] });
@@ -255,8 +251,7 @@ it('shows skeletons until content arrives and keeps keyed rows across read and p
     savedOrder([page], BOUNDARY)
   );
   await state.loadScopeFirstPage(scope, false);
-  const batch = Promise.withResolvers<{ items: Array<SavedPage> }>();
-  vi.mocked(savedPagesApi.byIds).mockReturnValueOnce(batch.promise);
+  const batch = deferResult(savedPagesApi.byIds);
   const [openId, setOpenId] = createSignal<string | null>(null);
   const scroller = mountList(openId, scope);
   const wrapper = scroller.querySelector('[data-index="0"]');

@@ -269,7 +269,6 @@ const verifyLibraryPollingLifecycle = async (harness: Harness) => {
 
 describe('sidebar polling by route', () => {
   const harness = createAppHarness({ settleTimes: 3 });
-  harness.installHarnessLifecycle();
 
   afterEach(() => {
     vi.useRealTimers();

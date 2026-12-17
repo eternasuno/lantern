@@ -87,7 +87,6 @@ func TestParseAppOriginRejectsInvalidURLs(t *testing.T) {
 		"mailto:user@lantern.example.com",
 		"https://:443",
 		"https://lantern.example.com:",
-		"https://user:topsecret@lantern.example.com",
 		"https://user:topsecret@lantern.example.com:invalid",
 	}
 

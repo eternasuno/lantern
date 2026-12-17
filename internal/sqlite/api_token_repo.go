@@ -15,30 +15,24 @@ type APITokenRepo struct {
 var _ domain.APITokenRepository = (*APITokenRepo)(nil)
 
 func (r *APITokenRepo) List(ctx context.Context) ([]domain.APIToken, error) {
-	rows, err := r.read.QueryContext(ctx, `SELECT id, name, created_at FROM api_token ORDER BY id ASC`)
+	tokens, err := queryRows(ctx, r.read, scanAPIToken, `SELECT id, name, created_at FROM api_token ORDER BY id ASC`)
 	if err != nil {
 		return nil, domain.NewError(domain.ErrAPITokenRepositoryError, err)
 	}
 
-	defer closeRows(rows)
-
-	tokens := []domain.APIToken{}
-	for rows.Next() {
-		var token domain.APIToken
-		var createdAt int64
-		if err := rows.Scan(&token.ID, &token.Name, &createdAt); err != nil {
-			return nil, domain.NewError(domain.ErrAPITokenRepositoryError, err)
-		}
-
-		token.CreatedAt = millisToTime(createdAt)
-		tokens = append(tokens, token)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, domain.NewError(domain.ErrAPITokenRepositoryError, err)
-	}
-
 	return tokens, nil
+}
+
+func scanAPIToken(row rowScanner) (domain.APIToken, error) {
+	var token domain.APIToken
+	var createdAt int64
+	if err := row.Scan(&token.ID, &token.Name, &createdAt); err != nil {
+		return domain.APIToken{}, err
+	}
+
+	token.CreatedAt = millisToTime(createdAt)
+
+	return token, nil
 }
 
 func (r *APITokenRepo) Create(ctx context.Context, token domain.APIToken, hash []byte) (domain.APIToken, error) {
