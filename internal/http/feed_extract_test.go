@@ -119,7 +119,6 @@ func TestFeedItemExtractReturnsFirstStoredContent(t *testing.T) {
 	first, err := h.db.FeedItems().SaveExtractedContentIfEmpty(context.Background(), item.ID, *item.URL, firstContent)
 	close(release)
 	wg.Wait()
-
 	if err != nil {
 		t.Fatalf("first writer: %v", err)
 	}
@@ -203,18 +202,33 @@ func TestForegroundFetchSemaphoreBoundsConcurrency(t *testing.T) {
 	h := newHarness(t)
 	entered, release := blockForegroundExtraction(h)
 
+	responses := make(chan *httptest.ResponseRecorder, maxConcurrentForegroundFetches)
 	var wg sync.WaitGroup
-	for i := range maxConcurrentForegroundFetches {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			rec := h.authed(http.MethodPost, "/api/saved-pages", map[string]any{"url": "https://example.com/sem/" + strconv.Itoa(idx)})
+	defer func() {
+		close(release)
+		wg.Wait()
+		close(responses)
+		for rec := range responses {
 			requireStatus(t, rec, http.StatusCreated)
-		}(i)
+		}
+	}()
+
+	for i := range maxConcurrentForegroundFetches {
+		req := h.newRequest(http.MethodPost, "/api/saved-pages", map[string]any{"url": "https://example.com/sem/" + strconv.Itoa(i)})
+		req.AddCookie(h.sessionCookie())
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			responses <- h.do(req)
+		}()
 	}
 
 	for range maxConcurrentForegroundFetches {
-		<-entered
+		select {
+		case <-entered:
+		case rec := <-responses:
+			t.Fatalf("request returned before extraction was released: status %d body %s", rec.Code, rec.Body.String())
+		}
 	}
 
 	// Fifth request is rejected immediately without blocking when all slots are busy.
@@ -228,8 +242,6 @@ func TestForegroundFetchSemaphoreBoundsConcurrency(t *testing.T) {
 		t.Fatalf("extract calls = %d, want %d", calls, maxConcurrentForegroundFetches)
 	}
 
-	close(release)
-	wg.Wait()
 }
 
 func TestFeedItemExtractAdmission(t *testing.T) {
@@ -250,17 +262,33 @@ func TestFeedItemExtractAdmission(t *testing.T) {
 
 	entered, release := blockForegroundExtraction(h)
 
+	responses := make(chan *httptest.ResponseRecorder, maxConcurrentForegroundFetches)
 	var wg sync.WaitGroup
+	defer func() {
+		close(release)
+		wg.Wait()
+		close(responses)
+		for rec := range responses {
+			requireStatus(t, rec, http.StatusOK)
+		}
+	}()
+
 	for i := range maxConcurrentForegroundFetches {
+		req := h.newRequest(http.MethodPost, "/api/feed-items/"+items[i].ID+"/extract", nil)
+		req.AddCookie(h.sessionCookie())
 		wg.Add(1)
-		go func(id string) {
+		go func() {
 			defer wg.Done()
-			requireStatus(t, h.authed(http.MethodPost, "/api/feed-items/"+id+"/extract", nil), http.StatusOK)
-		}(items[i].ID)
+			responses <- h.do(req)
+		}()
 	}
 
 	for range maxConcurrentForegroundFetches {
-		<-entered
+		select {
+		case <-entered:
+		case rec := <-responses:
+			t.Fatalf("request returned before extraction was released: status %d body %s", rec.Code, rec.Body.String())
+		}
 	}
 
 	// A cached item is served without a fetch slot; a new uncached item is rejected.
@@ -269,9 +297,6 @@ func TestFeedItemExtractAdmission(t *testing.T) {
 	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+overflowItem.ID+"/extract", nil), http.StatusTooManyRequests, "TooManyRequests")
 
 	requireAPIError(t, h.authed(http.MethodPost, "/api/feed-items/"+items[0].ID+"/extract", nil), http.StatusTooManyRequests, "TooManyRequests")
-
-	close(release)
-	wg.Wait()
 
 	h.extractor.mu.Lock()
 	calls := h.extractor.calls

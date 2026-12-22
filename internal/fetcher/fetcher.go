@@ -388,20 +388,17 @@ func (c *Client) executeHTTP(
 }
 
 func newRequest(ctx context.Context, target domain.NormalizedURL) (*http.Request, error) {
-	parsed, err := target.Parsed()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.RedactedString(), nil)
 	if err != nil {
 		return nil, sanitizedError(err)
 	}
 
-	requestURL := *parsed
-	requestURL.User = nil
+	if target.HasCredentials() {
+		parsed, err := target.Parsed()
+		if err != nil {
+			return nil, sanitizedError(err)
+		}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
-	if err != nil {
-		return nil, sanitizedError(err)
-	}
-
-	if parsed.User != nil {
 		password, hasPassword := parsed.User.Password()
 		if parsed.User.Username() != "" || hasPassword {
 			req.SetBasicAuth(parsed.User.Username(), password)

@@ -62,7 +62,7 @@ func (r *FolderRepo) Rename(ctx context.Context, id string, name string) error {
 	}
 
 	if err != nil {
-		if isUniqueViolation(err, "folder.name") {
+		if isConstraintViolation(err, "UNIQUE constraint failed: folder.name") {
 			return domain.NewError(domain.ErrFolderAlreadyExists, nil)
 		}
 

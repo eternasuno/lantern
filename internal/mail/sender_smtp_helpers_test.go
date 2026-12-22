@@ -99,13 +99,14 @@ func (s *smtpServer) serveConnection(conn net.Conn) error {
 }
 
 type smtpSession struct {
-	server    *smtpServer
-	conn      net.Conn
-	reader    *bufio.Reader
-	writer    *bufio.Writer
-	encrypted bool
-	mailFrom  string
-	rcptTo    []string
+	server        *smtpServer
+	conn          net.Conn
+	reader        *bufio.Reader
+	writer        *bufio.Writer
+	encrypted     bool
+	authenticated bool
+	mailFrom      string
+	rcptTo        []string
 }
 
 func (s *smtpSession) run() error {
@@ -139,6 +140,10 @@ func (s *smtpSession) handleCommand(line string) (bool, error) {
 	case strings.HasPrefix(upper, "AUTH PLAIN"):
 		return false, s.authenticate(line)
 	case strings.HasPrefix(upper, "MAIL FROM:"):
+		if (s.server.authUser != "" || s.server.authPass != "") && !s.authenticated {
+			return false, s.reply(530, "Authentication required")
+		}
+
 		s.mailFrom = strings.TrimSpace(line[len("MAIL FROM:"):])
 		return false, s.reply(250, "OK")
 	case strings.HasPrefix(upper, "RCPT TO:"):
@@ -214,6 +219,8 @@ func (s *smtpSession) authenticate(line string) error {
 		}
 		return s.reply(code, "Authentication failed: "+details)
 	}
+
+	s.authenticated = true
 
 	return s.reply(235, "Authentication successful")
 }

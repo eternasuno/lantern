@@ -239,15 +239,15 @@ func TestFeedItemArticleUsesFolderAsSection(t *testing.T) {
 
 	feed := &domain.Feed{ID: "feed-1", Title: "Example Feed", ReaderMode: domain.ReaderModeDefault}
 	item := &domain.FeedItem{ID: "item-1", FeedID: feed.ID, Title: "Item"}
-	folderName := "Tech"
+	ref := domain.KindleArticleRef{FolderID: new("folder-1"), FolderName: new("Tech")}
 
-	inFolder, ok := (&KindleSender{}).feedItemArticle(context.Background(), feed, item, &folderName)
-	if !ok || inFolder.Section != "Tech" || inFolder.SourceTitle != "Example Feed" {
+	inFolder, ok := (&KindleSender{}).feedItemArticle(context.Background(), feed, item, ref)
+	if !ok || inFolder.SectionID != *ref.FolderID || inFolder.Section != "Tech" || inFolder.SourceTitle != "Example Feed" {
 		t.Fatalf("folder feed article = %+v, want section Tech and source Example Feed", inFolder)
 	}
 
-	topLevel, ok := (&KindleSender{}).feedItemArticle(context.Background(), feed, item, nil)
-	if !ok || topLevel.Section != "Example Feed" {
+	topLevel, ok := (&KindleSender{}).feedItemArticle(context.Background(), feed, item, domain.KindleArticleRef{})
+	if !ok || topLevel.SectionID != feed.ID || topLevel.Section != "Example Feed" {
 		t.Fatalf("top-level feed article = %+v, want section Example Feed", topLevel)
 	}
 }

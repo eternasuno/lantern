@@ -79,9 +79,9 @@ describe('where the browser handles horizontal swipes', () => {
       'touchstart',
       touch(400 - SWIPE.edgeGuard + 1, 250)
     );
-    const move = dispatchTouch(scroller, 'touchmove', touch(150, 70));
+    const move = dispatchTouch(scroller, 'touchmove', touch(150, 250));
     expect(onPull).toHaveBeenLastCalledWith(0);
-    dispatchTouch(scroller, 'touchend', touch(150, 70));
+    dispatchTouch(scroller, 'touchend', touch(150, 250));
     expect(move.defaultPrevented).toBe(false);
     expect(onNext).not.toHaveBeenCalled();
   });
@@ -98,9 +98,9 @@ describe('where the browser handles horizontal swipes', () => {
     const child = scrollable.appendChild(document.createElement('span'));
     scroller.append(scrollable);
     dispatchTouch(child, 'touchstart', touch(300, 250));
-    const move = dispatchTouch(child, 'touchmove', touch(100, 70));
+    const move = dispatchTouch(child, 'touchmove', touch(100, 250));
     expect(onPull).toHaveBeenLastCalledWith(0);
-    dispatchTouch(child, 'touchend', touch(100, 70));
+    dispatchTouch(child, 'touchend', touch(100, 250));
     expect(move.defaultPrevented).toBe(false);
     expect(onNext).not.toHaveBeenCalled();
   });

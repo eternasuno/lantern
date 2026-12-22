@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/eternasuno/lantern/internal/domain"
@@ -166,20 +167,22 @@ func TestExtractWebpageDirectSuccessSkipsBrowserless(t *testing.T) {
 func TestExtractWebpageBoundsDirectFetchWhenBrowserlessConfigured(t *testing.T) {
 	t.Parallel()
 
-	h := newWebpageHarness(browserlessLoader())
+	synctest.Test(t, func(t *testing.T) {
+		h := newWebpageHarness(browserlessLoader())
 
-	if _, err := h.extractor.ExtractWebpage(context.Background(), mustTarget(t, "https://example.com/post")); err != nil {
-		t.Fatalf("expected direct extraction to succeed, got %v", err)
-	}
+		if _, err := h.extractor.ExtractWebpage(context.Background(), mustTarget(t, "https://example.com/post")); err != nil {
+			t.Fatalf("expected direct extraction to succeed, got %v", err)
+		}
 
-	if !h.fetcher.directHasDeadline {
-		t.Fatal("expected the direct fetch to run under a deadline")
-	}
+		if !h.fetcher.directHasDeadline {
+			t.Fatal("expected the direct fetch to run under a deadline")
+		}
 
-	remaining := time.Until(h.fetcher.directDeadline)
-	if remaining > 15*time.Second || remaining < 10*time.Second {
-		t.Fatalf("expected a deadline about 15s away, got %s", remaining)
-	}
+		remaining := time.Until(h.fetcher.directDeadline)
+		if remaining != 15*time.Second {
+			t.Fatalf("expected a deadline exactly 15s away, got %s", remaining)
+		}
+	})
 }
 
 func TestExtractWebpageFallsBackAfterDirectFetchError(t *testing.T) {

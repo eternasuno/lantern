@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, savedPagesApi } from '../src/api';
 import { setLocale, translateErrorCode } from '../src/i18n';
 import { saveLinkToLater } from '../src/state/saved-page-create';
+import { markUnauthenticated } from '../src/state/session';
 import { currentToast, dismissToast } from '../src/ui';
+import { deferResult } from './support/d-state-mocks';
 
 const page = {
   id: 'page-42',
@@ -39,6 +41,22 @@ it('saveLinkToLater resolves a duplicate to null with an info toast', async () =
   expect(savedPagesApi.getById).not.toHaveBeenCalled();
   expect(currentToast()).toMatchObject({ message: '该文章已在稍后阅读中' });
 });
+
+it.each(['success', 'duplicate', 'failure'])(
+  'ignores a late create %s after logout',
+  async (outcome) => {
+    const create = deferResult(savedPagesApi.create);
+    const saving = saveLinkToLater(page.url);
+    markUnauthenticated();
+    if (outcome === 'success') create.resolve(page);
+    else if (outcome === 'duplicate')
+      create.reject(new ApiError('SavedPageAlreadyExists', 409));
+    else create.reject(new Error('offline'));
+
+    await expect(saving).resolves.toBeNull();
+    expect(currentToast()).toBeNull();
+  }
+);
 
 it('propagates other errors with their translated copy', async () => {
   vi.mocked(savedPagesApi.create).mockRejectedValueOnce(

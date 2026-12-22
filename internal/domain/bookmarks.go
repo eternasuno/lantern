@@ -23,7 +23,7 @@ func ExportBookmarks(pages []SavedPageBookmark) []byte {
 		}
 
 		href := html.EscapeString(page.URL.RedactedString())
-		title := lineBreaks.Replace(html.EscapeString(page.Title))
+		title := lineBreaks.Replace(html.EscapeString(SanitizeErrorText(page.Title)))
 		fmt.Fprintf(&out, `<DT><A HREF="%s" ADD_DATE="%d" TOREAD="%d">%s</A>`+"\n", href, page.SavedAt.Unix(), toRead, title)
 	}
 

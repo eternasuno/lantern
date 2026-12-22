@@ -70,6 +70,23 @@ it('prepends a feed item saved after opening Read Later and counts it once', asy
   expect(state.savedUnreadCount()).toBe(2);
 });
 
+it('refreshes the saved count after a pre-save sidebar request finishes', async () => {
+  const { api, state, solid } = ctx;
+  await ctx.queueLoadedLibrary({ scope: { kind: 'all' }, items: [] });
+  const stale = deferSidebar(api, { saved: 1 });
+  const refreshing = state.refreshSidebar();
+  ctx.queueSidebar({ saved: 2 });
+  vi.mocked(api.savedPagesApi.saveFeedItem).mockResolvedValueOnce(
+    makePage({ id: uuid(1019) })
+  );
+  await state.saveFeedItemToLater(uuid(1007));
+  stale.resolve();
+  await refreshing;
+  solid.flush();
+
+  expect(state.savedUnreadCount()).toBe(2);
+});
+
 it('renders a cached row immediately and then refreshes it from the server', async () => {
   const { state, solid } = ctx;
   await ctx.queueLoadedLibrary({

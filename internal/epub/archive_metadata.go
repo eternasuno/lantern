@@ -7,6 +7,7 @@ import (
 
 type chapterMeta struct {
 	title              string
+	sectionID          string
 	section            string
 	sectionNumber      int
 	hasRemoteResources bool

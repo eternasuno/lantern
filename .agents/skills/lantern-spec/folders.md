@@ -13,10 +13,10 @@ Single-level folders for grouping feeds in the sidebar, reading combined lists, 
 
 ## Interface & Messages
 
-- **Sidebar**: folders appear first (ordered by name), with indented child feeds beneath each; top-level feeds follow. Folder collapse state persists in `localStorage` (`reader.collapsedFolders`). Selecting a feed inside a collapsed folder auto-expands it.
+- **Sidebar**: folders appear first (ordered by name), with indented child feeds beneath each; top-level feeds follow. Folder collapse state persists in `localStorage` (`lantern.collapsedFolders`). Selecting a feed inside a collapsed folder auto-expands it.
 - **Folder item list** groups items by feed in the same order as the folder’s sidebar feeds (`FD-LIST-1`, `CM-ID-1`).
 - **Menus**: folder `⋯` menu offers `全部标记为已读`, `重命名目录`, and `删除目录`. Folder scope (`/folder/:folderId`) list menu offers `全部标记为已读`.
-- **Dialogs**: `新建目录` / `重命名目录` share one name dialog (`目录名称`); `移动到` is an in-menu sub-panel (back header `移动到`, one checkbox per folder showing the current folder as checked, a divider when any folder exists, and `新建目录` which opens the name dialog and moves the feed into the newly created folder); choosing an unchecked folder moves the feed there, choosing the checked folder moves it back to the top level; the menu stays open and the checkboxes update in place. Deleting a folder asks `window.confirm` and refreshes the sidebar; if `/folder/:folderId` or `/folder/:folderId/:itemId` was active, redirects to `/all` while preserving the unread filter.
+- **Dialogs**: `新建目录` / `重命名目录` share one name dialog (`目录名称`); `移动到` is an in-menu sub-panel (back header `移动到`, one checkbox per folder showing the current folder as checked, a divider when any folder exists, and `新建目录` which opens the name dialog and moves the feed into the newly created folder); choosing an unchecked folder moves the feed there, choosing the checked folder moves it back to the top level; the menu stays open and the checkboxes update in place. In the sidebar the feed's row keeps its place while that menu is open and moves to its new folder when the menu closes, taking keyboard focus along (to the folder row if that folder is collapsed). Deleting a folder asks `window.confirm` and refreshes the sidebar; if `/folder/:folderId` or `/folder/:folderId/:itemId` was active, redirects to `/all` while preserving the unread filter.
 
 | Code / Situation | Text |
 | --- | --- |

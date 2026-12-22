@@ -26,7 +26,7 @@ func (s *KindleSender) loadArticle(ctx context.Context, ref domain.KindleArticle
 		return article, ok, nil
 	}
 
-	article, ok := s.feedItemArticle(ctx, feed, item, ref.FolderName)
+	article, ok := s.feedItemArticle(ctx, feed, item, ref)
 
 	return article, ok, nil
 }
@@ -52,15 +52,15 @@ func (s *KindleSender) feedItemArticle(
 	ctx context.Context,
 	feed *domain.Feed,
 	item *domain.FeedItem,
-	folderName *string,
+	ref domain.KindleArticleRef,
 ) (domain.KindleArticle, bool) {
 	if feed == nil || item == nil {
 		return domain.KindleArticle{}, false
 	}
 
-	section := feed.Title
-	if folderName != nil {
-		section = *folderName
+	sectionID, section := feed.ID, feed.Title
+	if ref.FolderID != nil {
+		sectionID, section = *ref.FolderID, *ref.FolderName
 	}
 
 	body, currentURL := s.feedItemBody(ctx, feed.ReaderMode, *item)
@@ -73,6 +73,7 @@ func (s *KindleSender) feedItemArticle(
 		ID:          item.ID,
 		IsSavedPage: false,
 		SourceTitle: feed.Title,
+		SectionID:   sectionID,
 		Section:     section,
 		URL:         articleURL,
 		Title:       item.Title,
@@ -127,10 +128,6 @@ func (s *KindleSender) extractFeedItem(ctx context.Context, item domain.FeedItem
 		logFailure(slog.LevelError, "save kindle extracted content failed", err, "item_id", item.ID)
 
 		return extracted.Content, item.URL
-	}
-
-	if stored == nil {
-		return "", item.URL
 	}
 
 	urlUnchanged := stored.URL != nil && stored.URL.Raw() == item.URL.Raw()

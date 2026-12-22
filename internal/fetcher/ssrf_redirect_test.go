@@ -37,7 +37,7 @@ func TestRedirectPolicy(t *testing.T) {
 	t.Run("rejects non http scheme", func(t *testing.T) {
 		via := []*http.Request{newRequest(t, "https://example.com/step")}
 
-		if err := redirectPolicy(newRequest(t, "file:///etc/passwd"), via); !errors.Is(err, errBadRedirectURL) {
+		if err := redirectPolicy(newRequest(t, "ftp://example.com/file"), via); !errors.Is(err, errBadRedirectURL) {
 			t.Fatalf("expected scheme rejection, got %v", err)
 		}
 	})
@@ -65,7 +65,7 @@ func TestRedirectPolicy(t *testing.T) {
 			t.Fatal("expected authorization header to be stripped on hop 1")
 		}
 
-		hop2 := newRequest(t, "https://b.example/hop2")
+		hop2 := newRequest(t, "https://a.example/hop2")
 		hop2.Header.Set("Authorization", "Bearer secret")
 
 		if err := redirectPolicy(hop2, []*http.Request{initial, hop1}); err != nil {

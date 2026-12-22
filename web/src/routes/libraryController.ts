@@ -7,6 +7,8 @@ import type { LibraryScope, RouteState } from '../state';
 import {
   buildLibraryUrl,
   displayMode,
+  expandFolder,
+  feeds,
   insertSavedPageLocal,
   invalidateSidebar,
   isWide,
@@ -165,10 +167,12 @@ const useArticleActions = (
   unreadOnly: Accessor<boolean>,
   navigate: (url: string) => void
 ) => {
-  const openFeed = (feed: Feed): void =>
+  const openFeed = (feed: Feed): void => {
+    if (feed.folderId != null) expandFolder(feed.folderId);
     navigate(
       buildLibraryUrl({ kind: 'feed', feedId: feed.id }, { unreadOnly: false })
     );
+  };
 
   /** `FD-SUB-2`: opens the new feed and waits for its first background refresh. */
   const openSubscribedFeed = (feed: Feed): void => {
@@ -188,7 +192,9 @@ const useArticleActions = (
     if (!(await moveFeedToFolder(feed, folderId))) return;
 
     const current = scope();
-    if (current.kind !== 'folder' || current.folderId === folderId) return;
+    if (current.kind !== 'folder') return;
+    const moved = feeds().find((entry) => entry.id === feed.id);
+    if (current.folderId === moved?.folderId) return;
 
     const open = openArticle();
     if (open === null || open.kind !== 'feed' || open.feedId !== feed.id)

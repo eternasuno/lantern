@@ -70,7 +70,7 @@ it('ArticleBody opens the lightbox from the keyboard and returns focus on Escape
   const closeBtn = document.querySelector<HTMLButtonElement>(
     '[role="dialog"][aria-label="图片预览"] button[aria-label="关闭"]'
   );
-  expect(closeBtn).not.toBeNull();
+  expect(closeBtn?.classList.contains('max-md:size-10')).toBe(true);
   expect(document.activeElement).toBe(closeBtn);
 
   window.dispatchEvent(
@@ -237,8 +237,15 @@ it('Menu closes on Tab without blocking focus traversal', async () => {
     ),
     'Tab测试'
   );
-  pressMenuKey(panel, 'Tab');
+  const tab = new KeyboardEvent('keydown', {
+    key: 'Tab',
+    bubbles: true,
+    cancelable: true,
+  });
+  if (!panel) throw new Error('Missing menu panel');
+  panel.dispatchEvent(tab);
   flush();
+  expect(tab.defaultPrevented).toBe(false);
   expect(container.querySelector('[role="menu"]')).toBeNull();
 });
 

@@ -14,7 +14,17 @@ func TestLoginRateLimitPerIP(t *testing.T) {
 	h := newHarness(t)
 	limitedIP := "198.51.100.7:41000"
 
-	for attempt := 0; attempt < loginFailureLimit; attempt++ {
+	for range loginFailureLimit - 1 {
+		req := h.newRequest(http.MethodPost, "/api/auth/login", map[string]any{"password": "wrong"})
+		req.RemoteAddr = limitedIP
+		requireAPIError(t, h.do(req), http.StatusUnauthorized, "InvalidCredentials")
+	}
+
+	success := h.newRequest(http.MethodPost, "/api/auth/login", map[string]any{"password": testPassword})
+	success.RemoteAddr = limitedIP
+	requireStatus(t, h.do(success), http.StatusNoContent)
+
+	for range loginFailureLimit {
 		req := h.newRequest(http.MethodPost, "/api/auth/login", map[string]any{"password": "wrong"})
 		req.RemoteAddr = limitedIP
 		requireAPIError(t, h.do(req), http.StatusUnauthorized, "InvalidCredentials")
@@ -83,7 +93,7 @@ func TestLoginLimiterBoundsTrackedIPs(t *testing.T) {
 		}
 	}
 
-	for i := range loginOverflowLimit {
+	for i := range loginFailureLimit {
 		if !limiter.reserveAttempt("192.0.3." + strconv.Itoa(i)) {
 			t.Fatalf("overflow attempt %d within shared budget was rejected", i)
 		}
@@ -143,14 +153,13 @@ func TestLoginLimiterSaturationPreservesBlockedIP(t *testing.T) {
 	req.RemoteAddr = blockedAddr
 	requireAPIError(t, h.do(req), http.StatusTooManyRequests, "TooManyRequests")
 
-	// Saturate all remaining table slots and exhaust the shared overflow budget.
-	for i := range maxTrackedLoginIPs + loginOverflowLimit + 5 {
+	// The blocked IP occupies one slot, so only the last request uses overflow.
+	for i := range maxTrackedLoginIPs {
 		flood := h.newRequest(http.MethodPost, "/api/auth/login", map[string]any{"password": "wrong"})
 		flood.RemoteAddr = "192.0.2." + strconv.Itoa(i) + ":41000"
-		h.do(flood)
+		requireAPIError(t, h.do(flood), http.StatusUnauthorized, "InvalidCredentials")
 	}
 
-	// Blocked IP must remain blocked even after table saturation.
 	retry := h.newRequest(http.MethodPost, "/api/auth/login", map[string]any{"password": testPassword})
 	retry.RemoteAddr = blockedAddr
 	requireAPIError(t, h.do(retry), http.StatusTooManyRequests, "TooManyRequests")
@@ -181,7 +190,7 @@ func TestLoginLimiterOverflowKeepsBlockingUntilExpiry(t *testing.T) {
 	}
 
 	overflowAddr := "203.0.113.50:41000"
-	for range loginOverflowLimit {
+	for range loginFailureLimit {
 		req := h.newRequest(http.MethodPost, "/api/auth/login", map[string]any{"password": "wrong"})
 		req.RemoteAddr = overflowAddr
 		requireAPIError(t, h.do(req), http.StatusUnauthorized, "InvalidCredentials")

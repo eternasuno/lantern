@@ -30,7 +30,7 @@ export const saveFeedItemToLater = async (articleId: string): Promise<void> => {
 
     insertSavedPageLocal(page);
     showToast(t('later.savedFromFeedToast'), 'success');
-    void sidebar.refreshSidebar();
+    void sidebar.invalidateSidebar();
   } catch (error) {
     if (requestEpoch === saveEpoch) showSaveError(error);
   } finally {

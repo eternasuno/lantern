@@ -20,12 +20,12 @@ test('SP: an added link stays put, opens extracted, and saving it again reuses t
   page,
 }) => {
   const articleUrl = `${FIXTURE_URL}/articles/slow-reading`;
-  await addLink(page, articleUrl);
+  const initialUrl = await addLink(page, articleUrl);
 
   const dialog = page.getByRole('dialog', { name: '新增文章链接' });
   await expect(page.getByText('文章已添加')).toBeVisible();
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/\/later(\?all)?$/);
+  await expect(page).toHaveURL(initialUrl);
 
   const row = page.getByRole('link', { name: /The Art of Slow Reading/ });
   await row.click();

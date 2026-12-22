@@ -43,7 +43,7 @@ func (h *harness) seedFeed(title string, rawURL string, folderID *string) domain
 
 // claimDueFeed claims the next feed due at the harness clock the way a refresh
 // worker does, and returns nil when no feed is due.
-func (h *harness) claimDueFeed() *domain.Feed {
+func (h *harness) claimDueFeed() *domain.ClaimedFeedRefresh {
 	h.t.Helper()
 
 	claimed, err := h.db.Feeds().ClaimDueRefresh(context.Background(), domain.NewID(), h.clock.Now())
@@ -51,11 +51,7 @@ func (h *harness) claimDueFeed() *domain.Feed {
 		h.t.Fatalf("claim due refresh: %v", err)
 	}
 
-	if claimed == nil {
-		return nil
-	}
-
-	return &claimed.Feed
+	return claimed
 }
 
 // succeedRefresh runs one successful refresh attempt for the feed that finishes

@@ -147,9 +147,11 @@ export const timezoneGroups = (
       return [describeZone(zone, info)];
     });
 
+  const deviceValue =
+    lookup(selected).key === deviceInfo.key ? selected : device;
   const current = [
     toOption(
-      describeZone(device, deviceInfo),
+      describeZone(deviceValue, deviceInfo),
       t('kindle.timezoneDeviceSuffix')
     ),
     ...collect([selected]).map((item) => toOption(item)),

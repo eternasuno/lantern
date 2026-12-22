@@ -397,10 +397,17 @@ func TestRunJobClosesPackerOnFailureAndCancellation(t *testing.T) {
 		t.Parallel()
 
 		baseCtx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
 		packer := &boundedStreamPacker{}
+		mailer := &fakeMailSender{}
+		second := page
+		second.ID = "page-2"
+		var loaded []string
 		sends := &fakeKindleSendRepository{
-			savedPages: []domain.SavedPage{page},
+			savedPages: []domain.SavedPage{page, second},
 			onGetArticle: func(ref domain.KindleArticleRef) {
+				loaded = append(loaded, ref.ID)
 				cancel()
 			},
 		}
@@ -409,11 +416,24 @@ func TestRunJobClosesPackerOnFailureAndCancellation(t *testing.T) {
 			BaseCtx:     baseCtx,
 			KindleSends: sends,
 			EPUBBuilder: &fakeEPUBBuilder{packer: packer},
-			MailSender:  &fakeMailSender{},
+			MailSender:  mailer,
 			Now:         func() time.Time { return now },
 		})
 
 		runManualSend(t, sender)
+
+		if !slices.Equal(loaded, []string{page.ID}) {
+			t.Fatalf("loaded articles = %v, want only %s", loaded, page.ID)
+		}
+
+		completed := sends.completedList()
+		if len(completed) != 1 || completed[0].status != domain.KindleStatusFailed {
+			t.Fatalf("completed sends = %+v, want failed after cancel", completed)
+		}
+
+		if sent := mailer.sentList(); len(sent) != 0 {
+			t.Fatalf("sent %d emails after cancellation", len(sent))
+		}
 
 		if !packer.closed {
 			t.Fatal("expected packer.Close() after context cancellation")

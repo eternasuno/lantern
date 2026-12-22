@@ -15,8 +15,8 @@ const (
 	maxLogErrorBytes   = 512
 )
 
-func tickLoop(ctx context.Context, interval time.Duration, fn func(context.Context)) {
-	ticker := time.NewTicker(interval)
+func tickLoop(ctx context.Context, fn func(context.Context)) {
+	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 
 	for {

@@ -17,7 +17,14 @@ func (s *server) handleFeedItemExtract(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if item.ExtractedContent == nil {
-		item, err = s.extractFeedItem(ctx, item)
+		article, err := s.extractWebpage(ctx, *item.URL)
+		if err != nil {
+			writeError(w, err)
+
+			return
+		}
+
+		item, err = s.cfg.FeedItems.SaveExtractedContentIfEmpty(ctx, item.ID, *item.URL, article.Content)
 		if err != nil {
 			writeError(w, err)
 
@@ -43,13 +50,4 @@ func (s *server) loadFeedItemWithURL(ctx context.Context, id string) (*domain.Fe
 	}
 
 	return item, nil
-}
-
-func (s *server) extractFeedItem(ctx context.Context, item *domain.FeedItem) (*domain.FeedItem, error) {
-	article, err := s.extractWebpage(ctx, *item.URL)
-	if err != nil {
-		return nil, err
-	}
-
-	return s.cfg.FeedItems.SaveExtractedContentIfEmpty(ctx, item.ID, *item.URL, article.Content)
 }

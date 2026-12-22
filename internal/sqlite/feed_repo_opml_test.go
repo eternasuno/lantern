@@ -134,6 +134,14 @@ func TestStoreImportOPML(t *testing.T) {
 		t.Fatal("news feed has no folder")
 	}
 
+	if id := byTitle["News 2"].FolderID; id == nil || *id != *newsFolderID {
+		t.Error("News 2 does not share the News 1 folder")
+	}
+
+	if id := byTitle["Tech 1"].FolderID; id == nil || *id != tech.ID {
+		t.Error("Tech 1 does not use the existing Tech folder")
+	}
+
 	if !slices.ContainsFunc(folders, func(folder domain.Folder) bool {
 		return folder.ID == *newsFolderID && folder.Name == "News"
 	}) {

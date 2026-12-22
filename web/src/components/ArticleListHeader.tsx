@@ -151,7 +151,7 @@ export function ArticleListHeader(props: ArticleListHeaderProps): JSX.Element {
       <ScopeActionMenu
         scope={props.scope}
         feed={activeFeed(props.scope)}
-        triggerClass="btn-sm max-md:size-10"
+        triggerClass="btn-sm"
         onRequestAddLink={props.onRequestAddLink}
         onRequestImportBookmarks={props.onRequestImportBookmarks}
         onMoveFeed={props.onMoveFeed}

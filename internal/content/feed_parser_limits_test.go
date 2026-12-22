@@ -7,6 +7,43 @@ import (
 	"testing"
 )
 
+func TestParseFeedLimitsXMLBaseExpansion(t *testing.T) {
+	t.Parallel()
+
+	parser := NewFeedParser(NewSanitizer())
+	parse := func(entryBase string, padding int) (domain.ParsedFeed, error) {
+		body := `<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.com/"><!--` + strings.Repeat("x", padding) +
+			`--><entry xml:base="` + entryBase + `"><content type="html"><![CDATA[<a href="x">x</a>]]></content></entry></feed>`
+
+		return parser.ParseFeed([]byte(body), "https://other.example/feed")
+	}
+
+	const largeFeed = 4 << 20
+	longBase := strings.Repeat("a", 512) + "/"
+	for _, tc := range []struct {
+		name    string
+		base    string
+		padding int
+	}{
+		{name: "short base in a large feed", base: "posts/", padding: largeFeed},
+		{name: "long base in a small feed", base: longBase},
+	} {
+		feed, err := parse(tc.base, tc.padding)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+
+		if len(feed.Entries) != 1 || feed.Entries[0].Content == nil {
+			t.Fatalf("%s: expected one entry with content", tc.name)
+		}
+
+		requireContains(t, *feed.Entries[0].Content, `href="https://example.com/`+tc.base+`x"`)
+	}
+
+	_, err := parse(longBase, largeFeed)
+	requireErrorCode(t, err, domain.ErrFeedParserError)
+}
+
 func TestParseFeedRejectsExcessiveXMLDepth(t *testing.T) {
 	t.Parallel()
 

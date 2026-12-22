@@ -155,12 +155,23 @@ func TestFeedItemSnapshotOverflow(t *testing.T) {
 
 	repo := store.FeedItems()
 	params := domain.SnapshotParams{Boundary: maxTestBoundary}
-	_, err := repo.SnapshotAll(ctx, params)
+	groups, err := repo.SnapshotAll(ctx, params)
 	requireCode(t, err, domain.ErrFeedItemRepositoryError)
-	_, err = repo.SnapshotByFolder(ctx, folder.ID, params)
+	if groups != nil {
+		t.Error("SnapshotAll returned non-nil groups on overflow")
+	}
+
+	groups, err = repo.SnapshotByFolder(ctx, folder.ID, params)
 	requireCode(t, err, domain.ErrFeedItemRepositoryError)
-	_, err = repo.SnapshotByFeed(ctx, feed.ID, domain.SortOrderNewest, params)
+	if groups != nil {
+		t.Error("SnapshotByFolder returned non-nil groups on overflow")
+	}
+
+	groups, err = repo.SnapshotByFeed(ctx, feed.ID, domain.SortOrderNewest, params)
 	requireCode(t, err, domain.ErrFeedItemRepositoryError)
+	if groups != nil {
+		t.Error("SnapshotByFeed returned non-nil groups on overflow")
+	}
 }
 
 func requireFeedItemGroups(t *testing.T, got []domain.FeedItemGroup, err error, want ...domain.FeedItemGroup) {

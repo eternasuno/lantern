@@ -92,7 +92,7 @@ export function ImageLightbox(props: ImageLightboxProps): JSX.Element {
               }}
               variant="icon"
               size="sm"
-              class="absolute top-4 right-4 z-10 text-white/80 hover:text-white"
+              class="absolute top-4 right-4 z-10 text-white/80 hover:text-white max-md:size-10"
               aria-label={t('common.close')}
               onClick={() => props.onClose()}
             >

@@ -105,7 +105,7 @@ func TestFeedSubscribe(t *testing.T) {
 		t.Fatalf("refresher wakes after subscribe = %d, want 1", wakes)
 	}
 
-	if claimed := h.claimDueFeed(); claimed == nil || claimed.ID != created.Item.ID {
+	if claimed := h.claimDueFeed(); claimed == nil || claimed.Feed.ID != created.Item.ID {
 		t.Fatalf("claimed feed = %+v, want the new subscription %s due immediately", claimed, created.Item.ID)
 	}
 
@@ -247,7 +247,7 @@ func TestFeedManualRefreshMakesFeedDueAndWakesWorkers(t *testing.T) {
 		t.Fatalf("refresher wakes after manual refresh = %d, want 1", wakes)
 	}
 
-	if claimed := h.claimDueFeed(); claimed == nil || claimed.ID != feed.ID {
+	if claimed := h.claimDueFeed(); claimed == nil || claimed.Feed.ID != feed.ID {
 		t.Fatalf("claimed feed = %+v, want %s due after the manual refresh", claimed, feed.ID)
 	}
 

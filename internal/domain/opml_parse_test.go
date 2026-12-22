@@ -64,6 +64,26 @@ func TestOPMLParseFlattensNestedOutlines(t *testing.T) {
 	}
 }
 
+func TestOPMLParseIgnoresNamespacedAttributes(t *testing.T) {
+	document, err := ParseOPML([]byte(`<opml version="2.0" xmlns:x="urn:extension"><body>
+  <outline x:xmlUrl="https://example.com/ignored" xmlUrl="https://example.com/first"/>
+  <outline xmlUrl="https://example.com/second" x:xmlUrl="https://example.com/ignored"/>
+</body></opml>`))
+	if err != nil {
+		t.Fatalf("ParseOPML returned %v", err)
+	}
+
+	if len(document.Feeds) != 2 {
+		t.Fatalf("got %d feeds, want 2", len(document.Feeds))
+	}
+
+	for i, want := range []string{"https://example.com/first", "https://example.com/second"} {
+		if got := document.Feeds[i].URL.Raw(); got != want {
+			t.Errorf("Feeds[%d].URL = %q, want %q", i, got, want)
+		}
+	}
+}
+
 func TestOPMLParseRecordsEmptyFolders(t *testing.T) {
 	data := []byte(`<opml version="2.0"><body>
   <outline text="Empty"/>

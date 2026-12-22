@@ -52,6 +52,19 @@ describe('timezoneGroups', () => {
     expect(groups.others).toEqual([]);
   });
 
+  it('keeps the saved spelling when the device uses an alias', () => {
+    setLocale('zh-CN');
+    const groups = timezoneGroups(
+      'Asia/Kolkata',
+      'Asia/Calcutta',
+      false,
+      JANUARY
+    );
+    expect(groups.current).toEqual([
+      { value: 'Asia/Kolkata', label: 'UTC+05:30 · 新德里 / 孟买（本机）' },
+    ]);
+  });
+
   it('shows a zone the engine does not know without an offset', () => {
     const groups = timezoneGroups('Legacy/Zone', 'UTC', false, JANUARY);
 

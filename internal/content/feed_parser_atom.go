@@ -43,10 +43,6 @@ func (p *Parser) parseAtomEntries(
 	parsed := make([]domain.ParsedFeedEntry, 0, len(entries))
 
 	for index, entry := range entries {
-		if entry == nil {
-			continue
-		}
-
 		guid := entryGUID(entry.ID)
 		entryURL := atomEntryURL(base, entry.Links, guid)
 		types := scan.entryTypesAt(index)
@@ -74,7 +70,8 @@ func (p *Parser) parseAtomEntries(
 }
 
 func atomTextHTML(value string, textType string) string {
-	switch strings.ToLower(strings.TrimSpace(textType)) {
+	mediaType, _, _ := strings.Cut(textType, ";")
+	switch strings.ToLower(strings.TrimSpace(mediaType)) {
 	case "", "text", "text/plain":
 		return html.EscapeString(value)
 	default:
@@ -130,14 +127,15 @@ const (
 )
 
 func atomAlternateRank(link *atom.Link) int {
-	if link == nil || strings.TrimSpace(link.Href) == "" || !isAlternateLink(link.Rel) {
+	if strings.TrimSpace(link.Href) == "" || !isAlternateLink(link.Rel) {
 		return atomNotAlternate
 	}
 
-	switch {
-	case strings.EqualFold(link.Type, "text/html"):
+	mediaType, _, _ := strings.Cut(link.Type, ";")
+	switch strings.ToLower(strings.TrimSpace(mediaType)) {
+	case "text/html":
 		return atomHTMLAlternate
-	case strings.TrimSpace(link.Type) == "":
+	case "":
 		return atomUntypedAlternate
 	default:
 		return atomOtherAlternate

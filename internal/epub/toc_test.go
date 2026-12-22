@@ -83,9 +83,9 @@ func TestBuildBooksGroupsChaptersIntoSections(t *testing.T) {
 
 	articles := []domain.KindleArticle{
 		{ID: "saved-1", IsSavedPage: true, Section: "Read Later", Title: "稍后一", HTMLBody: "<p>a</p>"},
-		{ID: "item-1", Section: "Tech & <News>", Title: "目录一", HTMLBody: "<p>b</p>"},
-		{ID: "item-2", Section: "Tech & <News>", Title: "目录二", HTMLBody: "<p>c</p>"},
-		{ID: "item-3", Section: "Solo Feed", Title: "订阅一", HTMLBody: "<p>d</p>"},
+		{ID: "item-1", SectionID: "folder", Section: "Tech & <News>", Title: "目录一", HTMLBody: "<p>b</p>"},
+		{ID: "item-2", SectionID: "folder", Section: "Tech & <News>", Title: "目录二", HTMLBody: "<p>c</p>"},
+		{ID: "item-3", SectionID: "feed", Section: "Tech & <News>", Title: "订阅一", HTMLBody: "<p>d</p>"},
 	}
 
 	books, err := newTestBuilder(testConfig{}).BuildBooks(context.Background(), "2026-03-15", articles)
@@ -107,7 +107,7 @@ func TestBuildBooksGroupsChaptersIntoSections(t *testing.T) {
 <li id="toc-0002"><a href="chapters/chapter-0002.xhtml">1. 目录一</a></li>
 <li id="toc-0003"><a href="chapters/chapter-0003.xhtml">2. 目录二</a></li>
 </ol></li>
-<li><a href="chapters/chapter-0004.xhtml">Solo Feed</a>
+<li><a href="chapters/chapter-0004.xhtml">Tech &amp; &lt;News&gt;</a>
 <ol>
 <li id="toc-0004"><a href="chapters/chapter-0004.xhtml">1. 订阅一</a></li>
 </ol></li>
@@ -141,7 +141,7 @@ func TestBuildBooksGroupsChaptersIntoSections(t *testing.T) {
 </navPoint>
 </navPoint>
 <navPoint id="section-0004" playOrder="4">
-<navLabel><text>Solo Feed</text></navLabel>
+<navLabel><text>Tech &amp; &lt;News&gt;</text></navLabel>
 <content src="chapters/chapter-0004.xhtml"/>
 <navPoint id="navPoint-0004" playOrder="4">
 <navLabel><text>1. 订阅一</text></navLabel>
@@ -169,10 +169,11 @@ func TestBuildBooksRepeatsSplitSectionInNextBook(t *testing.T) {
 	articles := make([]domain.KindleArticle, 3)
 	for i := range articles {
 		articles[i] = domain.KindleArticle{
-			ID:       fmt.Sprintf("item-%d", i+1),
-			Section:  "Tech",
-			Title:    fmt.Sprintf("文章%d", i+1),
-			HTMLBody: "<p>" + randomText(t, articleBytes) + "</p>",
+			ID:        fmt.Sprintf("item-%d", i+1),
+			SectionID: "tech",
+			Section:   "Tech",
+			Title:     fmt.Sprintf("文章%d", i+1),
+			HTMLBody:  "<p>" + randomText(t, articleBytes) + "</p>",
 		}
 	}
 
@@ -208,9 +209,9 @@ func TestBuildBooksChapterTOCBacklinksRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	articles := []domain.KindleArticle{
-		{ID: "a-1", Section: "A", Title: "One", HTMLBody: "<p>" + randomText(t, 100*1024) + "</p>"},
-		{ID: "a-2", Section: "A", Title: "Two", HTMLBody: "<p>" + randomText(t, 100*1024) + "</p>"},
-		{ID: "a-3", Section: "B", Title: "Three", HTMLBody: "<p>" + randomText(t, 100*1024) + "</p>"},
+		{ID: "a-1", SectionID: "a", Section: "A", Title: "One", HTMLBody: "<p>" + randomText(t, 100*1024) + "</p>"},
+		{ID: "a-2", SectionID: "a", Section: "A", Title: "Two", HTMLBody: "<p>" + randomText(t, 100*1024) + "</p>"},
+		{ID: "a-3", SectionID: "b", Section: "B", Title: "Three", HTMLBody: "<p>" + randomText(t, 100*1024) + "</p>"},
 	}
 
 	for _, tc := range []struct {
@@ -347,7 +348,7 @@ func TestPackerWritesFixedTextInPrimaryLanguage(t *testing.T) {
 			}
 			defer func() { _ = raw.Close() }()
 
-			if err := raw.AddArticle(ctx, domain.KindleArticle{ID: "a-1", Section: "S", URL: "https://example.com/a", HTMLBody: "<p>x</p>"}); err != nil {
+			if err := raw.AddArticle(ctx, domain.KindleArticle{ID: "a-1", SectionID: "s", Section: "S", URL: "https://example.com/a", HTMLBody: "<p>x</p>"}); err != nil {
 				t.Fatalf("AddArticle() error = %v", err)
 			}
 

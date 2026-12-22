@@ -176,12 +176,7 @@ const readErrorPayload = async (
       throw toAbortError(callerSignal?.reason ?? error);
     }
 
-    // Known 401 still triggers unauthorized/login error handling even if the body stream fails.
-    if (response.status === 401) {
-      return undefined;
-    }
-
-    throw error;
+    return undefined;
   }
 };
 

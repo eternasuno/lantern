@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -150,14 +151,9 @@ func TestOriginFromURL(t *testing.T) {
 
 	parse := func(raw string) Origin {
 		t.Helper()
-		parsed, err := ParseNormalizedURL(raw, ErrFeedUrlInvalid)
+		u, err := url.Parse(raw)
 		if err != nil {
 			t.Fatalf("parse %q: %v", raw, err)
-		}
-
-		u, err := parsed.Parsed()
-		if err != nil {
-			t.Fatalf("parsed %q: %v", raw, err)
 		}
 
 		origin, ok := OriginFromURL(u)

@@ -106,6 +106,25 @@ it('request initialization: cleans up the deadline when serialization throws', a
   expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0]?.[1]);
 });
 
+it.each(['unreadable', 'stalled'])(
+  'preserves HTTP 503 when the body is %s',
+  async (body) => {
+    vi.useFakeTimers();
+    if (body === 'stalled') fetchMock.mockImplementationOnce(stalledBody(503));
+    else fetchMock.mockResolvedValueOnce(unreadableResponse(503));
+
+    const settled = captureError(
+      request('/test', () => undefined, { timeoutMs: 100 })
+    );
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(await settled).toMatchObject({
+      code: 'RequestFailed',
+      status: 503,
+    });
+  }
+);
+
 describe('request timeouts', () => {
   it('rejects with RequestTimeoutError when fetch exceeds timeoutMs', async () => {
     vi.useFakeTimers();

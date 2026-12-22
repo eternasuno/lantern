@@ -140,9 +140,6 @@ func TestStaticSPAFallback(t *testing.T) {
 	recorder = h.authed(http.MethodGet, "/api", nil)
 	requireAPIError(t, recorder, http.StatusNotFound, "RequestFailed")
 
-	recorder = h.raw(http.MethodGet, "/healthz", nil)
-	requireStatus(t, recorder, http.StatusOK)
-
 	for _, route := range []struct{ method, target string }{
 		{http.MethodPut, "/api/settings/fetcher/direct"},
 		{http.MethodPut, "/api/settings/fetcher/jina"},

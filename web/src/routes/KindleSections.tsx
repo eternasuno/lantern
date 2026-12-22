@@ -6,6 +6,7 @@ import {
   browserTimezone,
   canSendToKindle,
   isSaving,
+  isSettingsReady,
   isSmtpConfigured,
   kindleRunning,
   kindleSending,
@@ -261,7 +262,7 @@ function DeliveryForm(props: SettingsDraftProps): JSX.Element {
         void saveKindle(props.drafts, props.setDrafts);
       }}
     >
-      <fieldset disabled={!isSmtpConfigured()}>
+      <fieldset disabled={!isSettingsReady() || !isSmtpConfigured()}>
         <SettingsGroup
           title={t('kindle.deliveryHeading')}
           footer={

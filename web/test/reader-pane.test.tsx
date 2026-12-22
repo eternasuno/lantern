@@ -66,6 +66,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('changes the wide reader close icon to back in fullscreen', () => {
+  const root = mount(() => (
+    <ReaderToolbar
+      article={makeFeedArticle('i1')}
+      nav={makeNav()}
+      onDelete={vi.fn()}
+    />
+  ));
+  const back = ariaBtn(root, '返回文章列表');
+  expect(back?.querySelector('path[d="M18 6 6 18"]')).not.toBeNull();
+  state.toggleReaderFullscreen();
+  flush();
+  expect(back?.querySelector('path[d="M18 6 6 18"]')).toBeNull();
+  expect(back?.querySelector('path[d="M19 12H5"]')).not.toBeNull();
+  state.toggleReaderFullscreen();
+  flush();
+});
+
 it('keeps the URL-dependent toolbar and menu actions visible and disabled', () => {
   const article = { ...makeFeedArticle('i1'), url: undefined };
   const root = mount(() => (

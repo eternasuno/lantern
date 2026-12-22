@@ -41,7 +41,7 @@ func toFeedJSON(feed domain.Feed) feedJSON {
 
 type feedSubscribeRequest struct {
 	URL      string  `json:"url"`
-	Title    *string `json:"title"`
+	Title    string  `json:"title"`
 	FolderID *string `json:"folderId"`
 }
 
@@ -85,10 +85,10 @@ func (s *server) handleFeedSubscribe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, itemResponse[feedJSON]{Item: new(toFeedJSON(created))})
 }
 
-func (s *server) createFeedSubscription(ctx context.Context, feedURL domain.NormalizedURL, rawTitle *string, folderID *string) (domain.Feed, error) {
-	title := feedURL.Host()
-	if rawTitle != nil && strings.TrimSpace(*rawTitle) != "" {
-		title = strings.TrimSpace(*rawTitle)
+func (s *server) createFeedSubscription(ctx context.Context, feedURL domain.NormalizedURL, rawTitle string, folderID *string) (domain.Feed, error) {
+	title := strings.TrimSpace(rawTitle)
+	if title == "" {
+		title = feedURL.Host()
 	}
 
 	created, err := s.cfg.Feeds.Create(ctx, domain.Feed{

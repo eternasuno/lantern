@@ -73,7 +73,14 @@ describe('SubscribeFeedDialog preview', () => {
     await subscribe(privateUrl, []);
 
     expect(text()).toContain(FEED_URL);
+    expect(text()).not.toContain('user:secret');
     expect(feedsApi.preview).toHaveBeenLastCalledWith(privateUrl);
+    await submitAndSettle();
+    expect(feedsApi.create).toHaveBeenLastCalledWith({
+      url: privateUrl,
+      title: 'Go Blog',
+      folderId: null,
+    });
   });
 });
 

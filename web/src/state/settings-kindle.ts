@@ -149,9 +149,13 @@ export const triggerKindleSend = async (): Promise<void> => {
     const record = await kindleApi.sendNow();
     if (sessionGeneration() !== startSession) return;
 
-    setKindleSends((current) => [record, ...current]);
+    setKindleSends((current) =>
+      [record, ...current.filter((send) => send.id !== record.id)].slice(0, 20)
+    );
     setKindleRunning(record.status === 'running');
     showToast(t('kindle.queuedToast'), 'success');
+    // A history request that started before the send may miss it, so this one replaces it.
+    void refreshKindleSends();
   } catch (error) {
     return handleKindleSendError(error, startSession);
   } finally {

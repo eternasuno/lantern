@@ -13,6 +13,7 @@ interface ScopeActionMenuProps {
   scope: LibraryScope;
   feed: Feed | null;
   triggerClass: string;
+  onClose?: () => void;
   onRequestImportBookmarks?: () => void;
   onRequestAddLink?: (opener?: HTMLButtonElement | MouseEvent) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
@@ -28,7 +29,10 @@ export function ScopeActionMenu(props: ScopeActionMenuProps): JSX.Element {
     <Menu
       label={t('library.moreActions')}
       triggerClass={props.triggerClass}
-      onClose={back}
+      onClose={() => {
+        back();
+        props.onClose?.();
+      }}
     >
       <Switch
         fallback={

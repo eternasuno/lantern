@@ -24,7 +24,6 @@ const FOLDER_ID = '019363b8-0000-7000-8000-000000000001';
 const IDS = [B, '019363b8-0000-7000-8000-000000000002'];
 const IDS_QUERY = `ids=${IDS.join(',')}`;
 const SAVED_ORDER = `${SAVED}/order?unread=true`;
-const FEED_ORDER = `${FEEDS}/f/items/order?unread=false&order=oldest`;
 const ALL_ORDER = `${ITEMS}/order`;
 const FOLDER_ORDER = `${FOLDERS}/f/items/order?unread=true`;
 const UNREAD_WITH_KEEP = `unread=true&keep=${B}`;
@@ -53,7 +52,6 @@ const SHAPE_RESPONSES: Record<string, unknown> = {
   },
   [`POST ${FEEDS}`]: { item: VALID_FEED },
   [`GET ${FEEDS}/unread-counts`]: { items: [], boundary: B },
-  [`GET ${FEED_ORDER}`]: EMPTY_GROUPS,
   [`GET ${FEEDS}/f/items/order?unread=true`]: EMPTY_GROUPS,
   [`GET ${FEEDS}/f/items/order?unread=false`]: EMPTY_GROUPS,
   [`GET ${ALL_ORDER}?unread=true`]: EMPTY_GROUPS,
@@ -190,12 +188,6 @@ const SHAPES: Array<Shape> = [
   ],
   ['feed drop', () => fa.remove('f'), `${FEEDS}/f`, 'DELETE'],
   ['unread', () => fa.unreadCounts(), `${FEEDS}/unread-counts`, 'GET'],
-  [
-    'feed order',
-    () => fa.itemsOrder('f', { unread: false, order: 'oldest' }),
-    FEED_ORDER,
-    'GET',
-  ],
   [
     'feed order without a sort override',
     () => fa.itemsOrder('f', { unread: false }),

@@ -231,6 +231,7 @@ func TestFeedItemSave(t *testing.T) {
 	extracted := h.seedItem(feed.ID, "https://example.com/extracted", func(item *domain.FeedItem) {
 		item.Title = "Extracted"
 		item.Description = strPtr("feed description")
+		item.Content = strPtr("<p>feed content</p>")
 		item.ExtractedContent = strPtr("<p>extracted</p>")
 	})
 	withContent := h.seedItem(feed.ID, "https://example.com/content", func(item *domain.FeedItem) {

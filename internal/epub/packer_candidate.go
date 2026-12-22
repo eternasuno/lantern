@@ -123,8 +123,7 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 	hadImages := len(newImgs) > 0
 
 	chapterIndex := len(book.chapters)
-	section := cand.chapter.article.Section
-	startsSection := chapterIndex == 0 || book.chapters[chapterIndex-1].section != section
+	startsSection := chapterIndex == 0 || book.chapters[chapterIndex-1].sectionID != cand.chapter.article.SectionID
 	sectionNumber := 1
 	if !startsSection {
 		sectionNumber = book.chapters[chapterIndex-1].sectionNumber + 1
@@ -135,7 +134,8 @@ func (p *packer) buildCandidatePlan(book *draftBook, cand *preparedCandidate, te
 	chapterDoc, hasRemoteResources := renderChapter(cand.chapter, chapterIndex, title, rewrites, p.locale)
 	chapterMetaItem := chapterMeta{
 		title:              title,
-		section:            section,
+		sectionID:          cand.chapter.article.SectionID,
+		section:            cand.chapter.article.Section,
 		sectionNumber:      sectionNumber,
 		hasRemoteResources: hasRemoteResources,
 	}

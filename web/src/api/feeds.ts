@@ -78,7 +78,7 @@ export const feedsApi = {
       method: 'POST',
       body: { before },
     }),
-  itemsOrder: (id: string, params: OrderParams & { order?: SortOrder }) =>
+  itemsOrder: (id: string, params: OrderParams) =>
     request(
       `/api/feeds/${encodeURIComponent(id)}/items/order`,
       decodeSingleFeedOrder,

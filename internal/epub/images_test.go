@@ -3,8 +3,6 @@ package epub
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
-	"hash/crc32"
 	"image"
 	"strings"
 	"testing"
@@ -24,7 +22,7 @@ func TestBuildBooksEmbedsSupportedImagesAndStripsOthers(t *testing.T) {
 		"https://example.com/c.gif":  {data: gifData, mediaType: "image/gif"},
 		"https://example.com/d.webp": {data: []byte("webp-bytes"), mediaType: "image/webp"},
 		"https://example.com/e.svg":  {data: []byte("<svg/>"), mediaType: "image/svg+xml"},
-		"https://example.com/f.jpg":  {data: jpgData, mediaType: "image/jpeg; charset=binary"},
+		"https://example.com/f.jpg":  {data: jpgData, mediaType: "image/jpeg"},
 	})
 
 	articles := []domain.KindleArticle{
@@ -174,13 +172,7 @@ func TestBuildBooksDownscalesAndCompressesLargeImages(t *testing.T) {
 
 func TestBuildBooksStripsMalformedAndOverDimensionImages(t *testing.T) {
 	t.Parallel()
-	overDim := encodeTestPNG(t, 16, 16)
-	binary.BigEndian.PutUint32(overDim[16:20], 7000)
-	binary.BigEndian.PutUint32(overDim[29:33], crc32.ChecksumIEEE(overDim[12:29]))
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(overDim))
-	if err != nil || cfg.Width != 7000 {
-		t.Fatalf("over-dimension PNG DecodeConfig = %+v, %v", cfg, err)
-	}
+	overDim := encodeTestPNG(t, 7000, 16)
 	corruptPNG := encodeTestPNG(t, 16, 16)[:33]
 	corruptJPG := corruptJPEGScanData(encodeTestJPEG(t, 16, 16))
 	tests := []struct {
@@ -220,12 +212,31 @@ func TestBuildBooksStripsMalformedAndOverDimensionImages(t *testing.T) {
 	}
 }
 
+func TestInterlacedGIFDecodeBudget(t *testing.T) {
+	t.Parallel()
+
+	data := encodeTestGIF(t, 16, 16)
+	data[bytes.IndexByte(data, gifBlockImage)+9] |= 0x40
+	cfg := image.Config{Width: 16, Height: 16}
+	builder := newTestBuilder(testConfig{})
+	needed := estimateGIFDecodeBytes(1, 16*16) + 16*16
+	if got := builder.validateGIFImage(t.Context(), data, cfg, newDecodeBudget(needed-1)); got.data != nil {
+		t.Fatal("interlaced GIF accepted one byte under budget")
+	}
+
+	if got := builder.validateGIFImage(t.Context(), data, cfg, newDecodeBudget(needed)); !bytes.Equal(got.data, data) {
+		t.Fatal("interlaced GIF rejected at exact budget")
+	}
+}
+
 func TestBuildBooksValidatesAndBoundsGIFs(t *testing.T) {
 	t.Parallel()
 
 	validAnimatedGIF := encodeAnimatedTestGIF(t, 16, 16, 2)
 	tooManyFramesGIF := encodeAnimatedTestGIF(t, 2, 2, maxGIFFrames+1)
-	corruptGIF := corruptGIFData(encodeAnimatedTestGIF(t, 16, 16, 2))
+	corruptGIF := encodeTestGIF(t, 16, 16)
+	// After the descriptor, minimum code size and block length, 7 is an invalid first LZW code.
+	corruptGIF[bytes.IndexByte(corruptGIF, gifBlockImage)+12] = 0xff
 	outOfBoundsFrameGIF := outOfBoundsGIFFrame(encodeAnimatedTestGIF(t, 16, 16, 1))
 	overBudgetGIF := encodeAnimatedTestGIF(t, 400, 400, 6)
 

@@ -52,6 +52,7 @@ function SettingsHeader(props: { onLeave: () => void }): JSX.Element {
         size="sm"
         aria-label={t('settings.backToLibrary')}
         title={t('settings.backToLibrary')}
+        disabled={isSaving()}
         onClick={props.onLeave}
       >
         <Icon name="arrow-left" size={18} />
@@ -200,11 +201,10 @@ export function SettingsPage(): JSX.Element {
     const current = activeSection();
     if (next === current || isSaving()) return;
 
-    const loaded = settings();
-    if (isSectionDirty(current, drafts, loaded)) {
+    if (isSectionDirty(current, drafts)) {
       if (!window.confirm(t('settings.unsavedSectionConfirm'))) return;
       // `settings.md:20`: the discarded draft is reset from the saved settings.
-      resetSectionDraft(current, setDrafts, loaded);
+      resetSectionDraft(current, setDrafts, settings());
     }
 
     setActiveSection(next);

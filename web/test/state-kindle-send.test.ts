@@ -46,6 +46,54 @@ it('queues a manual Kindle send and prepends it to the history', async () => {
   );
 });
 
+it.each(['send first', 'history first', 'full history'])(
+  'keeps the queued send once in the latest 20 records (%s)',
+  async (order) => {
+    await load();
+    const record = {
+      id: 'new',
+      trigger: 'manual' as const,
+      status: 'running' as const,
+      articleCount: 0,
+      bookCount: 0,
+      startedAt: '2026-11-19T08:00:00Z',
+    };
+    const previous = Array.from({ length: 20 }, (_, index) => ({
+      ...record,
+      id: String(index),
+      status: 'succeeded' as const,
+    }));
+    const history = deferResult(ctx.api.kindleApi.listSends);
+    const send = deferResult(ctx.api.kindleApi.sendNow);
+    const latest = [record, ...previous.slice(0, 19)];
+    const refreshing = ctx.state.refreshKindleSends();
+    const reread = deferResult(ctx.api.kindleApi.listSends);
+    const sending = ctx.state.triggerKindleSend();
+    if (order === 'send first') {
+      send.resolve(record);
+      await sending;
+      history.resolve({ running: false, items: previous });
+      await refreshing;
+    } else {
+      const running = order === 'history first';
+      history.resolve({ running, items: running ? latest : previous });
+      await refreshing;
+      send.resolve(record);
+      await sending;
+    }
+
+    ctx.solid.flush();
+    expect(ctx.state.kindleSends()).toEqual(
+      order === 'send first' ? [record] : latest
+    );
+    expect(ctx.state.kindleRunning()).toBe(true);
+
+    reread.resolve({ running: false, items: previous });
+    await vi.waitFor(() => expect(ctx.state.kindleRunning()).toBe(false));
+    expect(ctx.state.kindleSends()).toEqual(previous);
+  }
+);
+
 it('recovers the running state after a 409 send conflict', async () => {
   await load();
   const running = {

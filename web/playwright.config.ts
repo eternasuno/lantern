@@ -50,6 +50,7 @@ export default defineConfig({
       url: `${APP_URL}/healthz`,
       env: {
         APP_PASSWORD,
+        SESSION_SECRET: '',
         APP_URL,
         PORT: String(APP_PORT),
         DATA_DIR: requireEnv('E2E_DATA_DIR'),

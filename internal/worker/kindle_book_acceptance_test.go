@@ -24,6 +24,13 @@ func TestDeliverBooksUsesDetachedRecordContextAndChecksCancelBeforeNextBook(t *t
 		{Title: "book-2", FeedItemIDs: []string{"item-1"}, ArticleCount: 1},
 	}
 
+	var reads []int
+	packer := &boundedStreamPacker{
+		books: books,
+		onRead: func(index int) {
+			reads = append(reads, index)
+		},
+	}
 	var recordCtxErr error
 	sends := &fakeKindleSendRepository{
 		savedPages: []domain.SavedPage{page},
@@ -46,14 +53,16 @@ func TestDeliverBooksUsesDetachedRecordContextAndChecksCancelBeforeNextBook(t *t
 	sender := newTestKindleSender(t, KindleConfig{
 		BaseCtx:     baseCtx,
 		KindleSends: sends,
-		EPUBBuilder: &fakeEPUBBuilder{build: func() ([]domain.EPUBBook, error) {
-			return books, nil
-		}},
-		MailSender: mailer,
-		Now:        func() time.Time { return now },
+		EPUBBuilder: &fakeEPUBBuilder{packer: packer},
+		MailSender:  mailer,
+		Now:         func() time.Time { return now },
 	})
 
 	runManualSend(t, sender)
+
+	if !slices.Equal(reads, []int{0}) {
+		t.Fatalf("ReadBook indexes = %v, want [0]", reads)
+	}
 
 	if mailCalls != 1 {
 		t.Fatalf("SendEPUB calls = %d, want 1 (book 2 must not start after cancel)", mailCalls)

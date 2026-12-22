@@ -232,10 +232,11 @@ func TestPackerBoundaryNearLimitNeverExceedsMaxBytes(t *testing.T) {
 	articles := make([]domain.KindleArticle, 120)
 	for i := range articles {
 		articles[i] = domain.KindleArticle{
-			ID:       fmt.Sprintf("b-%d", i+1),
-			Section:  fmt.Sprintf("Section <%d> &", i/3),
-			Title:    "Title &" + randomText(t, 40),
-			HTMLBody: "<p>" + randomText(t, 1800) + "</p>",
+			ID:        fmt.Sprintf("b-%d", i+1),
+			SectionID: fmt.Sprintf("section-%d", i/3),
+			Section:   fmt.Sprintf("Section <%d> &", i/3),
+			Title:     "Title &" + randomText(t, 40),
+			HTMLBody:  "<p>" + randomText(t, 1800) + "</p>",
 		}
 	}
 

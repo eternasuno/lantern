@@ -312,6 +312,10 @@ func assertKindleSettings(t *testing.T, got domain.KindleSettings, want domain.K
 		t.Fatalf("kindle email = %q, want %q", got.KindleEmail, want.KindleEmail)
 	}
 
+	if got.Language != want.Language {
+		t.Fatalf("kindle language = %q, want %q", got.Language, want.Language)
+	}
+
 	if !reflect.DeepEqual(got.Schedule, want.Schedule) {
 		t.Fatalf("kindle schedule = %+v, want %+v", got.Schedule, want.Schedule)
 	}

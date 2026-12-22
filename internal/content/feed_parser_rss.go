@@ -46,10 +46,6 @@ func (p *Parser) parseRSSItems(
 	entries := make([]domain.ParsedFeedEntry, 0, len(items))
 
 	for _, item := range items {
-		if item == nil {
-			continue
-		}
-
 		guid, entryURL := rssEntryGUIDAndURL(base, item)
 
 		var err error
