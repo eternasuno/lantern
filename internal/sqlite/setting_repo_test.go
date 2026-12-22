@@ -28,8 +28,8 @@ func TestSettingRepoRetentionChangeClearsAllFeedValidators(t *testing.T) {
 			first := createFeed(t, store, "First", nil)
 			second := createFeed(t, store, "Second", nil)
 			validators := domain.FeedValidators{ETag: new(`"v1"`), LastModified: new("Wed, 01 May 2024 08:00:00 GMT")}
-			succeedRefresh(t, store, first, domain.FeedSyncMeta{Title: first.Title, Validators: validators}, nil, refreshAt(0))
-			succeedRefresh(t, store, second, domain.FeedSyncMeta{Title: second.Title, Validators: validators}, nil, refreshAt(1))
+			succeedRefresh(t, store, first, domain.FeedSyncMeta{Validators: validators}, nil, refreshAt(0))
+			succeedRefresh(t, store, second, domain.FeedSyncMeta{Validators: validators}, nil, refreshAt(1))
 
 			if err := store.Settings().UpdateRetention(context.Background(), tc.retention); err != nil {
 				t.Fatalf("update retention: %v", err)

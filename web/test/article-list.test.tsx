@@ -91,6 +91,7 @@ const mountHeader = (
       onRequestAddLink={vi.fn()}
       onRequestImportBookmarks={vi.fn()}
       onMoveFeed={vi.fn()}
+      onRequestRenameFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}
       onDeleteFeed={options.onDeleteFeed ?? vi.fn()}
     />
@@ -120,6 +121,7 @@ const mountPane = (): HTMLElement =>
       onRequestImportBookmarks={vi.fn()}
       onRequestAddFeed={vi.fn()}
       onMoveFeed={vi.fn()}
+      onRequestRenameFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}
     />
   ));

@@ -52,7 +52,7 @@ func TestOPMLImportRawXML(t *testing.T) {
 
 	h := newHarness(t)
 	existing := h.seedFeed("Go Blog", "https://go.example.com/rss", nil)
-	h.succeedRefresh(existing.ID, domain.FeedSyncMeta{Title: existing.Title}, h.clock.Now())
+	h.succeedRefresh(existing.ID, domain.FeedSyncMeta{}, h.clock.Now())
 
 	document := `<?xml version="1.0" encoding="UTF-8"?>
 <opml version="2.0">
@@ -121,7 +121,7 @@ func TestOPMLImportExceedingFeedItemBudget(t *testing.T) {
 
 	h := newHarness(t)
 	existing := h.seedFeed("Existing", "https://existing.example.com/rss", nil)
-	h.succeedRefresh(existing.ID, domain.FeedSyncMeta{Title: existing.Title}, h.clock.Now())
+	h.succeedRefresh(existing.ID, domain.FeedSyncMeta{}, h.clock.Now())
 	requireStatus(t, h.authed(http.MethodPut, "/api/settings/retention", map[string]any{"retention": 5000}), http.StatusNoContent)
 
 	document := `<opml version="2.0"><body><outline text="New folder">

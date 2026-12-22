@@ -74,7 +74,6 @@ func assertSucceededRefresh(t *testing.T, got succeededRefresh, attemptID string
 	}
 
 	wantMeta := domain.FeedSyncMeta{
-		Title:      "Fresh Title",
 		SiteURL:    new("https://example.com/"),
 		IconURL:    new("https://example.com/icon.png"),
 		Validators: fresh,

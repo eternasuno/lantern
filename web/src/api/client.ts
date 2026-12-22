@@ -64,6 +64,11 @@ export const savedPagesApi = {
       method: 'POST',
     }),
   ...readActions('/api/saved-pages'),
+  setTitle: (id: string, title: string): Promise<void> =>
+    requestNoContent(`/api/saved-pages/${encodeURIComponent(id)}/title`, {
+      method: 'PUT',
+      body: { title },
+    }),
   remove: (id: string): Promise<void> =>
     requestNoContent(`/api/saved-pages/${encodeURIComponent(id)}`, {
       method: 'DELETE',

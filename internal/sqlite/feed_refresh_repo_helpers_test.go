@@ -28,7 +28,7 @@ func recordFailure(t *testing.T, store *Store, feed domain.Feed, summary string,
 func recordSuccess(t *testing.T, store *Store, feed domain.Feed, finishedAt time.Time) {
 	t.Helper()
 
-	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: feed.Title}, nil, finishedAt)
+	succeedRefresh(t, store, feed, domain.FeedSyncMeta{}, nil, finishedAt)
 }
 
 func claimDue(t *testing.T, store *Store, now time.Time) (*domain.Feed, string) {

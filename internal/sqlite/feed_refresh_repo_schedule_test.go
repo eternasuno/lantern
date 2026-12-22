@@ -83,7 +83,7 @@ func TestFeedRepoClaimDueRefreshWaitsForScheduledTimeAfterFinish(t *testing.T) {
 	claimed, attemptID := claimDue(t, store, refreshAt(1))
 	requireClaimed(t, claimed, feed)
 
-	err := store.Feeds().SucceedRefresh(context.Background(), attemptID, feed.ID, domain.FeedSyncMeta{Title: "Example"}, nil, refreshAt(2), refreshAt(32))
+	err := store.Feeds().SucceedRefresh(context.Background(), attemptID, feed.ID, domain.FeedSyncMeta{}, nil, refreshAt(2), refreshAt(32))
 	if err != nil {
 		t.Fatalf("succeed refresh: %v", err)
 	}

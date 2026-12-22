@@ -55,6 +55,7 @@ export function FeedRow(props: {
           triggerClass="btn-xs"
           onMoveFeed={props.state.onMoveFeed}
           onRequestNewFolder={props.state.onRequestNewFolder}
+          onRequestRenameFeed={props.state.onRequestRenameFeed}
           onDeleteFeed={unsubscribe}
         />
       </SidebarRowEnd>

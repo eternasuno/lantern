@@ -20,6 +20,7 @@ interface ReaderToolbarProps {
   article: LibraryArticle;
   nav: ReaderNav;
   scrolled?: boolean;
+  onRename: (opener?: HTMLElement) => void;
   onDelete: () => void;
 }
 
@@ -40,7 +41,11 @@ export function ReaderToolbar(props: ReaderToolbarProps): JSX.Element {
       <ReaderNavButtons nav={props.nav} />
       <span class="flex-1" />
       <ReaderActionButtons article={props.article} />
-      <ReaderMoreMenu article={props.article} onDelete={props.onDelete} />
+      <ReaderMoreMenu
+        article={props.article}
+        onRename={props.onRename}
+        onDelete={props.onDelete}
+      />
     </div>
   );
 }

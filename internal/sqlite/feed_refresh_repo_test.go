@@ -63,7 +63,7 @@ func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 
 	attemptID := startRefresh(t, store, feed, refreshAt(59))
 	nextAt := refreshAt(90)
-	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{Title: "Example"}, nil, refreshAt(60), nextAt)
+	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{}, nil, refreshAt(60), nextAt)
 	if err != nil {
 		t.Fatalf("succeed refresh: %v", err)
 	}
@@ -93,10 +93,10 @@ func TestFeedRepoSucceedRefreshReplacesValidators(t *testing.T) {
 	store := newTestStore(t)
 	feed := createFeed(t, store, "Example", nil)
 	validators := domain.FeedValidators{ETag: new(`W/"v1"`), LastModified: new("Wed, 01 May 2024 08:00:00 GMT")}
-	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: feed.Title, Validators: validators}, nil, refreshAt(0))
+	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Validators: validators}, nil, refreshAt(0))
 
 	_, attemptID := claimWithValidators(t, store, refreshAt(30), feed, validators)
-	err := store.Feeds().SucceedRefresh(context.Background(), attemptID, feed.ID, domain.FeedSyncMeta{Title: feed.Title}, nil, refreshAt(31), refreshAt(61))
+	err := store.Feeds().SucceedRefresh(context.Background(), attemptID, feed.ID, domain.FeedSyncMeta{}, nil, refreshAt(31), refreshAt(61))
 	if err != nil {
 		t.Fatalf("succeed without validators: %v", err)
 	}
@@ -110,7 +110,6 @@ func TestFeedRepoUnchangedRefreshAfterFailurePreservesImportedFeed(t *testing.T)
 	store := newTestStore(t)
 	feed := createFeed(t, store, "Example", nil)
 	meta := domain.FeedSyncMeta{
-		Title:      "Imported",
 		SiteURL:    new("https://example.com/"),
 		IconURL:    new("https://example.com/icon.png"),
 		Validators: domain.FeedValidators{ETag: new(`"v2"`), LastModified: new("Wed, 01 May 2024 08:00:00 GMT")},
@@ -138,7 +137,7 @@ func TestFeedRepoUnchangedRefreshAfterFailurePreservesImportedFeed(t *testing.T)
 	requireNextRefreshAt(t, store, feed, nextAt)
 	got, _ := claimWithValidators(t, store, nextAt, feed, meta.Validators)
 	requireRefreshState(t, got, &finishedAt, 0, nil)
-	if got.Title != meta.Title || !reflect.DeepEqual(got.SiteURL, meta.SiteURL) || !reflect.DeepEqual(got.IconURL, meta.IconURL) {
+	if got.Title != feed.Title || !reflect.DeepEqual(got.SiteURL, meta.SiteURL) || !reflect.DeepEqual(got.IconURL, meta.IconURL) {
 		t.Fatalf("feed metadata changed: %+v, want %+v", got, meta)
 	}
 
@@ -211,7 +210,7 @@ func TestFeedRepoFinishForDeletedFeedIsIgnored(t *testing.T) {
 	}
 
 	items := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/a"), Title: "A"}}
-	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{Title: "Gone"}, items, refreshAt(2), refreshAt(32))
+	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{}, items, refreshAt(2), refreshAt(32))
 	if err != nil {
 		t.Fatalf("succeed refresh for deleted feed: %v", err)
 	}
@@ -240,13 +239,13 @@ func TestFeedRepoFinishReplayHasNoSecondEffect(t *testing.T) {
 	}
 
 	first := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/first"), Title: "First"}}
-	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{Title: "First sync"}, first, refreshAt(2), refreshAt(32))
+	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{SiteURL: new("https://example.com/first")}, first, refreshAt(2), refreshAt(32))
 	if err != nil {
 		t.Fatalf("succeed refresh: %v", err)
 	}
 
 	second := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/second"), Title: "Second"}}
-	err = store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{Title: "Second sync"}, second, refreshAt(3), refreshAt(33))
+	err = store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{SiteURL: new("https://example.com/second")}, second, refreshAt(3), refreshAt(33))
 	if err != nil {
 		t.Fatalf("replay succeed refresh: %v", err)
 	}
@@ -264,8 +263,8 @@ func TestFeedRepoFinishReplayHasNoSecondEffect(t *testing.T) {
 		t.Fatalf("get feed: (%v, %v)", got, err)
 	}
 
-	if got.Title != "First sync" {
-		t.Fatalf("title = %q, want the first sync kept", got.Title)
+	if got.SiteURL == nil || *got.SiteURL != "https://example.com/first" {
+		t.Fatalf("site url = %v, want the first sync kept", got.SiteURL)
 	}
 
 	requireRefreshState(t, *got, new(refreshAt(2)), 0, nil)
@@ -331,7 +330,7 @@ func TestFeedRepoSucceedRefreshUsesRetentionAtCommit(t *testing.T) {
 		t.Fatalf("lower retention after parsing: %v", err)
 	}
 
-	meta := domain.FeedSyncMeta{Title: feed.Title}
+	meta := domain.FeedSyncMeta{}
 	if err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, meta, entries, refreshAt(2), refreshAt(32)); err != nil {
 		t.Fatalf("succeed refresh: %v", err)
 	}
@@ -364,7 +363,7 @@ func TestFeedRepoSucceedRefreshIsAtomic(t *testing.T) {
 	}
 
 	items := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/a"), Title: "A"}}
-	meta := domain.FeedSyncMeta{Title: "Synced", SiteURL: new("https://example.com/")}
+	meta := domain.FeedSyncMeta{SiteURL: new("https://example.com/")}
 	err := store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, meta, items, refreshAt(2), refreshAt(32))
 	requireCode(t, err, domain.ErrFeedRepositoryError)
 
@@ -373,7 +372,7 @@ func TestFeedRepoSucceedRefreshIsAtomic(t *testing.T) {
 		t.Fatalf("get feed: (%v, %v)", got, getErr)
 	}
 
-	if got.Title != "Example" || got.SiteURL != nil {
+	if got.SiteURL != nil {
 		t.Fatalf("feed after failed sync = %+v, want the metadata unchanged", got)
 	}
 
@@ -401,7 +400,7 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 		{URL: mustItemURL(t, "https://example.com/b"), Title: "B"},
 	}
 
-	meta := domain.FeedSyncMeta{Title: "Synced", SiteURL: new("https://example.com/"), IconURL: new("https://example.com/icon.png")}
+	meta := domain.FeedSyncMeta{SiteURL: new("https://example.com/"), IconURL: new("https://example.com/icon.png")}
 	succeedRefresh(t, store, feed, meta, entries, finishedAt)
 
 	synced, err := store.Feeds().GetByID(ctx, feed.ID)
@@ -409,8 +408,8 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 		t.Fatalf("get synced feed: %v", err)
 	}
 
-	if synced.Title != "Synced" {
-		t.Fatalf("synced title = %q, want Synced", synced.Title)
+	if synced.Title != "Example" {
+		t.Fatalf("synced title = %q, want the stored title kept", synced.Title)
 	}
 
 	if synced.SiteURL == nil || *synced.SiteURL != "https://example.com/" || synced.IconURL == nil || *synced.IconURL != "https://example.com/icon.png" {
@@ -432,7 +431,7 @@ func TestFeedRepoSucceedRefresh(t *testing.T) {
 	}
 
 	duplicate := []domain.ParsedFeedEntry{{URL: mustItemURL(t, "https://example.com/a"), Title: "A again"}}
-	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: "Synced"}, duplicate, finishedAt.Add(time.Minute))
+	succeedRefresh(t, store, feed, domain.FeedSyncMeta{}, duplicate, finishedAt.Add(time.Minute))
 
 	cleared, err := store.Feeds().GetByID(ctx, feed.ID)
 	if err != nil {

@@ -1,10 +1,8 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, untrack } from 'solid-js';
 import { type Folder, foldersApi } from '../api';
 import { t } from '../i18n';
-import { errorText } from '../state';
-import { Dialog, showToast } from '../ui';
-import { SingleFieldForm } from './SingleFieldForm';
+import { showToast } from '../ui';
+import { NameDialog } from './NameDialog';
 
 export type FolderNameDialogProps = {
   opener?: HTMLElement;
@@ -19,68 +17,21 @@ export type FolderNameDialogProps = {
     }
 );
 
-const useFolderNameDialogForm = (props: FolderNameDialogProps) => {
-  const [name, setName] = createSignal(
-    untrack(() => (props.mode === 'rename' ? props.initialName : ''))
-  );
-  const [submitting, setSubmitting] = createSignal(false);
-  const [error, setError] = createSignal<string | undefined>(undefined);
-
-  const submit = async (): Promise<void> => {
-    if (submitting()) return;
-
-    const trimmedName = name().trim();
-    if (trimmedName.length === 0) {
-      setError(t('errors.InvalidFolderName'));
-
-      return;
-    }
-
-    setSubmitting(true);
-    setError(undefined);
-
-    try {
-      await persistFolder(props, trimmedName);
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return { name, setName, submitting, error, submit };
-};
-
 /**
  * `folders.md`: create / rename folder share one name dialog.
  */
 export function FolderNameDialog(props: FolderNameDialogProps): JSX.Element {
-  const form = useFolderNameDialogForm(props);
-
   return (
-    <Dialog
-      open={true}
+    <NameDialog
       opener={props.opener}
       title={dialogTitle(props.mode)}
-      closeLabel={t('common.close')}
-      busy={form.submitting()}
+      label={t('folders.folderNameLabel')}
+      placeholder={t('folders.folderNamePlaceholder')}
+      initialValue={props.mode === 'rename' ? props.initialName : ''}
+      requiredError={t('errors.InvalidFolderName')}
+      onSave={(name) => persistFolder(props, name)}
       onClose={props.onClose}
-    >
-      <SingleFieldForm
-        type="text"
-        label={t('folders.folderNameLabel')}
-        placeholder={t('folders.folderNamePlaceholder')}
-        value={form.name()}
-        error={form.error()}
-        onInput={form.setName}
-        busy={form.submitting()}
-        submitLabel={t(
-          form.submitting() ? 'folders.savingFolder' : 'folders.saveFolder'
-        )}
-        onSubmit={() => void form.submit()}
-        onCancel={props.onClose}
-      />
-    </Dialog>
+    />
   );
 }
 

@@ -119,6 +119,7 @@ describe('reader swipe motion', () => {
           articleUrl: (id) => `/later/${id}`,
           onNavigate: vi.fn(),
         },
+        onRename: vi.fn(),
         onDelete: vi.fn(),
       })
     );

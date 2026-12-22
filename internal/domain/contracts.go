@@ -32,6 +32,7 @@ const (
 	ErrFeedRepositoryError       ErrorCode = "FeedRepositoryError"
 	ErrFeedItemRepositoryError   ErrorCode = "FeedItemRepositoryError"
 	ErrInvalidOpml               ErrorCode = "InvalidOpml"
+	ErrInvalidTitle              ErrorCode = "InvalidTitle"
 	ErrInvalidFolderName         ErrorCode = "InvalidFolderName"
 	ErrFolderAlreadyExists       ErrorCode = "FolderAlreadyExists"
 	ErrFolderNotFound            ErrorCode = "FolderNotFound"

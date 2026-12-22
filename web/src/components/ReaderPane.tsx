@@ -3,6 +3,7 @@ import { Show } from 'solid-js';
 import { buildLibraryUrl, type LibraryScope, openArticle } from '../state';
 import { ReaderEmptyState } from './ReaderEmptyState';
 import { ReaderView } from './ReaderView';
+import type { RenameTarget } from './RenameDialog';
 import { deleteOpenArticle } from './readerActions';
 import type { ReaderNav } from './readerNav';
 
@@ -10,6 +11,7 @@ interface ReaderPaneProps {
   scope: LibraryScope;
   unreadOnly: boolean;
   onNavigate: (url: string) => void;
+  onRequestRename: (target: RenameTarget, opener?: HTMLElement) => void;
 }
 
 /**
@@ -35,6 +37,10 @@ export function ReaderPane(props: ReaderPaneProps): JSX.Element {
           <ReaderView
             article={current()}
             nav={nav}
+            onRename={(opener) => {
+              const { kind, id, title } = current();
+              props.onRequestRename({ kind, id, title }, opener);
+            }}
             onDelete={() => void deleteOpenArticle(nav, current())}
           />
         )}

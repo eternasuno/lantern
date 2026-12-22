@@ -24,6 +24,7 @@ export const zhErrors = {
   FeedRepositoryError: '暂时无法访问订阅，请稍后重试',
   FeedItemRepositoryError: '暂时无法访问订阅文章，请稍后重试',
   InvalidOpml: '无法解析 OPML 文件，请确认格式正确',
+  InvalidTitle: '请输入标题',
   InvalidFolderName: '请输入目录名称',
   FolderAlreadyExists: '该目录名称已存在',
   FolderNotFound: '目录不存在，可能已被删除',

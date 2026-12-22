@@ -33,6 +33,7 @@ interface ArticleListHeaderProps {
   onRequestAddLink: (opener?: HTMLButtonElement | MouseEvent) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
   onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
+  onRequestRenameFeed: (feed: Feed, opener?: HTMLElement) => void;
   onDeleteFeed: (feed: Feed) => void;
 }
 
@@ -156,6 +157,7 @@ export function ArticleListHeader(props: ArticleListHeaderProps): JSX.Element {
         onRequestImportBookmarks={props.onRequestImportBookmarks}
         onMoveFeed={props.onMoveFeed}
         onRequestNewFolder={props.onRequestNewFolder}
+        onRequestRenameFeed={props.onRequestRenameFeed}
         onDeleteFeed={props.onDeleteFeed}
       />
     </header>

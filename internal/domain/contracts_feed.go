@@ -135,7 +135,6 @@ func (e *RetryAfterError) Unwrap() error {
 }
 
 type FeedSyncMeta struct {
-	Title      string
 	SiteURL    *string
 	IconURL    *string
 	Validators FeedValidators
@@ -169,6 +168,7 @@ type FeedRepository interface {
 	GetByID(ctx context.Context, id string) (*Feed, error)
 	Create(ctx context.Context, feed Feed, now time.Time) (Feed, error)
 	Delete(ctx context.Context, id string) error
+	UpdateTitle(ctx context.Context, id string, title string) error
 	UpdateReaderMode(ctx context.Context, id string, mode ReaderMode) error
 	UpdateOrder(ctx context.Context, id string, order SortOrder) error
 	MoveToFolder(ctx context.Context, id string, folderID *string) error

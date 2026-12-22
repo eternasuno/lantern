@@ -6,6 +6,7 @@ export * from './browserTimezone';
 export * from './errorText';
 export * from './library';
 export * from './reader';
+export * from './rename';
 export * from './scope';
 export * from './session';
 export * from './settings';

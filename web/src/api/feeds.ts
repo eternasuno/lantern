@@ -56,6 +56,11 @@ export const feedsApi = {
       },
       202
     ),
+  setTitle: (id: string, title: string): Promise<void> =>
+    requestNoContent(`/api/feeds/${encodeURIComponent(id)}/title`, {
+      method: 'PUT',
+      body: { title },
+    }),
   setReaderMode: (id: string, readerMode: Feed['readerMode']): Promise<void> =>
     requestNoContent(`/api/feeds/${encodeURIComponent(id)}/reader-mode`, {
       method: 'PUT',

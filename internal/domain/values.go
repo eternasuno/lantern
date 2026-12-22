@@ -42,6 +42,15 @@ func NormalizeArticleValues(title string, description, content *string) (string,
 	return normTitle, trimOptional(description), trimOptional(content)
 }
 
+func ValidateTitle(raw string) (string, error) {
+	title := strings.TrimSpace(raw)
+	if title == "" {
+		return "", NewError(ErrInvalidTitle, nil)
+	}
+
+	return title, nil
+}
+
 func ValidateFolderName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
 	if name == "" {

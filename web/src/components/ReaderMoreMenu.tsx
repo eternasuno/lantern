@@ -18,6 +18,7 @@ import { ReaderViewOptionsPanel } from './ReaderAppearanceMenu';
 
 interface ReaderMoreMenuProps {
   article: LibraryArticle;
+  onRename: (opener?: HTMLElement) => void;
   onDelete: () => void;
 }
 
@@ -29,6 +30,7 @@ const articleFeed = (article: LibraryArticle): Feed | null => {
 
 const MoreMainPanel = (props: {
   article: LibraryArticle;
+  onRename: (opener?: HTMLElement) => void;
   onDelete: () => void;
   onOpenView: () => void;
   onOpenMode: () => void;
@@ -73,6 +75,9 @@ const MoreMainPanel = (props: {
     </Show>
     <Show when={props.article.kind === 'later'}>
       <MenuDivider />
+      <MenuItem icon="pencil" onSelect={props.onRename}>
+        {t('rename.menuItem')}
+      </MenuItem>
       <MenuItem danger icon="trash" onSelect={props.onDelete}>
         {t('reader.deleteArticle')}
       </MenuItem>
@@ -80,7 +85,7 @@ const MoreMainPanel = (props: {
   </>
 );
 
-/** `RD-WEBPAGE-1`: embedded view toggle, fullscreen toggle, view options sub-panel, feed default view sub-panel, original link, and saved-page delete. */
+/** `RD-WEBPAGE-1`: embedded view toggle, fullscreen toggle, view options sub-panel, feed default view sub-panel, original link, and saved-page rename and delete. */
 export function ReaderMoreMenu(props: ReaderMoreMenuProps): JSX.Element {
   const [panel, setPanel] = createSignal<'main' | 'view' | 'mode'>('main');
   const back = () => setPanel('main');
@@ -91,6 +96,7 @@ export function ReaderMoreMenu(props: ReaderMoreMenuProps): JSX.Element {
         fallback={
           <MoreMainPanel
             article={props.article}
+            onRename={props.onRename}
             onDelete={props.onDelete}
             onOpenView={() => setPanel('view')}
             onOpenMode={() => setPanel('mode')}

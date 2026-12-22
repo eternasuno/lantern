@@ -4,5 +4,6 @@ export { ArticleListPane } from './ArticleListPane';
 export type { FolderNameDialogProps } from './FolderNameDialog';
 export { FolderNameDialog } from './FolderNameDialog';
 export { ReaderPane } from './ReaderPane';
+export { RenameDialog, type RenameTarget } from './RenameDialog';
 export { Sidebar } from './Sidebar';
 export { SubscribeFeedDialog } from './SubscribeFeedDialog';

@@ -71,6 +71,7 @@ it('changes the wide reader close icon to back in fullscreen', () => {
     <ReaderToolbar
       article={makeFeedArticle('i1')}
       nav={makeNav()}
+      onRename={vi.fn()}
       onDelete={vi.fn()}
     />
   ));
@@ -87,7 +88,12 @@ it('changes the wide reader close icon to back in fullscreen', () => {
 it('keeps the URL-dependent toolbar and menu actions visible and disabled', () => {
   const article = { ...makeFeedArticle('i1'), url: undefined };
   const root = mount(() => (
-    <ReaderToolbar article={article} nav={makeNav()} onDelete={vi.fn()} />
+    <ReaderToolbar
+      article={article}
+      nav={makeNav()}
+      onRename={vi.fn()}
+      onDelete={vi.fn()}
+    />
   ));
 
   expect(ariaBtn(root, '提取正文')?.disabled).toBe(true);
@@ -216,6 +222,7 @@ it('The Read-Later saving guard deduplicates repeated ReaderPane button clicks',
         scope={{ kind: 'feed', feedId: 'f1' }}
         unreadOnly={false}
         onNavigate={vi.fn()}
+        onRequestRename={vi.fn()}
       />
     );
   });
