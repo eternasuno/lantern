@@ -28,8 +28,8 @@ type fakeFeedFetcher struct {
 	err error
 }
 
-func (f *fakeFeedFetcher) FetchFeed(context.Context, domain.NormalizedURL) ([]byte, string, error) {
-	return nil, "", f.err
+func (f *fakeFeedFetcher) FetchFeed(context.Context, domain.NormalizedURL, domain.FeedValidators) (domain.FetchedFeed, error) {
+	return domain.FetchedFeed{}, f.err
 }
 
 // beforeExtract models the fetch phase (blocking, cancellation) that precedes the article result.

@@ -21,8 +21,8 @@ func (r *FeedRepo) RequestRefresh(ctx context.Context, feedID string, now time.T
 
 // ClaimDueRefresh records a running attempt for the oldest due feed that has none,
 // and returns nil when no feed is due.
-func (r *FeedRepo) ClaimDueRefresh(ctx context.Context, attemptID string, now time.Time) (*domain.Feed, error) {
-	var claimed *domain.Feed
+func (r *FeedRepo) ClaimDueRefresh(ctx context.Context, attemptID string, now time.Time) (*domain.ClaimedFeedRefresh, error) {
+	var claimed *domain.ClaimedFeedRefresh
 	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
 		var err error
 		claimed, err = claimDueRefreshInTx(ctx, tx, attemptID, now)
@@ -36,7 +36,7 @@ func (r *FeedRepo) ClaimDueRefresh(ctx context.Context, attemptID string, now ti
 	return claimed, nil
 }
 
-func claimDueRefreshInTx(ctx context.Context, tx *sql.Tx, attemptID string, now time.Time) (*domain.Feed, error) {
+func claimDueRefreshInTx(ctx context.Context, tx *sql.Tx, attemptID string, now time.Time) (*domain.ClaimedFeedRefresh, error) {
 	var feedID string
 	err := tx.QueryRowContext(
 		ctx,
@@ -60,7 +60,13 @@ func claimDueRefreshInTx(ctx context.Context, tx *sql.Tx, attemptID string, now 
 		return nil, err
 	}
 
-	return &feed, nil
+	claimed := domain.ClaimedFeedRefresh{Feed: feed}
+	err = tx.QueryRowContext(ctx, feedValidatorsQuery, feedID).Scan(&claimed.Validators.ETag, &claimed.Validators.LastModified)
+	if err != nil {
+		return nil, err
+	}
+
+	return &claimed, nil
 }
 
 // SucceedRefresh finishes the running attempt, applies the sync, and schedules the
@@ -77,7 +83,32 @@ func (r *FeedRepo) SucceedRefresh(ctx context.Context, attemptID string, feedID 
 			return err
 		}
 
-		_, err = tx.ExecContext(ctx, succeedFeedScheduleQuery, nextRefreshAt.UnixMilli(), finishedAt.UnixMilli(), feedID)
+		_, err = tx.ExecContext(ctx, succeedFeedScheduleQuery, nextRefreshAt.UnixMilli(), finishedAt.UnixMilli(),
+			meta.Validators.ETag, meta.Validators.LastModified, feedID)
+		if err != nil {
+			return err
+		}
+
+		return pruneFeedRefresh(ctx, tx, feedID)
+	})
+	if err != nil {
+		return wrapRepositoryError(err, domain.ErrFeedRepositoryError)
+	}
+
+	return nil
+}
+
+// SucceedUnchangedRefresh finishes the running attempt of a feed whose source has not
+// changed, keeping its items, metadata, and validators. It writes nothing when the
+// attempt is not running.
+func (r *FeedRepo) SucceedUnchangedRefresh(ctx context.Context, attemptID string, feedID string, finishedAt, nextRefreshAt time.Time) error {
+	err := withTx(ctx, r.write, func(tx *sql.Tx) error {
+		finished, err := finishFeedRefresh(ctx, tx, attemptID, feedID, domain.FeedRefreshSucceeded, nil, finishedAt)
+		if err != nil || !finished {
+			return err
+		}
+
+		_, err = tx.ExecContext(ctx, unchangedFeedScheduleQuery, nextRefreshAt.UnixMilli(), finishedAt.UnixMilli(), feedID)
 		if err != nil {
 			return err
 		}

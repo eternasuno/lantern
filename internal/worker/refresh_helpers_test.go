@@ -25,7 +25,7 @@ type refreshFixture struct {
 func newRefreshFixture(due ...domain.Feed) *refreshFixture {
 	fx := &refreshFixture{
 		feeds:   newTestFeedRepository(due...),
-		fetcher: &fakeFeedFetcher{body: []byte("x"), finalURL: "https://example.com/feed.xml"},
+		fetcher: &fakeFeedFetcher{fetched: domain.FetchedFeed{Body: []byte("x"), FinalURL: "https://example.com/feed.xml"}},
 		parser:  &fakeFeedParser{},
 		fatals:  fatalRecorder{},
 	}
@@ -76,7 +76,7 @@ func testRefreshFeed(t *testing.T, id string) domain.Feed {
 }
 
 func (fx *refreshFixture) recordedCount() int {
-	return len(fx.feeds.succeededList()) + len(fx.feeds.failedList())
+	return len(fx.feeds.succeededList()) + len(fx.feeds.unchangedList()) + len(fx.feeds.failedList())
 }
 
 // captureLogs records logs and signals after the first message containing needle.

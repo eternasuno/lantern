@@ -112,7 +112,7 @@ func TestPrivateNetworkBlocked(t *testing.T) {
 	client := newTestClient(t, Config{}, server)
 	ctx := context.Background()
 
-	_, _, err := client.FetchFeed(ctx, mustNormalizedURL(t, server.URL+"/feed.xml"))
+	_, err := client.FetchFeed(ctx, mustNormalizedURL(t, server.URL+"/feed.xml"), domain.FeedValidators{})
 	requireDomainCode(t, err, domain.ErrFetchFeedError)
 
 	_, _, err = client.FetchDirect(ctx, mustNormalizedURL(t, server.URL+"/page"))
@@ -139,7 +139,7 @@ func TestDialChecksResolvedAddress(t *testing.T) {
 
 	network := pipeNetwork{hosts: map[string][]string{"localhost": {"127.0.0.1"}}, servers: []*pipeServer{server}}
 	client := network.client(t, Config{})
-	_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, "http://localhost:8080/feed"))
+	_, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, "http://localhost:8080/feed"), domain.FeedValidators{})
 	if !errors.Is(err, domain.ErrBlockedAddress) {
 		t.Fatalf("expected resolved loopback to be blocked, got %v", err)
 	}

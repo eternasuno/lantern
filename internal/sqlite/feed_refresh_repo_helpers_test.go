@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -39,7 +40,28 @@ func claimDue(t *testing.T, store *Store, now time.Time) (*domain.Feed, string) 
 		t.Fatalf("claim due refresh: %v", err)
 	}
 
-	return claimed, attemptID
+	if claimed == nil {
+		return nil, attemptID
+	}
+
+	return &claimed.Feed, attemptID
+}
+
+func claimWithValidators(t *testing.T, store *Store, now time.Time, feed domain.Feed, want domain.FeedValidators) (domain.Feed, string) {
+	t.Helper()
+
+	attemptID := domain.NewID()
+	claimed, err := store.Feeds().ClaimDueRefresh(context.Background(), attemptID, now)
+	if err != nil || claimed == nil {
+		t.Fatalf("claim feed %q: (%v, %v)", feed.Title, claimed, err)
+	}
+
+	requireClaimed(t, &claimed.Feed, feed)
+	if !reflect.DeepEqual(claimed.Validators, want) {
+		t.Fatalf("validators for %q = %+v, want %+v", feed.Title, claimed.Validators, want)
+	}
+
+	return claimed.Feed, attemptID
 }
 
 func requireClaimed(t *testing.T, claimed *domain.Feed, want domain.Feed) {

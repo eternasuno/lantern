@@ -175,7 +175,7 @@ func buildApp(appCtx context.Context, cfg envConfig, store *sqlite.Store, clock 
 	sanitizer := content.NewSanitizer()
 	feedParser := content.NewFeedParser(sanitizer)
 	settings := store.Settings()
-	fetchClient := fetcher.New(fetcher.Config{AllowPrivateNetwork: cfg.AllowPrivateNetwork})
+	fetchClient := fetcher.New(fetcher.Config{AllowPrivateNetwork: cfg.AllowPrivateNetwork, Now: clock})
 	webpageExtractor := content.NewWebpageExtractor(fetchClient, content.NewArticleExtractor(sanitizer), settings)
 
 	refreshQueue := worker.NewRefreshQueue(worker.RefreshConfig{

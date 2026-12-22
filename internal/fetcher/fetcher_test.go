@@ -28,17 +28,17 @@ func TestFetchFeedSuccess(t *testing.T) {
 	}))
 
 	client := newTestClient(t, Config{}, server)
-	body, finalURL, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/feed.xml"))
+	result, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/feed.xml"), domain.FeedValidators{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if string(body) != "<rss><channel/></rss>" {
-		t.Fatalf("unexpected body %q", body)
+	if string(result.Body) != "<rss><channel/></rss>" {
+		t.Fatalf("unexpected body %q", result.Body)
 	}
 
-	if finalURL != server.URL+"/feed.xml" {
-		t.Fatalf("unexpected final url %q", finalURL)
+	if result.FinalURL != server.URL+"/feed.xml" {
+		t.Fatalf("unexpected final url %q", result.FinalURL)
 	}
 
 	if gotUserAgent != defaultUserAgent {
@@ -65,13 +65,13 @@ func TestFetchFeedBasicAuth(t *testing.T) {
 	credentialed := fmt.Sprintf("http://feeduser:feedsecret@%s/private.xml", publicTestAddress)
 	client := newTestClient(t, Config{}, server)
 
-	body, finalURL, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, credentialed))
+	result, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, credentialed), domain.FeedValidators{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if string(body) != "<rss/>" {
-		t.Fatalf("unexpected body %q", body)
+	if string(result.Body) != "<rss/>" {
+		t.Fatalf("unexpected body %q", result.Body)
 	}
 
 	expected := "Basic " + base64.StdEncoding.EncodeToString([]byte("feeduser:feedsecret"))
@@ -79,8 +79,8 @@ func TestFetchFeedBasicAuth(t *testing.T) {
 		t.Fatalf("unexpected authorization header %q", gotAuthorization)
 	}
 
-	if strings.Contains(finalURL, "feedsecret") || strings.Contains(finalURL, "@") {
-		t.Fatalf("final url leaks credentials: %q", finalURL)
+	if strings.Contains(result.FinalURL, "feedsecret") || strings.Contains(result.FinalURL, "@") {
+		t.Fatalf("final url leaks credentials: %q", result.FinalURL)
 	}
 }
 
@@ -97,13 +97,13 @@ func TestFetchFeedRedactsRedirectCredentials(t *testing.T) {
 	}))
 
 	client := newTestClient(t, Config{}, server)
-	_, finalURL, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/feed.xml"))
+	result, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, server.URL+"/feed.xml"), domain.FeedValidators{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if strings.Contains(finalURL, "redirsecret") || strings.Contains(finalURL, "@") {
-		t.Fatalf("final url leaks credentials: %q", finalURL)
+	if strings.Contains(result.FinalURL, "redirsecret") || strings.Contains(result.FinalURL, "@") {
+		t.Fatalf("final url leaks credentials: %q", result.FinalURL)
 	}
 }
 
@@ -284,7 +284,7 @@ func TestFetchBoundaries(t *testing.T) {
 					var err error
 					switch kind {
 					case "feed":
-						_, _, err = client.FetchFeed(context.Background(), mustNormalizedURL(t, target))
+						_, err = client.FetchFeed(context.Background(), mustNormalizedURL(t, target), domain.FeedValidators{})
 						requireDomainCode(t, err, domain.ErrFetchFeedError)
 					case "webpage":
 						_, _, err = client.FetchDirect(context.Background(), mustNormalizedURL(t, target))

@@ -38,7 +38,7 @@ func TestRefreshClaimDatabaseErrorStopsWorker(t *testing.T) {
 }
 
 func TestRefreshFinishDatabaseErrorStopsWorker(t *testing.T) {
-	for _, outcome := range []string{"success", "failure"} {
+	for _, outcome := range []string{"success", "unchanged", "failure"} {
 		t.Run(outcome, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				logs, _ := captureLogs(t, "feed refresh failed")
@@ -46,7 +46,8 @@ func TestRefreshFinishDatabaseErrorStopsWorker(t *testing.T) {
 				fx := newRefreshFixture(testRefreshFeed(t, "feed-1"), testRefreshFeed(t, "feed-2"))
 				fx.concurrency = 1
 				fx.cfg.OnFatal = fx.fatals.Record
-				if outcome == "success" {
+				if outcome != "failure" {
+					fx.fetcher.fetched.NotModified = outcome == "unchanged"
 					fx.feeds.succeedErr = dbErr
 				} else {
 					fx.fetcher.err = domain.NewError(domain.ErrFetchFeedError, errors.New("upstream 502"))
@@ -109,12 +110,12 @@ func TestRefreshShutdownDuringFetchWritesNothing(t *testing.T) {
 	fx.cfg.OnFatal = fx.fatals.Record
 
 	entered := make(chan struct{}, 1)
-	fx.fetcher.fetch = func(ctx context.Context, url domain.NormalizedURL) ([]byte, string, error) {
+	fx.fetcher.fetch = func(ctx context.Context, url domain.NormalizedURL, validators domain.FeedValidators) (domain.FetchedFeed, error) {
 		entered <- struct{}{}
 
 		<-ctx.Done()
 
-		return nil, "", ctx.Err()
+		return domain.FetchedFeed{}, ctx.Err()
 	}
 
 	_, stop := fx.start(t)
@@ -124,8 +125,8 @@ func TestRefreshShutdownDuringFetchWritesNothing(t *testing.T) {
 	stop()
 
 	if fx.recordedCount() != 0 {
-		t.Fatalf("succeeded = %v, failed = %v, want no writes on shutdown",
-			fx.feeds.succeededList(), fx.feeds.failedList())
+		t.Fatalf("succeeded = %v, unchanged = %v, failed = %v, want no writes on shutdown",
+			fx.feeds.succeededList(), fx.feeds.unchangedList(), fx.feeds.failedList())
 	}
 
 	if got := fx.fatals.Count(); got != 0 {

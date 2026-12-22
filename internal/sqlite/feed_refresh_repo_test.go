@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -84,6 +85,66 @@ func TestFeedRepoSucceedRefreshResetsFailuresAndSchedulesNext(t *testing.T) {
 	recordSuccess(t, store, feed, latestSuccessAt)
 	recordFailure(t, store, feed, "after latest success", refreshAt(184))
 	requireFeedState(t, store, feed, &latestSuccessAt, 1, new("after latest success"))
+}
+
+func TestFeedRepoSucceedRefreshReplacesValidators(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	feed := createFeed(t, store, "Example", nil)
+	validators := domain.FeedValidators{ETag: new(`W/"v1"`), LastModified: new("Wed, 01 May 2024 08:00:00 GMT")}
+	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: feed.Title, Validators: validators}, nil, refreshAt(0))
+
+	_, attemptID := claimWithValidators(t, store, refreshAt(30), feed, validators)
+	err := store.Feeds().SucceedRefresh(context.Background(), attemptID, feed.ID, domain.FeedSyncMeta{Title: feed.Title}, nil, refreshAt(31), refreshAt(61))
+	if err != nil {
+		t.Fatalf("succeed without validators: %v", err)
+	}
+
+	claimWithValidators(t, store, refreshAt(61), feed, domain.FeedValidators{})
+}
+
+func TestFeedRepoUnchangedRefreshAfterFailurePreservesImportedFeed(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	feed := createFeed(t, store, "Example", nil)
+	meta := domain.FeedSyncMeta{
+		Title:      "Imported",
+		SiteURL:    new("https://example.com/"),
+		IconURL:    new("https://example.com/icon.png"),
+		Validators: domain.FeedValidators{ETag: new(`"v2"`), LastModified: new("Wed, 01 May 2024 08:00:00 GMT")},
+	}
+	succeedRefresh(t, store, feed, meta, nil, refreshAt(0))
+	seedFeedItems(t, store, feed, []domain.FeedItem{
+		{ID: fixedTestID(1), Title: "Read", Read: true, Content: new("Body")},
+		{ID: fixedTestID(2), Title: "Unread"},
+	})
+	before := loadTestFeedItems(t, store, feed.ID)
+	recordFailure(t, store, feed, "timeout", refreshAt(31))
+	requireFeedState(t, store, feed, new(refreshAt(0)), 1, new("timeout"))
+
+	_, attemptID := claimWithValidators(t, store, refreshAt(61), feed, meta.Validators)
+	finishedAt, nextAt := refreshAt(62), refreshAt(99)
+	if err := store.Feeds().SucceedUnchangedRefresh(context.Background(), attemptID, feed.ID, finishedAt, nextAt); err != nil {
+		t.Fatalf("succeed unchanged refresh: %v", err)
+	}
+
+	finished := queryStrings(t, store.ReadDB(), `SELECT id FROM feed_refresh WHERE id = ? AND status = ? AND error IS NULL AND finished_at = ?`, attemptID, domain.FeedRefreshSucceeded, finishedAt.UnixMilli())
+	if !slices.Equal(finished, []string{attemptID}) {
+		t.Fatalf("successful attempts at %v = %v, want [%s]", finishedAt, finished, attemptID)
+	}
+
+	requireNextRefreshAt(t, store, feed, nextAt)
+	got, _ := claimWithValidators(t, store, nextAt, feed, meta.Validators)
+	requireRefreshState(t, got, &finishedAt, 0, nil)
+	if got.Title != meta.Title || !reflect.DeepEqual(got.SiteURL, meta.SiteURL) || !reflect.DeepEqual(got.IconURL, meta.IconURL) {
+		t.Fatalf("feed metadata changed: %+v, want %+v", got, meta)
+	}
+
+	if after := loadTestFeedItems(t, store, feed.ID); !reflect.DeepEqual(after, before) {
+		t.Fatalf("items after unchanged refresh = %+v, want %+v", after, before)
+	}
 }
 
 func TestFeedRepoFailRefreshCountsFailureAndKeepsLastSuccess(t *testing.T) {
@@ -188,6 +249,10 @@ func TestFeedRepoFinishReplayHasNoSecondEffect(t *testing.T) {
 	err = store.Feeds().SucceedRefresh(ctx, attemptID, feed.ID, domain.FeedSyncMeta{Title: "Second sync"}, second, refreshAt(3), refreshAt(33))
 	if err != nil {
 		t.Fatalf("replay succeed refresh: %v", err)
+	}
+
+	if err := store.Feeds().SucceedUnchangedRefresh(ctx, attemptID, feed.ID, refreshAt(4), refreshAt(34)); err != nil {
+		t.Fatalf("unchanged after succeed: %v", err)
 	}
 
 	if err := store.Feeds().FailRefresh(ctx, attemptID, feed.ID, "late failure", refreshAt(4), refreshAt(34)); err != nil {

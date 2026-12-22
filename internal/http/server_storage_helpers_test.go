@@ -51,7 +51,11 @@ func (h *harness) claimDueFeed() *domain.Feed {
 		h.t.Fatalf("claim due refresh: %v", err)
 	}
 
-	return claimed
+	if claimed == nil {
+		return nil
+	}
+
+	return &claimed.Feed
 }
 
 // succeedRefresh runs one successful refresh attempt for the feed that finishes
