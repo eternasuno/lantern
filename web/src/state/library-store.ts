@@ -64,8 +64,7 @@ import type { LibraryScope } from './scope';
 import { onSessionCleared } from './session';
 
 export type LibraryArticle =
-  | ({ kind: 'later' } & SavedPage)
-  | ({ kind: 'feed' } & FeedItem);
+  ({ kind: 'later' } & SavedPage) | ({ kind: 'feed' } & FeedItem);
 
 export const articleKindOf = (scope: LibraryScope): LibraryArticle['kind'] =>
   scope.kind === 'later' ? 'later' : 'feed';
