@@ -4,10 +4,7 @@
   ...
 }: {
   languages = {
-    go = {
-      enable = true;
-      package = pkgs.go_1_27;
-    };
+    go.enable = true;
     javascript = {
       enable = true;
       pnpm.enable = true;
