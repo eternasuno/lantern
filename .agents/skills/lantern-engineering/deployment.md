@@ -17,6 +17,7 @@ Operator setup, the `docker-compose.yml` example, and environment variables live
 
 ## Runtime & Release
 
+- **Vulnerability scan**: `.github/workflows/vulncheck.yml` runs `govulncheck` weekly and on demand, never on pull requests. When it reports a standard library vulnerability, upgrade Go to the fixed release.
 - **Release**: pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which sets up devenv (`.github/actions/devenv`), runs `release-build`, runs `e2e` against the shipped `out/linux/amd64/lantern` (`E2E_LANTERN_BIN`), then packages `linux/amd64` + `linux/arm64` and pushes `ghcr.io/${{ github.repository }}` (currently `ghcr.io/eternasuno/lantern`) tagged `X.Y.Z`, plus `latest` for non-prerelease versions (metadata-action default `latest=auto`). The README example uses `:latest`. The workflow's verify job rejects tags whose commit is not an ancestor of `origin/main`, so tag merged `main` commits; before pushing any tag, read `release.yml` for its gates. A one-off build from another branch deletes that ancestry check in the branch's own `release.yml` (the workflow runs from the tagged commit) and must use a version below the next `main` release.
 - **Single instance**: startup holds an exclusive advisory lock on `<DATA_DIR>/lantern.lock`; a second process exits with `another Lantern instance is already using DATA_DIR`, so a failed rebind during manual tests leaves the old binary serving.
 - **Data**: `/data` must be a directory or named volume (SQLite needs `-wal`/`-shm`), writable by UID `65532`.
