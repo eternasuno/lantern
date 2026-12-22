@@ -4,6 +4,7 @@ import type { Folder } from '../api';
 import { t } from '../i18n';
 import {
   collapsedFolders,
+  folderFeeds,
   folderUnreadCount,
   isMarkingScope,
   isSameScope,
@@ -11,7 +12,6 @@ import {
 } from '../state';
 import { Icon, Menu, MenuDivider, MenuItem } from '../ui';
 import { FeedRow } from './FeedRow';
-import type { FeedRowPlacement } from './feedRowPlacement';
 import { ScopeMenuItems } from './ScopeRow';
 import { SidebarRowEnd } from './SidebarRowEnd';
 import { deleteFolder, selectScope } from './sidebarActions';
@@ -27,7 +27,6 @@ import type { SidebarProps } from './sidebarProps';
 export function FolderRow(props: {
   folder: Folder;
   state: SidebarProps;
-  placement: FeedRowPlacement;
 }): JSX.Element {
   const listId = createUniqueId();
   const collapsed = () => collapsedFolders().has(props.folder.id);
@@ -39,10 +38,7 @@ export function FolderRow(props: {
 
   return (
     <div class="flex flex-col gap-0.5">
-      <div
-        data-folder-id={props.folder.id}
-        class={[ROW_CLASSES, rowClasses(active())]}
-      >
+      <div class={[ROW_CLASSES, rowClasses(active())]}>
         <CollapseButton
           folder={props.folder}
           collapsed={collapsed()}
@@ -68,17 +64,8 @@ export function FolderRow(props: {
           id={listId}
           class="ml-4 flex flex-col gap-0.5 border-l border-base-300 pl-1 animate-fade-in"
         >
-          <For
-            each={props.placement.rows(props.folder.id)}
-            keyed={(feed) => feed.id}
-          >
-            {(feed) => (
-              <FeedRow
-                feed={feed()}
-                state={props.state}
-                placement={props.placement}
-              />
-            )}
+          <For each={folderFeeds(props.folder.id)} keyed={(feed) => feed.id}>
+            {(feed) => <FeedRow feed={feed()} state={props.state} />}
           </For>
         </div>
       </Show>

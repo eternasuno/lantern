@@ -21,69 +21,6 @@ const feed: Feed = {
   order: 'newest',
 };
 
-const feedRow = () => must(document, `[data-feed-id="${feed.id}"]`);
-
-const openMovePanel = (): void => {
-  harness.click(button('更多操作', feedRow()));
-  harness.click(button('移动到'));
-};
-
-const checkedFolders = (): Array<string | null> =>
-  Array.from(
-    document.querySelectorAll('[role="menuitemcheckbox"][aria-checked="true"]'),
-    (item) => item.textContent
-  );
-
-it('keeps the move panel open and moves the row once the menu closes', async () => {
-  const { feedsApi, foldersApi } = harness.api;
-  vi.mocked(feedsApi.list).mockResolvedValue([{ ...feed, folderId: 'A' }]);
-  vi.mocked(foldersApi.list).mockResolvedValue([
-    { id: 'A', name: 'Alpha' },
-    { id: 'B', name: 'Beta' },
-  ]);
-  vi.mocked(feedsApi.moveToFolder).mockResolvedValue(undefined);
-  harness.mountApp('/later');
-  await settle(4);
-  openMovePanel();
-  const row = feedRow();
-  const menu = must(document, '[role="menu"]');
-  expect(checkedFolders()).toEqual(['Alpha']);
-
-  for (const expected of [['Beta'], []]) {
-    harness.click(button('Beta', menu));
-    await settle(3);
-    expect(checkedFolders()).toEqual(expected);
-    expect(menu.isConnected).toBe(true);
-    expect(feedRow()).toBe(row);
-  }
-
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-  await settle(1);
-  expect(row.isConnected).toBe(false);
-  expect(feedRow().contains(document.activeElement)).toBe(true);
-  const alpha = button('收起 Alpha').getAttribute('aria-controls') ?? '';
-  expect(document.getElementById(alpha)?.contains(feedRow())).toBe(false);
-});
-
-it('focuses the folder row after moving a feed into a collapsed folder', async () => {
-  const { feedsApi, foldersApi } = harness.api;
-  vi.mocked(feedsApi.list).mockResolvedValue([feed]);
-  vi.mocked(foldersApi.list).mockResolvedValue([{ id: 'A', name: 'Alpha' }]);
-  vi.mocked(feedsApi.moveToFolder).mockResolvedValue(undefined);
-  harness.mountApp('/later');
-  await settle(4);
-  harness.click(button('收起 Alpha'));
-  openMovePanel();
-  harness.click(button('Alpha', must(document, '[role="menu"]')));
-  await settle(3);
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-  await settle(1);
-
-  expect(document.querySelector(`[data-feed-id="${feed.id}"]`)).toBeNull();
-  const folderRow = must(document, '[data-folder-id="A"]');
-  expect(document.activeElement).toBe(button('更多操作', folderRow));
-});
-
 it('keeps an article open when a superseded move succeeds last', async () => {
   const { feedsApi, foldersApi, feedItemsApi } = harness.api;
   const item = makeItem({ id: 'story', feedId: feed.id, read: true });
@@ -102,8 +39,11 @@ it('keeps an article open when a superseded move succeeds last', async () => {
   const path = '/folder/A/story?all';
   const { history } = harness.mountApp(path);
   await settle(4);
-  openMovePanel();
   for (const name of ['Beta', 'Alpha']) {
+    const row = button(feed.title).parentElement;
+    if (!row) throw new Error('Missing feed row');
+    harness.click(button('更多操作', row));
+    harness.click(button('移动到'));
     harness.click(button(name, must(document, '[role="menu"]')));
     await settle(3);
   }
