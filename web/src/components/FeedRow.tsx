@@ -10,7 +10,6 @@ import {
 import { deleteFeed } from './articleListActions';
 import { FeedFailureMenu } from './FeedFailureMenu';
 import { hasRefreshFailures } from './feedFailure';
-import type { FeedRowPlacement } from './feedRowPlacement';
 import { ScopeActionMenu } from './ScopeActionMenu';
 import { SidebarRowEnd } from './SidebarRowEnd';
 import { SiteIcon } from './SiteIcon';
@@ -30,9 +29,7 @@ import type { SidebarProps } from './sidebarProps';
 export function FeedRow(props: {
   feed: Feed;
   state: SidebarProps;
-  placement: FeedRowPlacement;
 }): JSX.Element {
-  let row: HTMLDivElement | undefined;
   const active = createMemo(
     () =>
       isSameScope(props.state.scope, { kind: 'feed', feedId: props.feed.id }),
@@ -43,13 +40,7 @@ export function FeedRow(props: {
   };
 
   return (
-    <div
-      ref={(el) => {
-        row = el;
-      }}
-      data-feed-id={props.feed.id}
-      class={[ROW_CLASSES, rowClasses(active())]}
-    >
+    <div class={[ROW_CLASSES, rowClasses(active())]}>
       <FeedRowButton feed={props.feed} state={props.state} active={active()} />
       <Show when={hasRefreshFailures(props.feed)}>
         <FeedFailureMenu feed={props.feed} onDelete={unsubscribe} />
@@ -62,12 +53,7 @@ export function FeedRow(props: {
           scope={{ kind: 'feed', feedId: props.feed.id }}
           feed={props.feed}
           triggerClass="btn-xs"
-          onClose={() => props.placement.release(props.feed.id, row)}
-          onMoveFeed={(feed, folderId) => {
-            props.placement.hold(feed);
-
-            return props.state.onMoveFeed(feed, folderId);
-          }}
+          onMoveFeed={props.state.onMoveFeed}
           onRequestNewFolder={props.state.onRequestNewFolder}
           onDeleteFeed={unsubscribe}
         />

@@ -38,8 +38,8 @@ const useMenuState = (props: MenuProps, refs: MenuRefs) => {
     if (!open()) return;
 
     setOpen(false);
-    if (restoreFocus) refs.trigger?.focus();
     props.onClose?.();
+    if (restoreFocus) refs.trigger?.focus();
   };
   const toggle = () => {
     open() ? dismiss() : setOpen(true);

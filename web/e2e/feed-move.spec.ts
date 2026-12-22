@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { APP_URL, FIXTURE_URL } from './env';
 import { seedFeed } from './helpers';
 
-test('FD-MOVE-1: the sidebar move menu stays open and the row moves once it closes', async ({
+test('FD-MOVE-1: moving a feed from the drawer updates its row at once and keeps the drawer open', async ({
   page,
 }) => {
   await seedFeed(page.request, {
@@ -15,27 +15,27 @@ test('FD-MOVE-1: the sidebar move menu stays open and the row moves once it clos
   });
   expect(folder.ok()).toBe(true);
 
+  await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/all');
+  await page.getByRole('button', { name: '切换导航' }).click();
   const sidebar = page.getByRole('complementary', { name: 'Lantern' });
-  const row = sidebar
-    .getByRole('button', { name: 'Movable Feed' })
-    .locator('xpath=..');
-  const target = sidebar.locator('[id]', {
-    has: page.getByRole('button', { name: 'Movable Feed' }),
-  });
+  const feed = sidebar.getByRole('button', { name: 'Movable Feed' });
+  const row = feed.locator('xpath=..');
+  const listId = await sidebar
+    .getByRole('button', { name: '收起 Move Target' })
+    .getAttribute('aria-controls');
+  const inFolder = page
+    .locator(`[id="${listId}"]`)
+    .getByRole('button', { name: 'Movable Feed' });
+  await expect(inFolder).toHaveCount(0);
+
   await row.hover();
   await row.getByRole('button', { name: '更多操作' }).click();
   await page.getByRole('menuitem', { name: '移动到' }).click();
-  const checkbox = page.getByRole('menuitemcheckbox', { name: 'Move Target' });
+  await page.getByRole('menuitemcheckbox', { name: 'Move Target' }).click();
 
-  await checkbox.click();
-  await expect(checkbox).toBeChecked();
+  await expect(inFolder).toHaveCount(1);
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.getByText('已移动', { exact: true })).toBeVisible();
-  await expect(checkbox).toBeVisible();
-  await expect(target).toHaveCount(0);
-
-  await page.keyboard.press('Escape');
-  await expect(checkbox).toBeHidden();
-  await expect(target).toHaveCount(1);
-  await expect(row.getByRole('button', { name: '更多操作' })).toBeFocused();
+  await expect(feed).toBeInViewport();
 });
