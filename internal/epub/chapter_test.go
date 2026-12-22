@@ -1,7 +1,6 @@
 package epub
 
 import (
-	"bytes"
 	"context"
 	"github.com/eternasuno/lantern/internal/domain"
 	"strings"
@@ -69,7 +68,7 @@ func TestChapterNavOpfUncompressedBytesMatchesRenderedDelta(t *testing.T) {
 		locale:   bookLocales[domain.KindleLanguageChinese],
 		identity: newBookIdentity(fixedEPUBTime()),
 	}
-	before := renderedNavOpfSize(t, meta)
+	before := renderedNavOpfSize(meta)
 	for i, ch := range []chapterMeta{
 		{title: "First", section: "Read Later", sectionNumber: 1},
 		{title: "Continuation", section: "Read Later", sectionNumber: 2},
@@ -82,7 +81,7 @@ func TestChapterNavOpfUncompressedBytesMatchesRenderedDelta(t *testing.T) {
 
 		meta.chapters = append(meta.chapters, ch)
 		meta.images = append(meta.images, images...)
-		after := renderedNavOpfSize(t, meta)
+		after := renderedNavOpfSize(meta)
 		got := chapterNavOpfUncompressedBytes(i, ch, images)
 		if want := int64(after - before); got != want {
 			t.Fatalf("chapter %d: metadata estimate = %d, rendered delta = %d", i+1, got, want)
@@ -92,21 +91,6 @@ func TestChapterNavOpfUncompressedBytesMatchesRenderedDelta(t *testing.T) {
 	}
 }
 
-func renderedNavOpfSize(t *testing.T, meta archiveMeta) int {
-	t.Helper()
-
-	var buf bytes.Buffer
-	if err := writeNav(&buf, meta); err != nil {
-		t.Fatalf("writeNav() error = %v", err)
-	}
-
-	if err := writeNCX(&buf, meta); err != nil {
-		t.Fatalf("writeNCX() error = %v", err)
-	}
-
-	if err := writeOPF(&buf, meta); err != nil {
-		t.Fatalf("writeOPF() error = %v", err)
-	}
-
-	return buf.Len()
+func renderedNavOpfSize(meta archiveMeta) int {
+	return len(renderNav(meta)) + len(renderNCX(meta)) + len(renderOPF(meta))
 }

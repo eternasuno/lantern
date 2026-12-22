@@ -280,12 +280,7 @@ func opmlFeedOutline(feed Feed) opmlXMLOutline {
 }
 
 func opmlFolderName(outline opmlXMLOutline, parent *string, document *OPMLDocument) *string {
-	name := opmlOptionalAttribute(outline.Attrs, "text")
-	if name == "" {
-		name = opmlOptionalAttribute(outline.Attrs, "title")
-	}
-
-	name = SanitizeErrorText(name)
+	name := SanitizeErrorText(cmp.Or(opmlOptionalAttribute(outline.Attrs, "text"), opmlOptionalAttribute(outline.Attrs, "title")))
 	if name == "" {
 		return parent
 	}
@@ -296,17 +291,9 @@ func opmlFolderName(outline opmlXMLOutline, parent *string, document *OPMLDocume
 }
 
 func opmlFeedTitle(outline opmlXMLOutline, feedURL NormalizedURL) string {
-	title := opmlOptionalAttribute(outline.Attrs, "title")
-	if title == "" {
-		title = opmlOptionalAttribute(outline.Attrs, "text")
-	}
+	title := cmp.Or(opmlOptionalAttribute(outline.Attrs, "title"), opmlOptionalAttribute(outline.Attrs, "text"))
 
-	title = SanitizeErrorText(title)
-	if title == "" {
-		title = feedURL.Host()
-	}
-
-	return title
+	return cmp.Or(SanitizeErrorText(title), feedURL.Host())
 }
 
 func opmlOptionalAttribute(attrs []xml.Attr, name string) string {

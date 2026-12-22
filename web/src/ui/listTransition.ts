@@ -90,16 +90,15 @@ export const runListTransition = async (update: () => void): Promise<void> => {
     for (let tick = 0; tick < LAYOUT_TICKS; tick += 1) await nextTask();
   });
 
-  // A skipped transition rejects `ready`; the update still ran.
-  transition.ready.catch(() => undefined);
-  void transition.finished
-    .catch(() => undefined)
-    .then(() => {
-      if (id !== latestTransition) return;
+  const clearWhenFinished = async (): Promise<void> => {
+    // A skipped transition rejects `ready`; the update still ran.
+    await Promise.allSettled([transition.ready, transition.finished]);
+    if (id !== latestTransition) return;
 
-      element.removeAttribute(ACTIVE_ATTRIBUTE);
-      root.style.removeProperty(CLIP_PROPERTY);
-    });
+    element.removeAttribute(ACTIVE_ATTRIBUTE);
+    root.style.removeProperty(CLIP_PROPERTY);
+  };
+  void clearWhenFinished();
 
   await transition.updateCallbackDone;
 };

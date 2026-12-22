@@ -43,9 +43,7 @@ func (s *server) handleKindleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	converted := toKindleSendRecordJSON(record)
-
-	writeJSON(w, http.StatusAccepted, itemResponse[kindleSendRecordJSON]{Item: &converted})
+	writeJSON(w, http.StatusAccepted, itemResponse[kindleSendRecordJSON]{Item: new(toKindleSendRecordJSON(record))})
 }
 
 func (s *server) handleKindleSends(w http.ResponseWriter, r *http.Request) {
