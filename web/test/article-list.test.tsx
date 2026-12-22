@@ -89,6 +89,7 @@ const mountHeader = (
       navToggleRef={() => undefined}
       onToggleUnread={options.onToggleUnread ?? vi.fn()}
       onRequestAddLink={vi.fn()}
+      onRequestImportBookmarks={vi.fn()}
       onMoveFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}
       onDeleteFeed={options.onDeleteFeed ?? vi.fn()}
@@ -116,6 +117,7 @@ const mountPane = (): HTMLElement =>
       navToggleRef={vi.fn()}
       onNavigate={vi.fn()}
       onRequestAddLink={vi.fn()}
+      onRequestImportBookmarks={vi.fn()}
       onRequestAddFeed={vi.fn()}
       onMoveFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}

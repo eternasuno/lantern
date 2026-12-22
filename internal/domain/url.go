@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -41,6 +42,15 @@ func NewID() string {
 	}
 
 	return id.String()
+}
+
+func IDTime(s string) (time.Time, error) {
+	id, err := uuid.Parse(s)
+	if err != nil || id.Version() != 7 || id.Variant() != uuid.RFC4122 {
+		return time.Time{}, errors.New("invalid UUIDv7")
+	}
+
+	return time.Unix(id.Time().UnixTime()).UTC(), nil
 }
 
 func IsValidUUIDv7(s string) bool {

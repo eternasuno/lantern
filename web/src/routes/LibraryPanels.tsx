@@ -107,6 +107,7 @@ function SidebarPanel(props: LibraryViewProps): JSX.Element {
         onMoveFeed={props.ctl.handleMoveFeed}
         onRequestImportOpml={props.ctl.requestImportOpml}
         onRequestAddLink={props.ctl.requestAddLink}
+        onRequestImportBookmarks={props.ctl.requestImportBookmarks}
       />
     </PanelFrame>
   );
@@ -152,6 +153,7 @@ function ListPanel(props: LibraryViewProps): JSX.Element {
         navToggleRef={props.ctl.navToggle}
         onNavigate={props.ctl.onNavigate}
         onRequestAddLink={props.ctl.requestAddLink}
+        onRequestImportBookmarks={props.ctl.requestImportBookmarks}
         onRequestAddFeed={props.ctl.requestAddFeed}
         onMoveFeed={props.ctl.handleMoveFeed}
         onRequestNewFolder={props.ctl.requestNewFolder}
@@ -242,6 +244,15 @@ export function LibraryLayout(props: LibraryViewProps): JSX.Element {
         accept=".opml,.xml"
         class="hidden"
         onChange={props.ctl.handleOpmlChange}
+      />
+      <input
+        ref={props.ctl.bookmarksInput}
+        type="file"
+        accept=".html,.htm"
+        class="hidden"
+        onChange={(event) =>
+          props.ctl.handleBookmarksChange(event.currentTarget)
+        }
       />
       <AddDialogs ctl={props.ctl} />
       <ManageDialogs ctl={props.ctl} />

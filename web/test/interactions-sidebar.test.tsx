@@ -34,7 +34,30 @@ const sidebarProps = (overrides: Partial<SidebarProps> = {}): SidebarProps => ({
   onMoveFeed: vi.fn(),
   onRequestImportOpml: vi.fn(),
   onRequestAddLink: vi.fn(),
+  onRequestImportBookmarks: vi.fn(),
   ...overrides,
+});
+
+it('opens the bookmark picker only from the later scope row', () => {
+  const props = sidebarProps();
+  const container = mount(() => <SidebarScopes state={props} />);
+  const [all, later] = container.querySelectorAll<HTMLButtonElement>(
+    'button[aria-label="更多操作"]'
+  );
+  later?.click();
+  flush();
+  expect(container.querySelector('[role="menu"]')?.textContent).toContain(
+    '新增文章链接导入…导出…'
+  );
+  clickButton(container, '导入…');
+  expect(props.onRequestImportBookmarks).toHaveBeenCalledOnce();
+  expect(container.querySelector('[role="menu"]')).toBeNull();
+
+  all?.click();
+  flush();
+  const menu = container.querySelector('[role="menu"]');
+  expect(menu?.textContent).toContain('全部标记为已读');
+  expect(menu?.textContent).not.toMatch(/导入…|导出…/);
 });
 
 const SEEDED_FEEDS: Array<Feed> = [

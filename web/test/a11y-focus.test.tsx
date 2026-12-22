@@ -254,6 +254,7 @@ it('Sidebar moves focus between collapse and expand buttons', async () => {
       navToggleRef={() => undefined}
       onToggleUnread={vi.fn()}
       onRequestAddLink={vi.fn()}
+      onRequestImportBookmarks={vi.fn()}
       onMoveFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}
       onDeleteFeed={vi.fn()}

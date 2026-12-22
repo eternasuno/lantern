@@ -116,6 +116,7 @@ func (s *server) routes() *http.ServeMux {
 func (s *server) registerSavedPageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/saved-pages", handleBatch(s.cfg.SavedPages.GetByIDs, toSavedPageJSON))
 	mux.HandleFunc("GET /api/saved-pages/order", s.handleSavedPageSnapshot)
+	mux.HandleFunc("GET /api/saved-pages/bookmarks", s.handleBookmarkExport)
 	mux.HandleFunc("POST /api/saved-pages", func(w http.ResponseWriter, r *http.Request) {
 		s.handleSavedPageCreate(w, r, maxRequestBodyBytes)
 	})

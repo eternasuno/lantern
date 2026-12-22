@@ -43,8 +43,8 @@ export const enDict: Dict = {
     newFolder: 'New folder',
     importOpml: 'Import OPML',
     exportOpml: 'Export OPML',
-    importOpmlMenu: 'Import…',
-    exportOpmlMenu: 'Export…',
+    importMenu: 'Import…',
+    exportMenu: 'Export…',
     loading: 'Loading articles…',
     loadErrorTitle: 'Unable to load articles right now',
     loadErrorHint: 'Click retry above.',
@@ -62,6 +62,8 @@ export const enDict: Dict = {
     expandSidebar: 'Expand sidebar',
   },
   later: {
+    bookmarksImportToast:
+      'Importing bookmarks. Check Settings for progress and links that failed to import.',
     addLinkTitle: 'Add article link',
     urlLabel: 'Article URL',
     urlPlaceholder: 'https://example.com/article',
@@ -189,6 +191,18 @@ export const enDict: Dict = {
     retentionHint:
       "Lowering it immediately deletes each feed's oldest articles beyond the limit; feed count × articles kept cannot exceed 10,000.",
     saveArticles: 'Save article settings',
+    bookmarksHeading: 'Read Later import & export',
+    bookmarksHint:
+      'Browser bookmark files include only links, titles, and read status. Keep this tab open while Lantern fetches each article during import.',
+    importBookmarks: 'Import bookmarks',
+    exportBookmarks: 'Export bookmarks',
+    bookmarksRunning: 'Importing bookmarks',
+    bookmarksProgress: 'Importing {{current}}/{{total}}',
+    bookmarksStop: 'Stop import',
+    bookmarksStopping: 'Stopping…',
+    bookmarksResult:
+      'Imported {{imported}}, skipped {{skipped}}, failed {{failed}}',
+    bookmarksEmpty: 'No links to import in this file',
     opmlHeading: 'OPML import & export',
     opmlHint:
       'Move subscriptions from another reader, or back up your current list.',

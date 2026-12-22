@@ -15,7 +15,15 @@ type SavedPage struct {
 	Read        bool
 }
 
+type SavedPageBookmark struct {
+	URL     NormalizedURL
+	Title   string
+	SavedAt time.Time
+	Read    bool
+}
+
 type SavedPageRepository interface {
+	ListBookmarks(ctx context.Context) ([]SavedPageBookmark, error)
 	Snapshot(ctx context.Context, params SnapshotParams) ([]string, error)
 	GetByIDs(ctx context.Context, ids []string) ([]SavedPage, error)
 	UnreadCount(ctx context.Context, boundary string) (int, error)

@@ -43,6 +43,7 @@ export const authApi = {
 };
 
 export const savedPagesApi = {
+  exportBookmarksUrl: '/api/saved-pages/bookmarks',
   order: (params: OrderParams) =>
     request('/api/saved-pages/order', decodeSavedPageOrder, { params }),
   byIds: (ids: ReadonlyArray<string>, signal?: AbortSignal) =>

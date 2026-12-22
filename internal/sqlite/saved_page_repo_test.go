@@ -91,6 +91,36 @@ func TestSavedPageRepoCreateAndLookup(t *testing.T) {
 	}
 }
 
+func TestSavedPageListBookmarks(t *testing.T) {
+	t.Parallel()
+
+	repo := newTestStore(t).SavedPages()
+	ctx := t.Context()
+	older := mustURL(t, "https://example.com/older")
+	newer := mustURL(t, "https://example.com/newer")
+	for _, page := range []domain.SavedPage{
+		{ID: "018bcfe5-687c-7000-8000-000000000000", URL: newer, Title: "Newer", Content: "body"},
+		{ID: "018bcfe5-687b-7000-8000-000000000000", URL: older, Title: "Older", Content: "body", Read: true},
+	} {
+		if _, err := repo.Create(ctx, page); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := repo.ListBookmarks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []domain.SavedPageBookmark{
+		{URL: older, Title: "Older", SavedAt: time.UnixMilli(1700000000123).UTC(), Read: true},
+		{URL: newer, Title: "Newer", SavedAt: time.UnixMilli(1700000000124).UTC()},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("bookmarks = %v, want %v", got, want)
+	}
+}
+
 func TestSavedPageReadMarking(t *testing.T) {
 	t.Parallel()
 
