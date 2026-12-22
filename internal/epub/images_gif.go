@@ -20,8 +20,7 @@ func (b *Builder) validateGIFImage(ctx context.Context, data []byte, cfg image.C
 
 	defer budget.Release(needed)
 
-	decoded, err := gif.DecodeAll(bytes.NewReader(data))
-	if err != nil || len(decoded.Image) == 0 {
+	if _, err := gif.DecodeAll(bytes.NewReader(data)); err != nil {
 		return preparedImage{}
 	}
 
@@ -39,20 +38,18 @@ func inspectGIF(data []byte, screenW int, screenH int) (int, int64, bool) {
 	}
 
 	var frames int
-	var totalPixels int64
+	var totalPixels, largestInterlaced int64
 
 	for pos < len(data) {
-		block := data[pos]
-		pos++
-
-		switch block {
+		switch data[pos] {
 		case gifBlockTrailer:
-			return frames, totalPixels, frames > 0
+			return frames, totalPixels + largestInterlaced, frames > 0
 		case gifBlockExtension:
-			pos, ok = skipGIFExtension(data, pos)
+			pos, ok = skipGIFExtension(data, pos+1)
 		case gifBlockImage:
-			var framePixels int64
-			pos, framePixels, ok = inspectGIFFrame(data, pos, screenW, screenH)
+			var framePixels, interlacedPixels int64
+			pos, framePixels, interlacedPixels, ok = inspectGIFFrame(data, pos+1, screenW, screenH)
+			largestInterlaced = max(largestInterlaced, interlacedPixels)
 			frames++
 			totalPixels += framePixels
 			if frames > maxGIFFrames || totalPixels > maxGIFDecodePixels {
@@ -131,9 +128,9 @@ func skipGIFApplicationExtension(data []byte, pos int) (int, bool) {
 	return skipGIFSubBlocks(data, pos+appLen)
 }
 
-func inspectGIFFrame(data []byte, pos int, screenW int, screenH int) (int, int64, bool) {
+func inspectGIFFrame(data []byte, pos int, screenW int, screenH int) (int, int64, int64, bool) {
 	if pos+9 > len(data) {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 
 	left := int(data[pos]) | int(data[pos+1])<<8
@@ -144,7 +141,7 @@ func inspectGIFFrame(data []byte, pos int, screenW int, screenH int) (int, int64
 	pos += 9
 
 	if fw <= 0 || fh <= 0 || left+fw > screenW || top+fh > screenH {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 
 	if fields&0x80 != 0 {
@@ -152,12 +149,17 @@ func inspectGIFFrame(data []byte, pos int, screenW int, screenH int) (int, int64
 	}
 
 	if pos >= len(data) || data[pos] < 2 || data[pos] > 8 {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 
 	nextPos, ok := skipGIFSubBlocks(data, pos+1)
 
-	return nextPos, int64(fw) * int64(fh), ok
+	pixels := int64(fw) * int64(fh)
+	if fields&0x40 != 0 {
+		return nextPos, pixels, pixels, ok
+	}
+
+	return nextPos, pixels, 0, ok
 }
 
 func skipGIFSubBlocks(data []byte, pos int) (int, bool) {

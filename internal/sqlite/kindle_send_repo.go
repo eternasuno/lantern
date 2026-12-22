@@ -358,7 +358,7 @@ func scanUnreadSavedPageRef(row rowScanner) (domain.KindleArticleRef, error) {
 func appendUnreadFeedItemRefs(ctx context.Context, tx *sql.Tx, refs []domain.KindleArticleRef) ([]domain.KindleArticleRef, error) {
 	rows, err := tx.QueryContext(
 		ctx,
-		`SELECT fi.id, fo.name
+		`SELECT fi.id, fo.id, fo.name
 		 FROM feed_item fi
 		 JOIN feed f ON f.id = fi.feed_id
 		 LEFT JOIN folder fo ON fo.id = f.folder_id
@@ -375,15 +375,12 @@ func appendUnreadFeedItemRefs(ctx context.Context, tx *sql.Tx, refs []domain.Kin
 	defer closeRows(rows)
 
 	for rows.Next() {
-		var (
-			id         string
-			folderName *string
-		)
-		if err := rows.Scan(&id, &folderName); err != nil {
+		var ref domain.KindleArticleRef
+		if err := rows.Scan(&ref.ID, &ref.FolderID, &ref.FolderName); err != nil {
 			return nil, err
 		}
 
-		refs = append(refs, domain.KindleArticleRef{ID: id, FolderName: folderName})
+		refs = append(refs, ref)
 	}
 
 	return refs, rows.Err()

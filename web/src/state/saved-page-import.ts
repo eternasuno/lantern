@@ -81,11 +81,10 @@ export function bookmarkImportSummary(result: ImportResult): string {
 }
 
 function publishPage(page: SavedPage): void {
-  if (
-    isLibraryMounted() &&
-    activeScope().kind === 'later' &&
-    !(page.read && activeUnreadOnly())
-  ) {
+  // Entering the library reloads the list and sidebar (`LIB-RELOAD-1`).
+  if (!isLibraryMounted()) return;
+
+  if (activeScope().kind === 'later' && !(page.read && activeUnreadOnly())) {
     insertSavedPageLocal(page);
 
     return;

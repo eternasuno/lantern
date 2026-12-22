@@ -86,11 +86,7 @@ export function ReaderMoreMenu(props: ReaderMoreMenuProps): JSX.Element {
   const back = () => setPanel('main');
 
   return (
-    <Menu
-      label={t('reader.moreActions')}
-      triggerClass="btn-sm max-md:size-10"
-      onClose={back}
-    >
+    <Menu label={t('reader.moreActions')} onClose={back}>
       <Switch
         fallback={
           <MoreMainPanel

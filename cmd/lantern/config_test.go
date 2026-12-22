@@ -61,6 +61,7 @@ func TestParseAppOriginNormalizesURL(t *testing.T) {
 		url  string
 		want domain.Origin
 	}{
+		{url: "https://example.com:0443", want: domain.Origin{Scheme: "https", Host: "example.com", Port: "443"}},
 		{url: "HTTP://EXAMPLE.COM", want: domain.Origin{Scheme: "http", Host: "example.com", Port: "80"}},
 		{url: "HtTpS://lantern.example.com:8443", want: domain.Origin{Scheme: "https", Host: "lantern.example.com", Port: "8443"}},
 	}
@@ -87,6 +88,8 @@ func TestParseAppOriginRejectsInvalidURLs(t *testing.T) {
 		"mailto:user@lantern.example.com",
 		"https://:443",
 		"https://lantern.example.com:",
+		"https://lantern.example.com:0",
+		"https://lantern.example.com:70000",
 		"https://user:topsecret@lantern.example.com:invalid",
 	}
 

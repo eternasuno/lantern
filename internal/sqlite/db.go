@@ -21,7 +21,6 @@ const (
 	readPoolConnections     = 4
 	sqliteConstraint        = 19
 	foreignKeyFailed        = "FOREIGN KEY constraint failed"
-	uniqueFailedPrefix      = "UNIQUE constraint failed: "
 	dataDirMode             = 0o700
 	dbFileMode              = 0o600
 	markSavedPagesReadQuery = `UPDATE saved_page SET read = 1 WHERE read = 0 AND id IN (SELECT value FROM json_each(?))`
@@ -282,10 +281,6 @@ func isConstraintViolation(err error, detail string) bool {
 	}
 
 	return strings.Contains(err.Error(), detail)
-}
-
-func isUniqueViolation(err error, columns string) bool {
-	return isConstraintViolation(err, uniqueFailedPrefix+columns)
 }
 
 func isForeignKeyViolation(err error) bool {

@@ -3,7 +3,9 @@ import { Show } from 'solid-js';
 import { t } from '../i18n';
 import {
   adjacentArticleIds,
+  isWide,
   type LibraryArticle,
+  readerFullscreen,
   saveFeedItemToLater,
   toggleArticleRead,
   toggleExtractedMode,
@@ -64,7 +66,6 @@ function ToolbarButton(props: {
   );
 }
 
-/** The list stays visible beside the reader on wide screens, so "back" reads as close there. */
 function ReaderNavButtons(props: { nav: ReaderNav }): JSX.Element {
   return (
     <>
@@ -72,12 +73,10 @@ function ReaderNavButtons(props: { nav: ReaderNav }): JSX.Element {
         label={t('reader.backToList')}
         onClick={() => props.nav.onNavigate(props.nav.listUrl())}
       >
-        <span class="inline-flex lg:hidden">
-          <Icon name="arrow-left" size={18} />
-        </span>
-        <span class="hidden lg:inline-flex">
-          <Icon name="close" size={18} />
-        </span>
+        <Icon
+          name={isWide() && !readerFullscreen() ? 'close' : 'arrow-left'}
+          size={18}
+        />
       </ToolbarButton>
       <ToolbarButton
         label={t('reader.prevArticle')}

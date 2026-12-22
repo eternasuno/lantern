@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -125,24 +126,14 @@ func TestKindleSendRepoListUnreadForKindleGroupsFoldersBeforeTopLevelFeeds(t *te
 		t.Fatalf("list unread for kindle: %v", err)
 	}
 
-	got := make([]string, len(refs))
-	for i, ref := range refs {
-		folderName := "<top>"
-		if ref.FolderName != nil {
-			folderName = *ref.FolderName
-		}
-
-		got[i] = ref.ID + "|" + folderName
+	want := []domain.KindleArticleRef{
+		{ID: yankeeItems[0].ID, FolderID: &blog.ID, FolderName: &blog.Name},
+		{ID: mikeItems[0].ID, FolderID: &news.ID, FolderName: &news.Name},
+		{ID: zuluItems[0].ID, FolderID: &news.ID, FolderName: &news.Name},
+		{ID: topItems[0].ID},
 	}
-
-	want := []string{
-		yankeeItems[0].ID + "|Blog",
-		mikeItems[0].ID + "|News",
-		zuluItems[0].ID + "|News",
-		topItems[0].ID + "|<top>",
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("unread refs = %v, want %v", got, want)
+	if !reflect.DeepEqual(refs, want) {
+		t.Fatalf("unread refs = %v, want %v", refs, want)
 	}
 }
 

@@ -157,18 +157,18 @@ type chapterWriter struct {
 }
 
 func writeChapterMeta(out *bytes.Buffer, article domain.KindleArticle, tocLink string) {
-	parts := make([]string, 0, 3)
+	out.WriteString("<p class=\"article-meta\">")
 
 	if sourceTitle := strings.TrimSpace(article.SourceTitle); sourceTitle != "" {
-		parts = append(parts, escapeXMLText(sourceTitle))
+		writeEscapedText(out, sourceTitle)
+		out.WriteString(" · ")
 	}
 
 	if article.PublishedAt != nil {
-		parts = append(parts, escapeXMLText(article.PublishedAt.Format("2006-01-02 15:04")))
+		out.WriteString(article.PublishedAt.Format("2006-01-02 15:04") + " · ")
 	}
 
-	parts = append(parts, tocLink)
-	out.WriteString("<p class=\"article-meta\">" + strings.Join(parts, " · ") + "</p>\n")
+	out.WriteString(tocLink + "</p>\n")
 }
 
 func (cw *chapterWriter) writeChildren(parent *html.Node) {
@@ -347,13 +347,6 @@ func writeEscapedAttr(out *bytes.Buffer, text string) {
 			}
 		}
 	}
-}
-
-func escapeXMLText(text string) string {
-	var out bytes.Buffer
-	writeEscapedText(&out, text)
-
-	return out.String()
 }
 
 func isXMLChar(r rune) bool {

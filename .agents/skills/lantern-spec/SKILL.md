@@ -83,7 +83,7 @@ Every scope and open article has its own URL so reloads and browser history rest
 
 ## Shared Messages & Localization (`CM-I18N`)
 
-- `CM-I18N-1`: Supported UI locales are `zh-CN` and `en`. Initial locale defaults from `navigator.language` (`zh*` → `zh-CN`, otherwise `en`) and persists in `localStorage` (`reader.locale`). Switching locale via `/login` or the sidebar menu updates UI copy and `document.documentElement.lang` reactively without reloading.
+- `CM-I18N-1`: Supported UI locales are `zh-CN` and `en`. Initial locale defaults from `navigator.language` (`zh*` → `zh-CN`, otherwise `en`) and persists in `localStorage` (`lantern.locale`). Switching locale via `/login` or the sidebar menu updates UI copy and `document.documentElement.lang` reactively without reloading.
 - `CM-I18N-2`: Domain `Messages` tables list the canonical `zh-CN` copy; `web/src/i18n/en.ts` provides a type-checked English translation for every key. Relative timestamps format via `Intl.RelativeTimeFormat` in the active locale (`<1 min` → `刚刚` / `just now`, `<60 min`, `<24 h`, `<=30 d`, otherwise localized short date).
 
 | Code / Situation | Text (`zh-CN`) |

@@ -210,10 +210,6 @@ func readLimitedBody(reader io.Reader, maxBytes int64) ([]byte, error) {
 }
 
 func sanitizedURL(parsed *url.URL) string {
-	if parsed == nil {
-		return ""
-	}
-
 	stripped := *parsed
 	stripped.User = nil
 

@@ -162,7 +162,7 @@ it('settings kindle: shows every other zone on demand without losing the selecti
   const others = groupOf(zone, '其他时区');
   expect(
     others?.querySelector('option[value="Europe/Zurich"]')?.textContent
-  ).toBe('UTC+01:00 · Europe/Zurich');
+  ).toMatch(/^UTC\+0[12]:00 · Europe\/Zurich$/);
   expect(zone.value).toBe('Asia/Shanghai');
 
   click(btn(kindle, '只显示常用时区'));
@@ -172,7 +172,8 @@ it('settings kindle: shows every other zone on demand without losing the selecti
 
 it('settings kindle: toggling enables the selects and saves the timezone inside the schedule', async () => {
   const updateKindle = vi.mocked(harness.api.settingsApi.updateKindle);
-  updateKindle.mockResolvedValue(undefined);
+  const saving = Promise.withResolvers<void>();
+  updateKindle.mockReturnValue(saving.promise);
   const { kindle, toggle, hour, minute, zone } = await mountKindle();
 
   click(toggle);
@@ -187,7 +188,11 @@ it('settings kindle: toggling enables the selects and saves the timezone inside 
   choose(zone, 'Asia/Tokyo');
   choose(labelled<HTMLSelectElement>(kindle, 'EPUB 主语言'), 'ja');
   click(btn(kindle, '保存 Kindle 设置'));
+  const back = btn(document, '返回阅读器');
+  expect(back.disabled).toBe(true);
+  saving.resolve();
   await settle(4);
+  expect(back.disabled).toBe(false);
 
   expect(updateKindle).toHaveBeenCalledExactlyOnceWith({
     kindleEmail: 'k@b',
@@ -230,6 +235,22 @@ it('settings sections: a declined switch keeps the draft and a confirmed switch 
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(currentTab(container)).toContain('Kindle');
   expect(inputValue(container, 'input[name="retention"]')).toBe('50');
+});
+
+it('locks delivery on a second visit until cached SMTP settings refresh', async () => {
+  const first = await mountSettings();
+  click(btn(first.container, '返回阅读器'));
+  await settle(4);
+  const pending = Promise.withResolvers<typeof settingsWithBrowserless>();
+  vi.mocked(harness.api.settingsApi.get).mockReturnValue(pending.promise);
+  const { container } = mountApp('/settings');
+  await settle(4);
+  const kindle = tab(container, 1, 'Kindle');
+  const delivery = must<HTMLFieldSetElement>(kindle, 'fieldset');
+  expect(delivery.disabled).toBe(true);
+  pending.resolve(settingsWithBrowserless);
+  await settle(4);
+  expect(delivery.disabled).toBe(false);
 });
 
 it('settings kindle: guards on SMTP and disables send while running', async () => {

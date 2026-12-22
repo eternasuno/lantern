@@ -206,6 +206,28 @@ func TestParseRDFEntriesUseDublinCoreDate(t *testing.T) {
 	requireTime(t, entry.PublishedAt, "2021-03-04T05:06:07Z")
 }
 
+func TestParseAtomMediaTypeParameters(t *testing.T) {
+	t.Parallel()
+
+	const body = `<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+	<link href="/fallback"/><link type="text/html; charset=utf-8" href="/html"/>
+	<content type="text/plain; charset=utf-8">&lt;b&gt;plain&lt;/b&gt;</content>
+	</entry></feed>`
+	feed := parseFeed(t, body, "https://example.com/feed")
+	if len(feed.Entries) != 1 {
+		t.Fatalf("expected one entry, got %d", len(feed.Entries))
+	}
+
+	entry := feed.Entries[0]
+	if entry.URL == nil || entry.URL.Raw() != "https://example.com/html" {
+		t.Errorf("expected HTML alternate, got %v", entry.URL)
+	}
+
+	if entry.Content == nil || *entry.Content != "&lt;b&gt;plain&lt;/b&gt;" {
+		t.Error("expected escaped plain text content")
+	}
+}
+
 func TestParseAtomEntries(t *testing.T) {
 	t.Parallel()
 

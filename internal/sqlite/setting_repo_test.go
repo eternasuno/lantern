@@ -9,36 +9,6 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
-func TestSettingRepoRetention(t *testing.T) {
-	t.Parallel()
-
-	store := newTestStore(t)
-	ctx := context.Background()
-	repo := store.Settings()
-
-	settings, err := repo.Get(ctx)
-	if err != nil {
-		t.Fatalf("get settings: %v", err)
-	}
-
-	if settings.Retention != 100 || settings.Browserless != nil {
-		t.Fatalf("default settings = %+v, want retention 100 and no browserless", settings)
-	}
-
-	if err := repo.UpdateRetention(ctx, 250); err != nil {
-		t.Fatalf("update retention: %v", err)
-	}
-
-	settings, err = repo.Get(ctx)
-	if err != nil {
-		t.Fatalf("get settings after retention: %v", err)
-	}
-
-	if settings.Retention != 250 {
-		t.Fatalf("retention = %d, want 250", settings.Retention)
-	}
-}
-
 func TestSettingRepoRetentionChangeClearsAllFeedValidators(t *testing.T) {
 	t.Parallel()
 

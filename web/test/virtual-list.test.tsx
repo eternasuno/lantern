@@ -238,14 +238,17 @@ it('VirtualList keeps the viewport stable when appending rows while scrolled awa
     Array.from({ length: 30 }, (_, index) => `Row ${index}`)
   );
   const [activeId, setActiveId] = createSignal<string | null>('Row 2');
+  const metrics = { clientHeight: 500, scrollHeight: 3000 };
 
   const { scroller, scrollTo } = mountList({
     items,
     estimateSize: 100,
-    metrics: { clientHeight: 500, scrollHeight: 3000 },
+    metrics,
     activeKey: activeId,
   });
 
+  await Promise.resolve();
+  flush();
   scrollTo.mockClear();
   scroller.scrollTop = 2000;
   scroller.dispatchEvent(new Event('scroll'));
@@ -253,15 +256,20 @@ it('VirtualList keeps the viewport stable when appending rows while scrolled awa
 
   setItems(Array.from({ length: 60 }, (_, index) => `Row ${index}`));
   flush();
+  await Promise.resolve();
+  flush();
 
   expect(scrollTo).not.toHaveBeenCalled();
   expect(scroller.scrollTop).toBe(2000);
 
+  metrics.scrollHeight = 6000;
   setActiveId('Row 50');
   flush();
   await Promise.resolve();
+  flush();
 
   expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(scroller.scrollTop).toBeGreaterThan(2000);
 });
 
 it('VirtualList scrolls once when the active key first becomes available after list load', async () => {
@@ -274,6 +282,8 @@ it('VirtualList scrolls once when the active key first becomes available after l
     metrics: { clientHeight: 500, scrollHeight: 3000 },
     activeKey: activeId,
   });
+  await Promise.resolve();
+  flush();
 
   expect(scrollTo).not.toHaveBeenCalled();
 
@@ -289,6 +299,8 @@ it('VirtualList scrolls once when the active key first becomes available after l
   flush();
 
   setItems(Array.from({ length: 60 }, (_, index) => `Row ${index}`));
+  flush();
+  await Promise.resolve();
   flush();
 
   expect(scrollTo).not.toHaveBeenCalled();

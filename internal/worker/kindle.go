@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	kindleTickInterval        = time.Minute
 	detachedWriteTimeout      = 5 * time.Second
 	recordAcceptedTimeout     = 15 * time.Second
 	recordAcceptedMaxAttempts = 3
@@ -121,7 +120,7 @@ func (s *KindleSender) startClaimedLocked(claimed domain.ClaimedKindleSend) {
 func (s *KindleSender) StartScheduler(ctx context.Context) {
 	s.checkScheduleLogged(ctx)
 
-	tickLoop(ctx, kindleTickInterval, s.checkScheduleLogged)
+	tickLoop(ctx, s.checkScheduleLogged)
 }
 
 func (s *KindleSender) checkScheduleLogged(ctx context.Context) {

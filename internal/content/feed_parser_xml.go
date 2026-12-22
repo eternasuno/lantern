@@ -15,6 +15,10 @@ import (
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
+// gofeed copies xml:base into every relative URL before the output budget applies, so
+// memory grows with payload size times base length. This bounds that product.
+const maxXMLBaseExpansion = 1 << 30
+
 type payloadScan struct {
 	root       string
 	entryTypes []atomEntryTypes
@@ -47,8 +51,10 @@ func (p *Parser) parseXMLFeed(payload []byte, base *url.URL, limits feedLimits) 
 type xmlPayloadValidator struct {
 	scan         payloadScan
 	maxItems     int
+	payloadBytes int
 	itemCount    int
 	depth        int
+	baseLengths  [maxFeedXMLDepth + 1]int
 	inChannel    bool
 	inEntry      bool
 	summaryFound bool
@@ -58,7 +64,7 @@ type xmlPayloadValidator struct {
 func validateXMLPayload(payload []byte, maxItems int) (payloadScan, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(payload))
 	decoder.CharsetReader = charset.NewReaderLabel
-	validator := xmlPayloadValidator{maxItems: maxItems}
+	validator := xmlPayloadValidator{maxItems: maxItems, payloadBytes: len(payload)}
 
 	for {
 		token, err := decoder.Token()
@@ -100,15 +106,8 @@ func (v *xmlPayloadValidator) handleToken(token xml.Token) error {
 }
 
 func (v *xmlPayloadValidator) handleStart(element xml.StartElement) error {
-	if v.depth == 0 {
-		if err := v.setRoot(element.Name.Local); err != nil {
-			return err
-		}
-	}
-
-	v.depth++
-	if v.depth > maxFeedXMLDepth {
-		return fmt.Errorf("xml nesting depth exceeds limit %d", maxFeedXMLDepth)
+	if err := v.enterElement(element); err != nil {
+		return err
 	}
 
 	if strings.EqualFold(v.scan.root, "feed") {
@@ -135,16 +134,28 @@ func (v *xmlPayloadValidator) countFeedItem() error {
 	return nil
 }
 
-func (v *xmlPayloadValidator) setRoot(name string) error {
-	if v.scan.root != "" {
-		return errors.New("multiple xml root elements")
+func (v *xmlPayloadValidator) enterElement(element xml.StartElement) error {
+	if v.depth == maxFeedXMLDepth {
+		return fmt.Errorf("xml nesting depth exceeds limit %d", maxFeedXMLDepth)
 	}
 
-	if err := validateRootElement(name); err != nil {
-		return err
+	baseLen := v.baseLengths[v.depth]
+	for _, attr := range element.Attr {
+		if attr.Name.Local != "base" || (attr.Name.Space != "http://www.w3.org/XML/1998/namespace" && attr.Name.Space != "xml") {
+			continue
+		}
+
+		baseLen += len(attr.Value)
+		if baseLen*v.payloadBytes > maxXMLBaseExpansion {
+			return errors.New("xml:base is too long for the feed size")
+		}
 	}
 
-	v.scan.root = name
+	v.depth++
+	v.baseLengths[v.depth] = baseLen
+	if v.depth == 1 {
+		return v.validateRootElement(element.Name.Local)
+	}
 
 	return nil
 }
@@ -199,9 +210,15 @@ func isAtomElement(name xml.Name, local string) bool {
 	return space == "" || space == "http://www.w3.org/2005/Atom" || space == "http://purl.org/atom/ns#"
 }
 
-func validateRootElement(name string) error {
+func (v *xmlPayloadValidator) validateRootElement(name string) error {
+	if v.scan.root != "" {
+		return errors.New("multiple xml root elements")
+	}
+
 	switch strings.ToLower(name) {
 	case "rss", "rdf", "feed":
+		v.scan.root = name
+
 		return nil
 	}
 

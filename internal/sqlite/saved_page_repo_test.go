@@ -223,8 +223,11 @@ func TestSavedPageSnapshotOverflow(t *testing.T) {
 	store := newTestStore(t)
 	seedSavedPageRows(t, store.WriteDB(), domain.ListSnapshotLimit+1)
 
-	_, err := store.SavedPages().Snapshot(context.Background(), domain.SnapshotParams{Boundary: maxTestBoundary})
+	ids, err := store.SavedPages().Snapshot(context.Background(), domain.SnapshotParams{Boundary: maxTestBoundary})
 	requireCode(t, err, domain.ErrSavedPageRepositoryError)
+	if ids != nil {
+		t.Error("Snapshot returned non-nil IDs on overflow")
+	}
 }
 
 func assertSavedPageSnapshot(t *testing.T, repo *SavedPageRepo, params domain.SnapshotParams, want []string) {

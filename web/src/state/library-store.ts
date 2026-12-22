@@ -172,12 +172,16 @@ const mergeRecord = (
 ): void => {
   if (hasNewerRecord(incoming.id, snapshot.seq)) return;
 
-  freshness.set(incoming.id, { seq: snapshot.seq, stale });
   const existing = draft.byId[incoming.id];
   const current = snapshot.readRevision === readRevision();
+  const readSource = current ? incoming : existing;
+  freshness.set(incoming.id, {
+    seq: snapshot.seq,
+    stale: stale || readSource === undefined,
+  });
   const read = mergeSnapshotRead(
     incoming.id,
-    current ? incoming.read : (existing?.read ?? incoming.read),
+    readSource?.read ?? incoming.read,
     current
   );
   const merged = { ...incoming, read };

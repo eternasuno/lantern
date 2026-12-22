@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { For } from 'solid-js';
 import type { Feed, ReaderMode } from '../api';
 import { t } from '../i18n';
-import { changeFeedReaderMode, feeds } from '../state';
+import { changeFeedReaderMode } from '../state';
 import { MenuDivider, MenuRadio } from '../ui';
 import { BackHeader } from './BackHeader';
 
@@ -22,10 +22,6 @@ export function FeedReaderModeSubpanel(props: {
   feed: Feed;
   onBack: () => void;
 }): JSX.Element {
-  const mode = (): ReaderMode =>
-    feeds().find((entry) => entry.id === props.feed.id)?.readerMode ??
-    props.feed.readerMode;
-
   return (
     <>
       <BackHeader label={t('feeds.defaultDisplay')} onBack={props.onBack} />
@@ -33,9 +29,9 @@ export function FeedReaderModeSubpanel(props: {
       <For each={READER_MODES}>
         {(option) => (
           <MenuRadio
-            checked={mode() === option.mode}
+            checked={props.feed.readerMode === option.mode}
             onSelect={() => {
-              if (mode() !== option.mode) {
+              if (props.feed.readerMode !== option.mode) {
                 void changeFeedReaderMode(props.feed.id, option.mode);
               }
             }}

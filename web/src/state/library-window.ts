@@ -12,6 +12,7 @@ import { errorCodeOf, feedItemsApi, savedPagesApi } from '../api';
 import { isCurrent } from './library-snapshot';
 import type { LibraryArticle, RecordSnapshot } from './library-store';
 import * as store from './library-store';
+import { readRevision } from './read-sync-state';
 
 type RenderedRange = { start: number; end: number };
 
@@ -82,6 +83,12 @@ const loadWindowBatch = async (
     version !== refreshVersion,
     boundary
   );
+  // Reconsider stale IDs in this range only when a write crossed the request.
+  if (
+    snapshot.readRevision !== readRevision() &&
+    ids.some(store.needsWindowRecord)
+  )
+    refreshVersion += 1;
 };
 
 const nextBatch = (

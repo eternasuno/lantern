@@ -123,7 +123,7 @@ func parseMail(t *testing.T, raw string) parsedMail {
 			t.Fatalf("parse part Content-Type: %v", err)
 		}
 
-		if partType != string(epubContentType) {
+		if partType != "application/epub+zip" {
 			continue
 		}
 
@@ -146,7 +146,7 @@ func parseMail(t *testing.T, raw string) parsedMail {
 		}
 	}
 
-	t.Fatalf("no %s attachment found in message", epubContentType)
+	t.Fatal("no application/epub+zip attachment found in message")
 	return parsedMail{}
 }
 

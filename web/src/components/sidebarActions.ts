@@ -1,10 +1,9 @@
-import { type Feed, type Folder, foldersApi } from '../api';
+import { type Folder, foldersApi } from '../api';
 import { t } from '../i18n';
 import {
   activeScope,
   buildLibraryUrl,
   errorText,
-  expandFolder,
   isLibraryMounted,
   type LibraryScope,
   refreshSidebar,
@@ -15,13 +14,6 @@ import type { SidebarProps } from './sidebarProps';
 
 export const selectScope = (props: SidebarProps, scope: LibraryScope): void => {
   props.onNavigate(buildLibraryUrl(scope, { unreadOnly: props.unreadOnly }));
-};
-
-export const selectFeed = (props: SidebarProps, feed: Feed): void => {
-  const folderId = feed.folderId ?? null;
-  if (folderId !== null) expandFolder(folderId);
-
-  selectScope(props, { kind: 'feed', feedId: feed.id });
 };
 
 /** `FD-FOLDER-4`: deleting a folder only removes it; its feeds move to the top level. */

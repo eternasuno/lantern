@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -278,6 +279,13 @@ func parseAppOrigin(rawAppURL string) (domain.Origin, error) {
 	if !ok || (appOrigin.Scheme != "http" && appOrigin.Scheme != "https") {
 		return domain.Origin{}, errors.New("http: invalid APP_URL")
 	}
+
+	port, err := strconv.ParseUint(appOrigin.Port, 10, 16)
+	if err != nil || port == 0 {
+		return domain.Origin{}, errors.New("http: invalid APP_URL")
+	}
+
+	appOrigin.Port = strconv.FormatUint(port, 10)
 
 	return appOrigin, nil
 }

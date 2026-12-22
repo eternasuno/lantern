@@ -8,6 +8,7 @@ import {
   foldersApi,
   savedPagesApi,
 } from '../src/api';
+import { FeedReaderModeSubpanel } from '../src/components/FeedReaderModeSubpanel';
 import { SidebarBrand } from '../src/components/SidebarBrand';
 import { SidebarFeedTree } from '../src/components/SidebarFeedTree';
 import { SidebarScopes } from '../src/components/SidebarScopes';
@@ -36,6 +37,22 @@ const sidebarProps = (overrides: Partial<SidebarProps> = {}): SidebarProps => ({
   onRequestAddLink: vi.fn(),
   onRequestImportBookmarks: vi.fn(),
   ...overrides,
+});
+
+it('keeps keyboard focus visible on the selected scope', () => {
+  const root = mount(() => <SidebarScopes state={sidebarProps()} />);
+  const selected = root.querySelector('button[aria-current="page"]');
+  expect(selected?.classList.contains('focus-visible:ring-2')).toBe(true);
+});
+
+it('sizes narrow sidebar icon controls for touch', async () => {
+  await seedTree();
+  const root = mount(() => <SidebarFeedTree state={sidebarProps()} />);
+  for (const label of ['新增 RSS 订阅', '收起 Tech', '更多操作', '重试刷新']) {
+    expect
+      .soft(ariaBtn(root, label)?.classList.contains('max-md:size-10'), label)
+      .toBe(true);
+  }
 });
 
 it('opens the bookmark picker only from the later scope row', () => {
@@ -99,6 +116,22 @@ const seedTree = async (): Promise<void> => {
   flush();
 };
 
+it('shows the reader mode supplied by the feed menu', async () => {
+  await seedTree();
+  const feed = state.feeds()[0];
+  if (!feed) throw new Error('Missing feed');
+  const root = mount(() => (
+    <FeedReaderModeSubpanel
+      feed={{ ...feed, readerMode: 'extracted' }}
+      onBack={vi.fn()}
+    />
+  ));
+  const modes = root.querySelectorAll('[role="menuitemradio"]');
+  expect(
+    Array.from(modes, (mode) => mode.getAttribute('aria-checked'))
+  ).toEqual(['false', 'true']);
+});
+
 it('keeps feed row menu open when toggling order and omits order from the folder menu', async () => {
   await seedTree();
   vi.mocked(feedsApi.setOrder).mockResolvedValueOnce(undefined);
@@ -156,12 +189,13 @@ it('exposes folder collapse label with aria-controls, failure title, and OPML me
     container.querySelector(`#${CSS.escape(controlsId ?? '')}`)
   ).not.toBeNull();
 
+  const failTrigger = ariaBtn(container, '重试刷新');
+  if (!failTrigger) throw new Error('Missing refresh warning');
+  expect(failTrigger.querySelector('[title="Upstream 502"]')).not.toBeNull();
   collapseBtn?.click();
   flush();
   expect(ariaBtn(container, '展开 Tech')).not.toBeNull();
-
-  const failTrigger = ariaBtn(container, '重试刷新');
-  expect(failTrigger?.querySelector('[title="Upstream 502"]')).not.toBeNull();
+  expect(ariaBtn(container, '重试刷新')).toBeNull();
 
   const headerMore = container.querySelector<HTMLButtonElement>(
     'button[aria-label="更多操作"]'

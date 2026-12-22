@@ -393,17 +393,6 @@ func encodeAnimatedTestGIF(t *testing.T, width int, height int, frames int) []by
 	return buf.Bytes()
 }
 
-func corruptGIFData(valid []byte) []byte {
-	out := slices.Clone(valid)
-	idx := bytes.IndexByte(out, gifBlockImage)
-	if idx < 0 || idx+12 >= len(out) {
-		return out
-	}
-
-	// Truncate right after LZW min-code-size byte so DecodeConfig passes but DecodeAll fails.
-	return out[:idx+11]
-}
-
 func outOfBoundsGIFFrame(valid []byte) []byte {
 	out := slices.Clone(valid)
 	idx := bytes.IndexByte(out, gifBlockImage)

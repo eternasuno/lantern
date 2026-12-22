@@ -235,7 +235,7 @@ func TestKindleSendRepoClaimSnapshotsDelivery(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
 
-	configureKindleDeliveryForTest(t, store, domain.KindleSettings{Language: domain.KindleLanguageChinese, KindleEmail: "old@kindle.com"}, time.Time{})
+	configureKindleDeliveryForTest(t, store, domain.KindleSettings{Language: domain.KindleLanguageEnglish, KindleEmail: "old@kindle.com"}, time.Time{})
 
 	claimed, err := store.KindleSends().ClaimManualSend(ctx, domain.NewID(), may2024(1, 9, 30))
 	if err != nil || !claimed.Claimed {
@@ -256,7 +256,7 @@ func TestKindleSendRepoClaimSnapshotsDelivery(t *testing.T) {
 	}
 
 	delivery := claimed.Delivery
-	if delivery.KindleEmail != "old@kindle.com" || delivery.SMTP.Host != "smtp.example.com" {
+	if delivery.Language != domain.KindleLanguageEnglish || delivery.KindleEmail != "old@kindle.com" || delivery.SMTP.Host != "smtp.example.com" {
 		t.Fatalf("claimed delivery = %+v, want the settings snapshotted at claim time", delivery)
 	}
 }

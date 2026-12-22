@@ -23,7 +23,6 @@ const (
 	sessionCookieName  = "lantern_session"
 	sessionTTL         = 30 * 24 * time.Hour
 	loginFailureLimit  = 5
-	loginOverflowLimit = loginFailureLimit
 	loginFailureWindow = time.Minute
 	maxTrackedLoginIPs = 1024
 )
@@ -270,14 +269,14 @@ func (w loginWindow) isLive(now time.Time) bool {
 	return w.failures > 0 && now.Sub(w.started) < loginFailureWindow
 }
 
-func (w *loginWindow) reserve(now time.Time, limit int) bool {
+func (w *loginWindow) reserve(now time.Time) bool {
 	if !w.isLive(now) {
 		*w = loginWindow{started: now, failures: 1}
 
 		return true
 	}
 
-	if w.failures >= limit {
+	if w.failures >= loginFailureLimit {
 		return false
 	}
 
@@ -310,7 +309,7 @@ func (l *loginLimiter) reserveAttempt(ip string) bool {
 	now := l.now()
 	window := l.attempts[ip]
 	if window.isLive(now) {
-		allowed := window.reserve(now, loginFailureLimit)
+		allowed := window.reserve(now)
 		l.attempts[ip] = window
 
 		return allowed
@@ -322,7 +321,7 @@ func (l *loginLimiter) reserveAttempt(ip string) bool {
 	// slots open up via success or expiry, preventing rotating/blocked callers
 	// from acquiring a fresh per-IP allowance until the overflow window elapses.
 	if l.overflow.isLive(now) {
-		return l.overflow.reserve(now, loginOverflowLimit)
+		return l.overflow.reserve(now)
 	}
 
 	if len(l.attempts) >= maxTrackedLoginIPs {
@@ -334,7 +333,7 @@ func (l *loginLimiter) reserveAttempt(ip string) bool {
 	}
 
 	if len(l.attempts) >= maxTrackedLoginIPs {
-		return l.overflow.reserve(now, loginOverflowLimit)
+		return l.overflow.reserve(now)
 	}
 
 	l.attempts[ip] = loginWindow{started: now, failures: 1}

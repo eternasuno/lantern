@@ -11,67 +11,70 @@ import (
 )
 
 func TestServeDrainsAndStopsWorkers(t *testing.T) {
-	listener, client := newPipeHTTP(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	started, release, finished, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
-	var releaseOnce sync.Once
-	defer releaseOnce.Do(func() { close(release) })
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		close(started)
-		<-release
-		w.WriteHeader(http.StatusOK)
-		close(finished)
-	})
-	done := make(chan error, 1)
-	go func() {
-		done <- Serve(ctx, listener, handler, func() {
-			select {
-			case <-finished:
-			default:
-				t.Error("workers stopped before handler completed")
-			}
-
-			close(stopped)
+	synctest.Test(t, func(t *testing.T) {
+		listener, client := newPipeHTTP(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		started, release, finished, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+		var releaseOnce sync.Once
+		defer releaseOnce.Do(func() { close(release) })
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			close(started)
+			<-release
+			w.WriteHeader(http.StatusOK)
+			close(finished)
 		})
-	}()
-	responses := make(chan error, 1)
-	go func() {
-		resp, err := client.Get("http://" + listener.Addr().String() + "/")
-		if err == nil {
-			if resp.StatusCode != http.StatusOK {
-				err = errors.New("unexpected response status")
+		done := make(chan error, 1)
+		go func() {
+			done <- Serve(ctx, listener, handler, func() {
+				select {
+				case <-finished:
+				default:
+					t.Error("workers stopped before handler completed")
+				}
+
+				close(stopped)
+			})
+		}()
+		responses := make(chan error, 1)
+		go func() {
+			resp, err := client.Get("http://" + listener.Addr().String() + "/")
+			if err == nil {
+				if resp.StatusCode != http.StatusOK {
+					err = errors.New("unexpected response status")
+				}
+
+				_ = resp.Body.Close()
 			}
 
-			_ = resp.Body.Close()
+			responses <- err
+		}()
+		<-started
+		cancel()
+		synctest.Wait()
+		select {
+		case <-stopped:
+			t.Fatal("workers stopped while handler was blocked")
+		case <-done:
+			t.Fatal("server returned while handler was blocked")
+		default:
 		}
 
-		responses <- err
-	}()
-	<-started
-	cancel()
-	select {
-	case <-stopped:
-		t.Fatal("workers stopped while handler was blocked")
-	case <-done:
-		t.Fatal("server returned while handler was blocked")
-	default:
-	}
+		releaseOnce.Do(func() { close(release) })
+		if err := <-responses; err != nil {
+			t.Fatalf("request: %v", err)
+		}
 
-	releaseOnce.Do(func() { close(release) })
-	if err := <-responses; err != nil {
-		t.Fatalf("request: %v", err)
-	}
+		if err := <-done; err != nil {
+			t.Fatalf("Serve: %v", err)
+		}
 
-	if err := <-done; err != nil {
-		t.Fatalf("Serve: %v", err)
-	}
-
-	select {
-	case <-stopped:
-	default:
-		t.Fatal("workers did not stop")
-	}
+		select {
+		case <-stopped:
+		default:
+			t.Fatal("workers did not stop")
+		}
+	})
 }
 
 func TestServeWaitsForForcedHandler(t *testing.T) {

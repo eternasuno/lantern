@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,7 +15,6 @@ const (
 	defaultRefreshConcurrency = 5
 	refreshInterval           = 30 * time.Minute
 	maxBackoffDoublings       = 3
-	refreshPollInterval       = time.Minute
 )
 
 type RefreshConfig struct {
@@ -73,7 +71,7 @@ func (q *RefreshQueue) Start(ctx context.Context) {
 	}
 
 	q.wg.Go(func() {
-		tickLoop(ctx, refreshPollInterval, func(context.Context) { q.Wake() })
+		tickLoop(ctx, func(context.Context) { q.Wake() })
 	})
 
 	q.Wake()
@@ -150,7 +148,7 @@ func (q *RefreshQueue) refresh(ctx context.Context, attemptID string, claimed do
 		err = q.feeds.SucceedUnchangedRefresh(ctx, attemptID, feed.ID, finishedAt, nextRefreshAt)
 	default:
 		meta := domain.FeedSyncMeta{
-			Title:      resolveFeedTitle(parsed.Title, feed),
+			Title:      parsed.Title,
 			SiteURL:    parsed.SiteURL,
 			IconURL:    parsed.IconURL,
 			Validators: fetched.Validators,
@@ -193,18 +191,6 @@ func (q *RefreshQueue) parseFeed(body []byte, finalURL string) (parsed domain.Pa
 	}()
 
 	return q.parser.ParseFeed(body, finalURL)
-}
-
-func resolveFeedTitle(parsedTitle string, feed domain.Feed) string {
-	if title := strings.TrimSpace(parsedTitle); title != "" {
-		return title
-	}
-
-	if title := strings.TrimSpace(feed.Title); title != "" {
-		return title
-	}
-
-	return feed.URL.Host()
 }
 
 func (q *RefreshQueue) recordDBFailure(msg string, err error, attrs ...any) {

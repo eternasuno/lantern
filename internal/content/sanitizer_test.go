@@ -1,6 +1,7 @@
 package content
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -122,11 +123,16 @@ func TestSanitizeHTMLBudgetAndXSSVectors(t *testing.T) {
 
 	sanitizer := NewSanitizer()
 
-	// Relative URL expansion exceeding budget fails cleanly.
-	raw := strings.Repeat(`<a href="/x">link</a>`, 20)
-	longBase := "https://example.com/" + strings.Repeat("a", 64) + "/"
-	if _, err := sanitizer.sanitizeHTMLWithBudget(raw, longBase, 512); err == nil {
-		t.Fatal("expected budget overflow error, got nil")
+	const budget = 2000
+	raw := strings.Repeat(`<a href="x">link</a>`, 20)
+	shortBase := "https://example.com/"
+	if _, err := sanitizer.sanitizeHTMLWithBudget(raw, shortBase, budget); err != nil {
+		t.Fatalf("short base exceeded budget: %v", err)
+	}
+
+	longBase := shortBase + strings.Repeat("a", 64) + "/"
+	if _, err := sanitizer.sanitizeHTMLWithBudget(raw, longBase, budget); !errors.Is(err, errHTMLBudgetExceeded) {
+		t.Fatalf("expected budget overflow with long base, got %v", err)
 	}
 
 	// XSS vectors remain stripped with single bluemonday pass.

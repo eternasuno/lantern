@@ -62,6 +62,34 @@ it('toasts on definite failure without patching or changing the badge, and can r
   expect(ctx.api.savedPagesApi.setRead).toHaveBeenNthCalledWith(2, id, true);
 });
 
+it('refetches uncached content returned after mark above settles', async () => {
+  const { state, solid } = ctx;
+  const page = makePage({ id: uuid(1018) });
+  ctx.queueSidebar({ saved: 1 });
+  await state.refreshSidebar();
+  const { savedPagesApi } = ctx.api;
+  vi.mocked(savedPagesApi.order).mockResolvedValueOnce(savedOrder([page]));
+  await state.loadScopeFirstPage({ kind: 'later' }, false);
+  const content = deferResult(savedPagesApi.byIds);
+  state.requestWindow({ start: 0, end: 0 });
+  state.setVisibleRange({ first: 0, last: 0 });
+  solid.flush();
+  const write = deferResult(savedPagesApi.setRead);
+  mockSidebar(ctx.api, 0);
+  state.markReadAbove();
+  write.resolve();
+  await vi.waitFor(() => expect(readSync.queueIdle()).toBe(true));
+
+  vi.mocked(savedPagesApi.byIds).mockResolvedValueOnce({
+    items: [{ ...page, read: true }],
+  });
+  content.resolve({ items: [page] });
+  await vi.waitFor(() =>
+    expect(requireArticle(state, page.id).read).toBe(true)
+  );
+  expect(savedPagesApi.byIds).toHaveBeenCalledTimes(2);
+});
+
 it('keeps the intent when content arrives mid-write and refreshes it on definite failure', async () => {
   const { state, solid } = ctx;
   const page = makePage({ id: uuid(1018) });

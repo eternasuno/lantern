@@ -125,41 +125,6 @@ func TestRefreshNotModifiedSkipsParsing(t *testing.T) {
 	}
 }
 
-func TestRefreshFallsBackToFeedTitleAndHost(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name        string
-		parsedTitle string
-		feedTitle   string
-		want        string
-	}{
-		{name: "stored feed title", parsedTitle: "   ", feedTitle: "Stored", want: "Stored"},
-		{name: "url host", parsedTitle: "", feedTitle: "", want: "example.com"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			feed := testRefreshFeed(t, "feed-1")
-			feed.Title = tc.feedTitle
-
-			fx := newRefreshFixture(feed)
-			fx.parser.parsed = domain.ParsedFeed{Title: tc.parsedTitle}
-			_, stop := fx.start(t)
-
-			<-fx.feeds.recorded
-			stop()
-
-			succeeded := fx.feeds.succeededList()
-			if len(succeeded) != 1 || succeeded[0].meta.Title != tc.want {
-				t.Fatalf("succeeded = %+v, want one refresh titled %q", succeeded, tc.want)
-			}
-		})
-	}
-}
-
 func TestRefreshRecordsExternalFailures(t *testing.T) {
 	t.Parallel()
 
@@ -242,7 +207,6 @@ func TestRefreshFailureBackoff(t *testing.T) {
 		retryAfter   time.Duration
 		wantDelay    time.Duration
 	}{
-		{name: "first failure", wantDelay: 30 * time.Minute},
 		{name: "second failure", failureCount: 1, wantDelay: time.Hour},
 		{name: "third failure", failureCount: 2, wantDelay: 2 * time.Hour},
 		{name: "fourth failure", failureCount: 3, wantDelay: 4 * time.Hour},

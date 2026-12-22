@@ -11,7 +11,7 @@ A lightweight, single-user, self-hosted RSS reader and read-later app with Send-
 
 ## Quick start
 
-Images are published to GitHub Container Registry for every release (`ghcr.io/eternasuno/lantern`, tagged with the version and `latest`; `linux/amd64` and `linux/arm64`). Save this as `docker-compose.yml` and run `APP_PASSWORD='a-strong-password' docker compose up -d`:
+Images are published to GitHub Container Registry for every release (`ghcr.io/eternasuno/lantern`, tagged with the version; `latest` follows stable releases; `linux/amd64` and `linux/arm64`). Save this as `docker-compose.yml` and run `APP_PASSWORD='a-strong-password' docker compose up -d`:
 
 ```yaml
 services:
@@ -44,7 +44,7 @@ Only bootstrap options are environment variables. The Browserless fallback (opti
 | `PORT` | `8080` | HTTP listen port |
 | `DATA_DIR` | `/data` in Docker, `.data` locally | Directory holding `lantern.db` |
 | `SESSION_SECRET` | random per start | 32+ bytes; set it so logins survive restarts |
-| `ALLOW_PRIVATE_NETWORK` | `false` | Allow subscribing to LAN / loopback feeds (otherwise blocked as SSRF protection) |
+| `ALLOW_PRIVATE_NETWORK` | `false` | Allow feeds, saved pages, and article images to be fetched from LAN / loopback addresses. This turns off SSRF protection for all of them, so any feed or page can reach your local network |
 
 ## Operations
 

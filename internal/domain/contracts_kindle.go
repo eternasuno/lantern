@@ -63,6 +63,7 @@ type KindleSendRecord struct {
 type KindleArticleRef struct {
 	ID          string
 	IsSavedPage bool
+	FolderID    *string
 	FolderName  *string
 }
 
@@ -70,6 +71,7 @@ type KindleArticle struct {
 	ID          string
 	IsSavedPage bool
 	SourceTitle string
+	SectionID   string
 	Section     string
 	URL         string
 	Title       string

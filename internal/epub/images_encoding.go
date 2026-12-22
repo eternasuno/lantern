@@ -6,7 +6,6 @@ import (
 	"image"
 	"image/jpeg"
 	_ "image/png"
-	"strings"
 )
 
 const (
@@ -189,12 +188,7 @@ func resampleOntoWhite(src image.Image, dstW int, dstH int) *image.RGBA {
 }
 
 func normalizeImageFormat(mediaType string) (imageFormat, bool) {
-	cleanType := mediaType
-	if separator := strings.IndexByte(cleanType, ';'); separator >= 0 {
-		cleanType = cleanType[:separator]
-	}
-
-	switch strings.ToLower(strings.TrimSpace(cleanType)) {
+	switch mediaType {
 	case "image/jpeg":
 		return jpegFormat, true
 	case "image/png":

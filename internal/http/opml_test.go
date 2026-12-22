@@ -85,7 +85,7 @@ func TestOPMLImportRawXML(t *testing.T) {
 		t.Fatalf("imported feed missing: %+v", feeds)
 	}
 
-	if claimed := h.claimDueFeed(); claimed == nil || claimed.ID != imported.ID {
+	if claimed := h.claimDueFeed(); claimed == nil || claimed.Feed.ID != imported.ID {
 		t.Fatalf("claimed feed = %+v, want only the imported feed %s due", claimed, imported.ID)
 	}
 

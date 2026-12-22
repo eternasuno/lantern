@@ -304,7 +304,7 @@ func opmlOptionalAttribute(attrs []xml.Attr, name string) string {
 
 func opmlAttribute(attrs []xml.Attr, name string) (string, bool) {
 	for _, attr := range attrs {
-		if strings.EqualFold(attr.Name.Local, name) {
+		if attr.Name.Space == "" && strings.EqualFold(attr.Name.Local, name) {
 			return attr.Value, true
 		}
 	}

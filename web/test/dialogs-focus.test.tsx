@@ -58,7 +58,7 @@ it('Dialog renders closeLabel, disables close when busy, and pulls outside Tab f
   await Promise.resolve();
 
   const closeBtn = element<HTMLButtonElement>('button[aria-label="关闭弹窗"]');
-  expect(closeBtn).not.toBeNull();
+  expect(closeBtn.classList.contains('max-md:size-10')).toBe(true);
   expect(closeBtn.disabled).toBe(true);
   closeBtn.click();
   expect(onClose).not.toHaveBeenCalled();

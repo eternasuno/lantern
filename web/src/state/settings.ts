@@ -121,9 +121,9 @@ const kindleDirty = (
 /** `settings.md:25`: unsaved changes guard section switches and leaving `/settings`. */
 export const isSectionDirty = (
   section: SettingsSection,
-  drafts: SettingsDrafts,
-  loaded: Settings | null = settings()
+  drafts: SettingsDrafts
 ): boolean => {
+  const loaded = settings();
   if (loaded === null) return false;
 
   switch (section) {
@@ -141,15 +141,10 @@ export const isSectionDirty = (
   }
 };
 
-export const hasAnyUnsavedChanges = (drafts: SettingsDrafts): boolean => {
-  const loaded = settings();
-
-  return (
-    isSectionDirty('articles', drafts, loaded) ||
-    isSectionDirty('kindle', drafts, loaded) ||
-    isSectionDirty('services', drafts, loaded)
-  );
-};
+export const hasAnyUnsavedChanges = (drafts: SettingsDrafts): boolean =>
+  isSectionDirty('articles', drafts) ||
+  isSectionDirty('kindle', drafts) ||
+  isSectionDirty('services', drafts);
 
 export const isSaving = (): boolean => savingAction() !== null;
 

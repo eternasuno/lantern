@@ -33,9 +33,21 @@ test('FD-OPML: import skips followed feeds and creates folders; export lists the
   await page.getByRole('link', { name: '导出 OPML' }).click();
   const file = await (await download).path();
   const exported = await readFile(file, 'utf8');
-  expect(exported).toContain(goBlog);
-  expect(exported).toMatch(/<outline[^>]*text="Tech"/);
-  expect(exported).toContain(rustBlog);
+  const locations = await page.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+
+    return Array.from(doc.querySelectorAll('outline[xmlUrl]'), (feed) => ({
+      url: feed.getAttribute('xmlUrl'),
+      root: feed.matches('opml > body > outline'),
+      tech: feed.matches('opml > body > outline[text="Tech"] > outline'),
+    }));
+  }, exported);
+  expect(locations.filter(({ url }) => url === goBlog)).toEqual([
+    { url: goBlog, root: true, tech: false },
+  ]);
+  expect(locations.filter(({ url }) => url === rustBlog)).toEqual([
+    { url: rustBlog, root: false, tech: true },
+  ]);
 
   await page.goto('/all');
   const sidebar = page.getByRole('complementary', { name: 'Lantern' });
