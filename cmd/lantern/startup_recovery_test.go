@@ -52,7 +52,7 @@ func TestRecoverStartupStateRecoversRunningWork(t *testing.T) {
 		t.Fatalf("Feeds().Create() error = %v", err)
 	}
 
-	if claimed, err := store.Feeds().ClaimDueRefresh(ctx, domain.NewID(), startedAt); err != nil || claimed == nil || claimed.ID != feed.ID {
+	if claimed, err := store.Feeds().ClaimDueRefresh(ctx, domain.NewID(), startedAt); err != nil || claimed == nil || claimed.Feed.ID != feed.ID {
 		t.Fatalf("ClaimDueRefresh() = %+v, %v; want the new feed claimed as running", claimed, err)
 	}
 
@@ -74,7 +74,7 @@ func TestRecoverStartupStateRecoversRunningWork(t *testing.T) {
 	}
 
 	// The interrupted attempt no longer blocks the feed, which is still due.
-	if claimed, err := store.Feeds().ClaimDueRefresh(ctx, domain.NewID(), recoveredAt); err != nil || claimed == nil || claimed.ID != feed.ID {
+	if claimed, err := store.Feeds().ClaimDueRefresh(ctx, domain.NewID(), recoveredAt); err != nil || claimed == nil || claimed.Feed.ID != feed.ID {
 		t.Fatalf("ClaimDueRefresh() after recovery = %+v, %v; want the interrupted feed claimable again", claimed, err)
 	}
 }

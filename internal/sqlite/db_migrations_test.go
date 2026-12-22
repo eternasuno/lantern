@@ -114,7 +114,7 @@ func TestOpenFreshDatabaseCreatesSchema(t *testing.T) {
 
 	store := newTestStore(t)
 
-	requireGooseVersions(t, store.ReadDB(), 0, 1, 2, 3, 4)
+	requireGooseVersions(t, store.ReadDB(), 0, 1, 2, 3, 4, 5)
 
 	wantTables := []string{"api_token", "feed", "feed_item", "feed_refresh", "feed_schedule", "folder", "kindle_schedule", "kindle_send", "saved_page", "setting"}
 	if got := queryStrings(t, store.ReadDB(), `SELECT name FROM pragma_table_list WHERE schema = 'main' AND strict = 1 AND name NOT LIKE 'sqlite_%' ORDER BY name`); !slices.Equal(got, wantTables) {
@@ -199,7 +199,7 @@ func TestFeedItemGUIDMigrationPreservesExistingItems(t *testing.T) {
 	}
 
 	t.Cleanup(func() { _ = store.Close() })
-	requireGooseVersions(t, db, 0, 1, 2, 3, 4)
+	requireGooseVersions(t, db, 0, 1, 2, 3, 4, 5)
 
 	preserved := queryStrings(t, db, `
 		SELECT id FROM feed_item
@@ -254,7 +254,7 @@ func TestFeedItemOptionalURLMigrationPreservesExistingItems(t *testing.T) {
 	}
 
 	t.Cleanup(func() { _ = store.Close() })
-	requireGooseVersions(t, db, 0, 1, 2, 3, 4)
+	requireGooseVersions(t, db, 0, 1, 2, 3, 4, 5)
 
 	preserved := queryStrings(t, db, `
 		SELECT id FROM feed_item
@@ -268,5 +268,39 @@ func TestFeedItemOptionalURLMigrationPreservesExistingItems(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO feed_item (id, feed_id, guid, title) VALUES ('linkless', 'feed', 'g2', 'Linkless')`); err != nil {
 		t.Fatalf("insert item without URL after migration: %v", err)
+	}
+}
+
+func TestFeedValidatorsMigrationPreservesExistingSchedule(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	name, db := openMemoryAtVersion(ctx, t, 4)
+	requireGooseVersions(t, db, 0, 1, 2, 3, 4)
+
+	_, err := db.ExecContext(ctx, `INSERT INTO feed (id, url, title) VALUES (?, ?, ?)`, "feed", "https://example.com/feed", "Feed")
+	if err != nil {
+		t.Fatalf("seed version 4 feed: %v", err)
+	}
+
+	_, err = db.ExecContext(ctx, `INSERT INTO feed_schedule (feed_id, next_refresh_at, last_success_at, consecutive_failures, last_error)
+		VALUES (?, ?, ?, ?, ?)`, "feed", 456, 123, 2, "timeout")
+	if err != nil {
+		t.Fatalf("seed version 4 schedule: %v", err)
+	}
+
+	store, err := OpenMemory(ctx, name)
+	if err != nil {
+		t.Fatalf("upgrade version 4 database: %v", err)
+	}
+
+	t.Cleanup(func() { _ = store.Close() })
+	requireGooseVersions(t, db, 0, 1, 2, 3, 4, 5)
+
+	preserved := queryStrings(t, db, `SELECT feed_id FROM feed_schedule
+		WHERE next_refresh_at = ? AND last_success_at = ? AND consecutive_failures = ? AND last_error = ?
+		  AND etag IS NULL AND last_modified IS NULL`, 456, 123, 2, "timeout")
+	if !slices.Equal(preserved, []string{"feed"}) {
+		t.Fatalf("preserved schedules with null validators = %v, want [feed]", preserved)
 	}
 }

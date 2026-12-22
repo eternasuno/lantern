@@ -5,7 +5,8 @@ Feed fetching, parsing (`FD-PARSE`), item selection/retention (`FD-SEL`), sync (
 ## Rules
 
 ### FD-FETCH & FD-PARSE — Fetching and Parsing
-- `FD-FETCH-1`: Fetches feed URLs with SSRF IP filtering (`CM-FETCH-2`), redirect re-validation, `15s` timeout, and `10 MiB` max body. Non-2xx fails `FetchFeedError`; invalid feed fails `FeedParserError`. Entry URLs resolve against the final response URL.
+- `FD-FETCH-1`: Fetches feed URLs with SSRF IP filtering (`CM-FETCH-2`), redirect re-validation, `15s` timeout, and `10 MiB` max body. Non-2xx fails `FetchFeedError` (except the `304` of `FD-FETCH-2`); invalid feed fails `FeedParserError`. Entry URLs resolve against the final response URL.
+- `FD-FETCH-2`: Each successful import stores the response's `ETag` and `Last-Modified` with the feed's schedule, replacing the previous values; a missing or over 1024-byte value, one with control characters, or a bare `*` is stored as absent. Background and manual refreshes send the stored values as `If-None-Match` and `If-Modified-Since`. A `304` answer to such a request is a successful refresh that skips parsing and changes no items, feed metadata, or stored validators. A failed fetch or parse keeps the stored validators. Changing the retention setting clears them for every feed, so the next refresh downloads the full feed and can import entries the old limit left out or the change pruned. Two consequences are accepted: validators are also sent to redirect targets, so a feed that moves can answer `304` until its new source changes, and an item marked unread takes source updates (`FD-SYNC-2`) only from the next changed response. Previews never send validators.
 - `FD-PARSE-1`: Supports RSS, Atom, RDF, and JSON Feed (stripping leading UTF-8 BOM), bounded to at most 1000 items, XML nesting depth `<= 64`, and a `40 MiB` cumulative sanitized output budget. Failure is total.
 - `FD-PARSE-2`: Entry URL takes RSS/RDF `link`, JSON Feed `url` (ignoring `external_url`), or Atom `rel="alternate"` (preferring `text/html`, then untyped, then any alternate). When that link is missing or invalid, the entry's GUID (`FD-PARSE-7`) is the URL if it is an absolute `http`/`https` URL, except an RSS/RDF `guid` with `isPermaLink="false"`. Otherwise the entry has no URL (`FD-PARSE-8`).
 - `FD-PARSE-3`: Plain text summaries/contents in Atom (`text`, `text/plain`, untyped) and JSON Feed (`summary`, `content_text`) are HTML-escaped before sanitization. RSS/RDF use `content:encoded` for content (never `description` as content); Atom ignores `content[src]`; JSON Feed prefers non-blank `content_html` over `content_text`.
@@ -24,9 +25,10 @@ Feed fetching, parsing (`FD-PARSE`), item selection/retention (`FD-SEL`), sync (
 - `FD-SYNC-2`: Every sync gives each matched item (`FD-SEL-2`) its entry's `url`, including no URL, clearing `extractedContent` when the URL changes. Unread matched items also take the entry's `title`, `description`, `content`, and `publishedAt`; read items keep those four fields, so a read article's text never changes under the reader. Source updates never change `read`.
 
 ### FD-SCHED — Refresh Queue & Scheduler
-- `FD-SCHED-1`: Every feed has a stored next refresh time. A feed is created due immediately (subscription, OPML import), so it refreshes at once. Every finished attempt, success or failure, sets the next refresh to `30 minutes` after it finished. Startup refreshes only overdue feeds (including feeds whose attempt was interrupted, `FD-SCHED-3`), not every feed. `POST /api/feeds/:id/refresh` marks the feed due and answers `202`, also for an unknown id; if that feed is already refreshing, the request coalesces into the running attempt, which schedules the next refresh when it finishes.
+- `FD-SCHED-1`: Every feed has a stored next refresh time. A feed is created due immediately (subscription, OPML import), so it refreshes at once. A successful attempt sets the next refresh to `30 minutes` after it finished; a failed one follows `FD-SCHED-4`. Startup refreshes only overdue feeds (including feeds whose attempt was interrupted, `FD-SCHED-3`), not every feed. `POST /api/feeds/:id/refresh` marks the feed due and answers `202`, also for an unknown id; if that feed is already refreshing, the request coalesces into the running attempt, which schedules the next refresh when it finishes. A manual refresh ignores any backoff or `Retry-After` wait.
 - `FD-SCHED-2`: The database is the queue: a worker claims the oldest due feed that has no `running` attempt by recording a `running` attempt in one write transaction, so at most one refresh runs per feed at a time and no in-memory dedupe state exists. Refreshes across feeds run through a bounded worker pool (default concurrency `5`). Idle workers wake on a subscription, OPML import, or manual refresh, and otherwise look for due feeds every minute.
 - `FD-SCHED-3`: Each refresh attempt starts `running` in `feed_refresh` and finishes `succeeded` or `failed` with its finish time. Fetch and parse failures carry a sanitized summary. A feed's `updatedAt` (finish time of its last success), `failureCount` (consecutive failures since then), and `lastError` (the last failure's summary, cleared by a success) are stored with its schedule and updated in the transaction that finishes the attempt. Finishing an attempt prunes that feed’s history to its newest `10` finished attempts. Once `failureCount >= 3`, the UI shows a warning indicator on that feed so the user can inspect the error, manually trigger a retry (`POST /api/feeds/:id/refresh`), or unsubscribe. Below 3 consecutive failures, failures remain silent in the UI. A database error claiming or finishing an attempt while the worker is live is logged and triggers immediate non-zero process exit. On startup, recovery prunes each feed with a `running` attempt to its newest `10` attempts and then marks remaining `running` attempts `failed` with error `interrupted`. Recovery preserves the stored refresh schedule and aggregates.
+- `FD-SCHED-4`: After a failed fetch or parse, the next refresh waits `30 minutes`, `1 hour`, `2 hours`, then `4 hours` for the first, second, third, and every later consecutive failure. When a `429` or `503` response carries a valid `Retry-After` (seconds or HTTP date), the next refresh is the later of that time, capped at `24 hours` from the response, and the backoff time. A success returns the feed to the `30 minutes` interval.
 
 ## Acceptance
 
@@ -45,6 +47,19 @@ Feature: Selection and retention (N = 3)
       | e d c  | f       | f e d |
       | e d c  | c e d   | e d c |
       | e d c  | e x d c | x e d |
+
+Feature: Conditional requests and failure backoff
+  Scenario: An unchanged feed is not downloaded again
+    Given a feed whose last import stored the ETag "v1"
+    When it refreshes and the server answers 304 to `If-None-Match: "v1"`
+    Then its items are unchanged, `updatedAt` is the finish time, and `failureCount` is 0
+    And the next refresh is due 30 minutes later
+
+  Scenario: Retry-After outlasts the backoff
+    Given a feed with no recorded failures
+    When its server answers 429 with `Retry-After: 7200`
+    Then the next refresh is due 2 hours later
+    And a manual refresh still fetches it at once
 
 Feature: Item identity and source updates
   Scenario: A changed link with the same GUID updates the stored item

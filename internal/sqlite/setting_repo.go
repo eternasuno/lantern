@@ -131,6 +131,14 @@ func updateRetentionInTx(ctx context.Context, tx *sql.Tx, retention int) error {
 		return err
 	}
 
+	if retention != previous {
+		// An increase wants entries never stored, and a decrease prunes by ID, which can drop entries
+		// the source still lists first. Only a full download brings either back.
+		if _, err := tx.ExecContext(ctx, `UPDATE feed_schedule SET etag = NULL, last_modified = NULL`); err != nil {
+			return err
+		}
+	}
+
 	if retention < previous {
 		if _, err := tx.ExecContext(ctx, pruneFeedItemsQuery, retention); err != nil {
 			return err

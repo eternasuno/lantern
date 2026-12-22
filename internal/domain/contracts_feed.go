@@ -100,10 +100,45 @@ type ParsedFeed struct {
 	Entries     []ParsedFeedEntry
 }
 
+// FeedValidators are the opaque HTTP cache validators of a feed's last imported response.
+type FeedValidators struct {
+	ETag         *string
+	LastModified *string
+}
+
+// ClaimedFeedRefresh is a due feed with the validators for its conditional request.
+type ClaimedFeedRefresh struct {
+	Feed       Feed
+	Validators FeedValidators
+}
+
+// FetchedFeed is a feed response. When NotModified is true, the other fields are empty.
+type FetchedFeed struct {
+	NotModified bool
+	Body        []byte
+	FinalURL    string
+	Validators  FeedValidators
+}
+
+// RetryAfterError is a failed fetch whose server asked not to be contacted before RetryAt.
+type RetryAfterError struct {
+	RetryAt time.Time
+	Cause   error
+}
+
+func (e *RetryAfterError) Error() string {
+	return e.Cause.Error()
+}
+
+func (e *RetryAfterError) Unwrap() error {
+	return e.Cause
+}
+
 type FeedSyncMeta struct {
-	Title   string
-	SiteURL *string
-	IconURL *string
+	Title      string
+	SiteURL    *string
+	IconURL    *string
+	Validators FeedValidators
 }
 
 type OPMLFeedInput struct {
@@ -139,8 +174,9 @@ type FeedRepository interface {
 	MoveToFolder(ctx context.Context, id string, folderID *string) error
 	RequestRefresh(ctx context.Context, feedID string, now time.Time) error
 	RecoverRunningRefreshes(ctx context.Context, now time.Time) error
-	ClaimDueRefresh(ctx context.Context, attemptID string, now time.Time) (*Feed, error)
+	ClaimDueRefresh(ctx context.Context, attemptID string, now time.Time) (*ClaimedFeedRefresh, error)
 	SucceedRefresh(ctx context.Context, attemptID string, feedID string, meta FeedSyncMeta, entries []ParsedFeedEntry, finishedAt, nextRefreshAt time.Time) error
+	SucceedUnchangedRefresh(ctx context.Context, attemptID string, feedID string, finishedAt, nextRefreshAt time.Time) error
 	FailRefresh(ctx context.Context, attemptID string, feedID string, errSummary string, finishedAt, nextRefreshAt time.Time) error
 	ImportOPML(ctx context.Context, doc OPMLDocument, now time.Time) (OPMLImportResult, error)
 	ExportOPML(ctx context.Context) ([]OPMLExportFolder, []Feed, error)
@@ -162,7 +198,7 @@ type FeedItemRepository interface {
 }
 
 type FeedFetcher interface {
-	FetchFeed(ctx context.Context, url NormalizedURL) (body []byte, finalURL string, err error)
+	FetchFeed(ctx context.Context, url NormalizedURL, validators FeedValidators) (FetchedFeed, error)
 }
 
 type FeedParser interface {

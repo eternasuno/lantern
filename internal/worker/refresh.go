@@ -15,6 +15,7 @@ import (
 const (
 	defaultRefreshConcurrency = 5
 	refreshInterval           = 30 * time.Minute
+	maxBackoffDoublings       = 3
 	refreshPollInterval       = time.Minute
 )
 
@@ -101,7 +102,7 @@ func (q *RefreshQueue) drain(ctx context.Context) bool {
 	for ctx.Err() == nil {
 		attemptID := domain.NewID()
 
-		feed, err := q.feeds.ClaimDueRefresh(ctx, attemptID, q.now().UTC())
+		claimed, err := q.feeds.ClaimDueRefresh(ctx, attemptID, q.now().UTC())
 		if err != nil {
 			if ctx.Err() == nil {
 				q.recordDBFailure("claim due feed refresh failed", err)
@@ -110,13 +111,13 @@ func (q *RefreshQueue) drain(ctx context.Context) bool {
 			return false
 		}
 
-		if feed == nil {
+		if claimed == nil {
 			return true
 		}
 
 		q.Wake()
 
-		if !q.refresh(ctx, attemptID, *feed) {
+		if !q.refresh(ctx, attemptID, *claimed) {
 			return false
 		}
 	}
@@ -126,8 +127,15 @@ func (q *RefreshQueue) drain(ctx context.Context) bool {
 
 // refresh reports whether the attempt was recorded. Startup recovery marks
 // attempts left running by a shutdown or database error as interrupted.
-func (q *RefreshQueue) refresh(ctx context.Context, attemptID string, feed domain.Feed) bool {
-	parsed, err := q.fetchAndParse(ctx, feed.URL)
+func (q *RefreshQueue) refresh(ctx context.Context, attemptID string, claimed domain.ClaimedFeedRefresh) bool {
+	feed := claimed.Feed
+	fetched, err := q.fetcher.FetchFeed(ctx, feed.URL, claimed.Validators)
+
+	var parsed domain.ParsedFeed
+	if err == nil && !fetched.NotModified {
+		parsed, err = q.parseFeed(fetched.Body, fetched.FinalURL)
+	}
+
 	if ctx.Err() != nil {
 		return false
 	}
@@ -135,19 +143,21 @@ func (q *RefreshQueue) refresh(ctx context.Context, attemptID string, feed domai
 	finishedAt := q.now().UTC()
 	nextRefreshAt := finishedAt.Add(refreshInterval)
 
-	if err == nil {
+	switch {
+	case err != nil:
+		err = q.failRefresh(ctx, attemptID, feed, err, finishedAt)
+	case fetched.NotModified:
+		err = q.feeds.SucceedUnchangedRefresh(ctx, attemptID, feed.ID, finishedAt, nextRefreshAt)
+	default:
 		meta := domain.FeedSyncMeta{
-			Title:   resolveFeedTitle(parsed.Title, feed),
-			SiteURL: parsed.SiteURL,
-			IconURL: parsed.IconURL,
+			Title:      resolveFeedTitle(parsed.Title, feed),
+			SiteURL:    parsed.SiteURL,
+			IconURL:    parsed.IconURL,
+			Validators: fetched.Validators,
 		}
 
 		// The repository plans item changes using the retention in its write transaction.
 		err = q.feeds.SucceedRefresh(ctx, attemptID, feed.ID, meta, parsed.Entries, finishedAt, nextRefreshAt)
-	} else {
-		logFailure(slog.LevelWarn, "feed refresh failed", err, "feed_id", feed.ID)
-
-		err = q.feeds.FailRefresh(ctx, attemptID, feed.ID, domain.SanitizeErrorText(err.Error()), finishedAt, nextRefreshAt)
 	}
 
 	if err == nil {
@@ -161,13 +171,16 @@ func (q *RefreshQueue) refresh(ctx context.Context, attemptID string, feed domai
 	return false
 }
 
-func (q *RefreshQueue) fetchAndParse(ctx context.Context, url domain.NormalizedURL) (domain.ParsedFeed, error) {
-	body, finalURL, err := q.fetcher.FetchFeed(ctx, url)
-	if err != nil {
-		return domain.ParsedFeed{}, err
+// failRefresh backs off by the feed's consecutive failures, or longer when the server asked for it.
+func (q *RefreshQueue) failRefresh(ctx context.Context, attemptID string, feed domain.Feed, cause error, finishedAt time.Time) error {
+	logFailure(slog.LevelWarn, "feed refresh failed", cause, "feed_id", feed.ID)
+
+	nextRefreshAt := finishedAt.Add(refreshInterval << min(feed.FailureCount, maxBackoffDoublings))
+	if retry, ok := errors.AsType[*domain.RetryAfterError](cause); ok && retry.RetryAt.After(nextRefreshAt) {
+		nextRefreshAt = retry.RetryAt
 	}
 
-	return q.parseFeed(body, finalURL)
+	return q.feeds.FailRefresh(ctx, attemptID, feed.ID, domain.SanitizeErrorText(cause.Error()), finishedAt, nextRefreshAt)
 }
 
 // parseFeed turns a parser panic on untrusted feed bytes into an external

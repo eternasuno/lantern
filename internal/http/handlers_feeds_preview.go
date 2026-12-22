@@ -76,10 +76,10 @@ func (s *server) fetchAndParseFeed(ctx context.Context, feedURL domain.Normalize
 	fetchCtx, cancel := context.WithTimeout(ctx, foregroundFetchTimeout)
 	defer cancel()
 
-	body, finalURL, err := s.cfg.FeedFetcher.FetchFeed(fetchCtx, feedURL)
+	result, err := s.cfg.FeedFetcher.FetchFeed(fetchCtx, feedURL, domain.FeedValidators{})
 	if err != nil {
 		return domain.ParsedFeed{}, err
 	}
 
-	return s.cfg.FeedParser.ParseFeed(body, finalURL)
+	return s.cfg.FeedParser.ParseFeed(result.Body, result.FinalURL)
 }

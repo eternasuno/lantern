@@ -19,7 +19,11 @@ func TestRefreshSyncsDueFeed(t *testing.T) {
 	feed := testRefreshFeed(t, "feed-1")
 	feed.Title = "Old Title"
 
+	stored := domain.FeedValidators{ETag: new(`"old"`), LastModified: new("Fri, 13 Mar 2026 08:00:00 GMT")}
+	fresh := domain.FeedValidators{ETag: new(`"new"`), LastModified: new("Sat, 14 Mar 2026 08:00:00 GMT")}
 	fx := newRefreshFixture(feed)
+	fx.feeds.due[0].Validators = stored
+	fx.fetcher.fetched.Validators = fresh
 	fx.cfg.Now = sequenceClock(refreshTestNow, finishedAt)
 	entries := []domain.ParsedFeedEntry{
 		parsedEntry(t, "https://example.com/one", "One"),
@@ -51,14 +55,18 @@ func TestRefreshSyncsDueFeed(t *testing.T) {
 		t.Fatalf("SucceedRefresh calls = %d, want 1", len(succeeded))
 	}
 
-	assertSucceededRefresh(t, succeeded[0], claims[0].attemptID, finishedAt, entries)
+	if got := fx.fetcher.validators; !reflect.DeepEqual(got, []domain.FeedValidators{stored}) {
+		t.Fatalf("request validators = %+v, want [%+v]", got, stored)
+	}
+
+	assertSucceededRefresh(t, succeeded[0], claims[0].attemptID, finishedAt, entries, fresh)
 
 	if failed := fx.feeds.failedList(); len(failed) != 0 {
 		t.Fatalf("failed = %v, want none", failed)
 	}
 }
 
-func assertSucceededRefresh(t *testing.T, got succeededRefresh, attemptID string, finishedAt time.Time, entries []domain.ParsedFeedEntry) {
+func assertSucceededRefresh(t *testing.T, got succeededRefresh, attemptID string, finishedAt time.Time, entries []domain.ParsedFeedEntry, fresh domain.FeedValidators) {
 	t.Helper()
 
 	if got.attemptID != attemptID || got.feedID != "feed-1" {
@@ -66,9 +74,10 @@ func assertSucceededRefresh(t *testing.T, got succeededRefresh, attemptID string
 	}
 
 	wantMeta := domain.FeedSyncMeta{
-		Title:   "Fresh Title",
-		SiteURL: new("https://example.com/"),
-		IconURL: new("https://example.com/icon.png"),
+		Title:      "Fresh Title",
+		SiteURL:    new("https://example.com/"),
+		IconURL:    new("https://example.com/icon.png"),
+		Validators: fresh,
 	}
 	if !reflect.DeepEqual(got.meta, wantMeta) {
 		t.Fatalf("meta = %+v, want %+v", got.meta, wantMeta)
@@ -81,6 +90,38 @@ func assertSucceededRefresh(t *testing.T, got succeededRefresh, attemptID string
 	wantNext := finishedAt.Add(30 * time.Minute)
 	if !got.finishedAt.Equal(finishedAt) || !got.nextRefreshAt.Equal(wantNext) {
 		t.Fatalf("finished/next = %v/%v, want %v/%v", got.finishedAt, got.nextRefreshAt, finishedAt, wantNext)
+	}
+}
+
+func TestRefreshNotModifiedSkipsParsing(t *testing.T) {
+	t.Parallel()
+
+	finishedAt := refreshTestNow.Add(7 * time.Second)
+	feed := testRefreshFeed(t, "feed-1")
+	feed.FailureCount = 3
+	fx := newRefreshFixture(feed)
+	fx.cfg.Now = sequenceClock(refreshTestNow, finishedAt)
+	fx.feeds.due[0].Validators.ETag = new(`"old"`)
+	fx.fetcher.fetched = domain.FetchedFeed{NotModified: true}
+	fx.parser.panics = true
+
+	_, stop := fx.start(t)
+	<-fx.feeds.recorded
+	stop()
+
+	claims := fx.feeds.claimList()
+	if len(claims) != 1 || fx.recordedCount() != 1 {
+		t.Fatalf("claims = %d, outcomes = %d, want one each", len(claims), fx.recordedCount())
+	}
+
+	want := unchangedRefresh{
+		attemptID:     claims[0].attemptID,
+		feedID:        feed.ID,
+		finishedAt:    finishedAt,
+		nextRefreshAt: finishedAt.Add(30 * time.Minute),
+	}
+	if got := fx.feeds.unchangedList(); !slices.Equal(got, []unchangedRefresh{want}) {
+		t.Fatalf("SucceedUnchangedRefresh = %+v, want [%+v]", got, want)
 	}
 }
 
@@ -190,6 +231,66 @@ func TestRefreshRecordsExternalFailures(t *testing.T) {
 	}
 }
 
+func TestRefreshFailureBackoff(t *testing.T) {
+	t.Parallel()
+
+	finishedAt := refreshTestNow.Add(7 * time.Second)
+	cases := []struct {
+		name         string
+		failureCount int
+		parseFailure bool
+		retryAfter   time.Duration
+		wantDelay    time.Duration
+	}{
+		{name: "first failure", wantDelay: 30 * time.Minute},
+		{name: "second failure", failureCount: 1, wantDelay: time.Hour},
+		{name: "third failure", failureCount: 2, wantDelay: 2 * time.Hour},
+		{name: "fourth failure", failureCount: 3, wantDelay: 4 * time.Hour},
+		{name: "capped", failureCount: 50, wantDelay: 4 * time.Hour},
+		{name: "parse failure", failureCount: 2, parseFailure: true, wantDelay: 2 * time.Hour},
+		{name: "later retry", failureCount: 2, retryAfter: 5 * time.Hour, wantDelay: 5 * time.Hour},
+		{name: "earlier retry", failureCount: 2, retryAfter: time.Hour, wantDelay: 2 * time.Hour},
+		{name: "past retry", failureCount: 2, retryAfter: -time.Hour, wantDelay: 2 * time.Hour},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			feed := testRefreshFeed(t, "feed-1")
+			feed.FailureCount = tc.failureCount
+			fx := newRefreshFixture(feed)
+			fx.cfg.Now = sequenceClock(refreshTestNow, finishedAt)
+			wantSummary := "FetchFeedError: upstream 503"
+			if tc.parseFailure {
+				fx.parser.err = domain.NewError(domain.ErrFeedParserError, errors.New("invalid feed"))
+				wantSummary = "FeedParserError: invalid feed"
+			} else {
+				cause := errors.New("upstream 503")
+				if tc.retryAfter != 0 {
+					cause = &domain.RetryAfterError{RetryAt: finishedAt.Add(tc.retryAfter), Cause: cause}
+				}
+
+				fx.fetcher.err = domain.NewError(domain.ErrFetchFeedError, cause)
+			}
+
+			_, stop := fx.start(t)
+			<-fx.feeds.recorded
+			stop()
+
+			failed := fx.feeds.failedList()
+			if len(failed) != 1 {
+				t.Fatalf("FailRefresh calls = %d, want 1", len(failed))
+			}
+
+			wantNext := finishedAt.Add(tc.wantDelay)
+			if got := failed[0]; !got.nextRefreshAt.Equal(wantNext) || got.summary != wantSummary {
+				t.Fatalf("next/summary = %v/%q, want %v/%q", got.nextRefreshAt, got.summary, wantNext, wantSummary)
+			}
+		})
+	}
+}
+
 func TestRefreshExternalFailuresNeverFatal(t *testing.T) {
 	t.Parallel()
 
@@ -233,7 +334,7 @@ func TestRefreshDrainsMoreDueFeedsThanWorkers(t *testing.T) {
 		active, maxActive int
 	)
 
-	fx.fetcher.fetch = func(ctx context.Context, url domain.NormalizedURL) ([]byte, string, error) {
+	fx.fetcher.fetch = func(ctx context.Context, url domain.NormalizedURL, validators domain.FeedValidators) (domain.FetchedFeed, error) {
 		mu.Lock()
 		active++
 		maxActive = max(maxActive, active)
@@ -250,7 +351,7 @@ func TestRefreshDrainsMoreDueFeedsThanWorkers(t *testing.T) {
 		active--
 		mu.Unlock()
 
-		return []byte("x"), url.Raw(), nil
+		return domain.FetchedFeed{Body: []byte("x"), FinalURL: url.Raw()}, nil
 	}
 
 	_, stop := fx.start(t)

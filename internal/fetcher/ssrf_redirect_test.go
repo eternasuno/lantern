@@ -148,7 +148,7 @@ func TestRedirectToBlockedAddress(t *testing.T) {
 
 	client := newTestClient(t, Config{}, allowedServer, blockedServer)
 
-	_, _, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, allowedServer.URL+"/feed.xml"))
+	_, err := client.FetchFeed(context.Background(), mustNormalizedURL(t, allowedServer.URL+"/feed.xml"), domain.FeedValidators{})
 	requireDomainCode(t, err, domain.ErrFetchFeedError)
 
 	if blockedHits.Load() != 0 {

@@ -10,13 +10,17 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/eternasuno/lantern/internal/domain"
 )
 
 const (
 	feedTimeout         = 15 * time.Second
+	maxRetryAfter       = 24 * time.Hour
+	maxValidatorBytes   = 1024
 	webpageTimeout      = 20 * time.Second
 	imageTimeout        = 15 * time.Second
 	browserlessTimeout  = 45 * time.Second
@@ -59,17 +63,21 @@ type browserlessUnblockResponse struct {
 
 type Config struct {
 	AllowPrivateNetwork bool
+	Now                 domain.Clock
 }
 
 type Client struct {
 	httpClient        *http.Client
 	browserlessClient *http.Client
 	maxBodyBytes      int64
+	now               domain.Clock
 }
 
 type fetchResult struct {
-	body     []byte
-	finalURL *url.URL
+	body       []byte
+	finalURL   *url.URL
+	statusCode int
+	header     http.Header
 }
 
 var (
@@ -87,20 +95,79 @@ func newWithDialer(cfg Config, newDialer dialerFactory) *Client {
 		httpClient:        newHTTPClient(cfg.AllowPrivateNetwork, newDialer),
 		browserlessClient: newBrowserlessClient(newDialer),
 		maxBodyBytes:      defaultMaxBodyBytes,
+		now:               cfg.Now,
 	}
 }
 
-func (c *Client) FetchFeed(ctx context.Context, target domain.NormalizedURL) (body []byte, finalURL string, err error) {
-	result, err := c.executeHTTP(ctx, target, feedAccept, feedTimeout)
-	if err != nil {
-		return nil, "", domain.NewError(domain.ErrFetchFeedError, err)
+func (c *Client) FetchFeed(ctx context.Context, target domain.NormalizedURL, validators domain.FeedValidators) (domain.FetchedFeed, error) {
+	headers := make(http.Header)
+	if validators.ETag != nil {
+		headers.Set("If-None-Match", *validators.ETag)
 	}
 
-	return result.body, sanitizedURL(result.finalURL), nil
+	if validators.LastModified != nil {
+		headers.Set("If-Modified-Since", *validators.LastModified)
+	}
+
+	result, err := c.executeHTTP(ctx, target, feedAccept, feedTimeout, headers)
+	if result.statusCode == http.StatusNotModified && len(headers) > 0 {
+		return domain.FetchedFeed{NotModified: true}, nil
+	}
+
+	if result.statusCode == http.StatusTooManyRequests || result.statusCode == http.StatusServiceUnavailable {
+		if value := result.header.Get("Retry-After"); value != "" {
+			err = retryAfterError(value, c.now(), err)
+		}
+	}
+
+	if err != nil {
+		return domain.FetchedFeed{}, domain.NewError(domain.ErrFetchFeedError, err)
+	}
+
+	return domain.FetchedFeed{
+		Body:     result.body,
+		FinalURL: sanitizedURL(result.finalURL),
+		Validators: domain.FeedValidators{
+			ETag:         feedValidator(result.header.Get("ETag")),
+			LastModified: feedValidator(result.header.Get("Last-Modified")),
+		},
+	}, nil
+}
+
+// feedValidator rejects values that would break every later request of the feed:
+// net/http refuses to send control characters, and "If-None-Match: *" matches any content.
+func feedValidator(value string) *string {
+	if value == "" || value == "*" || len(value) > maxValidatorBytes || strings.ContainsFunc(value, unicode.IsControl) {
+		return nil
+	}
+
+	return &value
+}
+
+func retryAfterError(value string, now time.Time, cause error) error {
+	if retryAt, err := http.ParseTime(value); err == nil {
+		if limit := now.Add(maxRetryAfter); retryAt.After(limit) {
+			retryAt = limit
+		}
+
+		return &domain.RetryAfterError{RetryAt: retryAt, Cause: cause}
+	}
+
+	// Saturate while parsing so even arbitrarily long delays cannot overflow.
+	seconds := 0
+	for _, digit := range value {
+		if digit < '0' || digit > '9' {
+			return cause
+		}
+
+		seconds = min(seconds*10+int(digit-'0'), int(maxRetryAfter/time.Second))
+	}
+
+	return &domain.RetryAfterError{RetryAt: now.Add(time.Duration(seconds) * time.Second), Cause: cause}
 }
 
 func (c *Client) FetchDirect(ctx context.Context, target domain.NormalizedURL) (htmlBody string, finalURL string, err error) {
-	result, err := c.executeHTTP(ctx, target, webpageAccept, webpageTimeout)
+	result, err := c.executeHTTP(ctx, target, webpageAccept, webpageTimeout, nil)
 	if err != nil {
 		return "", "", domain.NewError(domain.ErrWebpageFetcherError, err)
 	}
@@ -136,7 +203,7 @@ func (c *Client) FetchImage(ctx context.Context, rawURL string) (data []byte, me
 		return nil, "", err
 	}
 
-	result, err := c.executeHTTP(ctx, target, imageAccept, imageTimeout)
+	result, err := c.executeHTTP(ctx, target, imageAccept, imageTimeout, nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -283,35 +350,41 @@ func (c *Client) executeHTTP(
 	target domain.NormalizedURL,
 	accept string,
 	timeout time.Duration,
-) (*fetchResult, error) {
+	headers http.Header,
+) (fetchResult, error) {
 	requestCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	req, err := newRequest(requestCtx, target)
 	if err != nil {
-		return nil, err
+		return fetchResult{}, err
 	}
 
 	req.Header.Set("User-Agent", defaultUserAgent)
 	req.Header.Set("Accept", accept)
+	for key, values := range headers {
+		req.Header[key] = values
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, sanitizedError(err)
+		return fetchResult{}, sanitizedError(err)
 	}
 
 	defer func() { _ = resp.Body.Close() }()
 
+	result := fetchResult{statusCode: resp.StatusCode, header: resp.Header}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("unexpected status code %d", resp.StatusCode)
+		return result, fmt.Errorf("unexpected status code %d", resp.StatusCode)
 	}
 
-	body, err := readLimitedBody(resp.Body, c.maxBodyBytes)
+	result.finalURL = resp.Request.URL
+	result.body, err = readLimitedBody(resp.Body, c.maxBodyBytes)
 	if err != nil {
-		return nil, sanitizedError(err)
+		return fetchResult{}, sanitizedError(err)
 	}
 
-	return &fetchResult{body: body, finalURL: resp.Request.URL}, nil
+	return result, nil
 }
 
 func newRequest(ctx context.Context, target domain.NormalizedURL) (*http.Request, error) {

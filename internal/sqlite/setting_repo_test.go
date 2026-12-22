@@ -39,6 +39,43 @@ func TestSettingRepoRetention(t *testing.T) {
 	}
 }
 
+func TestSettingRepoRetentionChangeClearsAllFeedValidators(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		retention int
+		clear     bool
+	}{
+		{"equal", 100, false},
+		{"lower", 50, true},
+		{"higher", 150, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := newTestStore(t)
+			first := createFeed(t, store, "First", nil)
+			second := createFeed(t, store, "Second", nil)
+			validators := domain.FeedValidators{ETag: new(`"v1"`), LastModified: new("Wed, 01 May 2024 08:00:00 GMT")}
+			succeedRefresh(t, store, first, domain.FeedSyncMeta{Title: first.Title, Validators: validators}, nil, refreshAt(0))
+			succeedRefresh(t, store, second, domain.FeedSyncMeta{Title: second.Title, Validators: validators}, nil, refreshAt(1))
+
+			if err := store.Settings().UpdateRetention(context.Background(), tc.retention); err != nil {
+				t.Fatalf("update retention: %v", err)
+			}
+
+			want := validators
+			if tc.clear {
+				want = domain.FeedValidators{}
+			}
+
+			claimWithValidators(t, store, refreshAt(31), first, want)
+			claimWithValidators(t, store, refreshAt(31), second, want)
+		})
+	}
+}
+
 func TestSettingRepoRetentionOverBudgetLeavesSettingsAndItems(t *testing.T) {
 	t.Parallel()
 

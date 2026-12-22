@@ -110,6 +110,7 @@ func All() []*goose.Migration {
 		goose.NewGoMigration(2, &goose.GoFunc{RunTx: feedItemGUIDUp}, nil),
 		goose.NewGoMigration(3, &goose.GoFunc{RunTx: feedItemOptionalURLUp}, nil),
 		goose.NewGoMigration(4, &goose.GoFunc{RunTx: apiTokenUp}, nil),
+		goose.NewGoMigration(5, &goose.GoFunc{RunTx: feedValidatorsUp}, nil),
 	}
 }
 
