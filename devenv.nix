@@ -1,4 +1,8 @@
-{pkgs, ...}: {
+{
+  lib,
+  pkgs,
+  ...
+}: {
   languages = {
     go = {
       enable = true;
@@ -9,6 +13,10 @@
       pnpm.enable = true;
     };
   };
+
+  # nixpkgs can lag behind Go security releases, and devenv pins the toolchain to
+  # `local`. `auto` lets the `go` line in go.mod select a newer patch release.
+  env.GOTOOLCHAIN = lib.mkForce "auto";
 
   # .env is managed by SecretSpec's dotenv provider, not devenv's dotenv
   # integration, so silence the "found .env but not enabled" hint.
