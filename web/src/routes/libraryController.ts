@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from '@solidjs/router';
 import type { Accessor } from 'solid-js';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import type { Feed, Folder, SavedPage } from '../api';
+import type { RenameTarget } from '../components';
 import { t } from '../i18n';
 import type { LibraryScope, RouteState } from '../state';
 import {
@@ -82,7 +83,7 @@ const useDrawer = () => {
   return { drawerOpen, dismissDrawer, closeDrawer, navToggle, toggleDrawer };
 };
 
-/** `LIB-ADD-*`, `FD-MOVE-1`: the four library dialogs and their open flags. */
+/** `LIB-ADD-*`, `FD-MOVE-1`: the library dialogs and their open flags. */
 const useDialogs = () => {
   const [addLinkDialog, setAddLinkDialog] = createSignal<{
     opener?: HTMLElement;
@@ -90,11 +91,22 @@ const useDialogs = () => {
   const [addFeedOpen, setAddFeedOpen] = createSignal(false);
   const [folderDialog, setFolderDialog] =
     createSignal<FolderDialogState | null>(null);
+  const [renameDialog, setRenameDialog] = createSignal<{
+    target: RenameTarget;
+    opener?: HTMLElement;
+  } | null>(null);
+  const requestRename = (target: RenameTarget, opener?: HTMLElement) =>
+    setRenameDialog({ target, opener });
 
   return {
     addLinkDialog,
     addFeedOpen,
     folderDialog,
+    renameDialog,
+    requestRename,
+    requestRenameFeed: ({ id, title }: Feed, opener?: HTMLElement) =>
+      requestRename({ kind: 'feed', id, title }, opener),
+    closeRename: () => setRenameDialog(null),
     requestAddLink: (opener?: HTMLButtonElement | MouseEvent) =>
       setAddLinkDialog({
         opener: opener instanceof HTMLButtonElement ? opener : undefined,

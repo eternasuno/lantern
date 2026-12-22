@@ -43,6 +43,7 @@ const mountSwipeReader = async (page: typeof first) => {
         articleUrl: (id) => `/later/${id}`,
         onNavigate: vi.fn(),
       },
+      onRename: vi.fn(),
       onDelete: vi.fn(),
     })
   );

@@ -235,7 +235,7 @@ func TestFeedManualRefreshMakesFeedDueAndWakesWorkers(t *testing.T) {
 
 	h := newHarness(t)
 	feed := h.seedFeed("Go Blog", "https://feeds.example.com/rss", nil)
-	h.succeedRefresh(feed.ID, domain.FeedSyncMeta{Title: feed.Title}, h.clock.Now())
+	h.succeedRefresh(feed.ID, domain.FeedSyncMeta{}, h.clock.Now())
 
 	if claimed := h.claimDueFeed(); claimed != nil {
 		t.Fatalf("feed refreshed a moment ago must not be due, claimed %+v", claimed)
@@ -263,7 +263,6 @@ func TestFeedListExposesSiteURLAndDerivedRefreshState(t *testing.T) {
 
 	finishedAt := h.clock.Now().Add(2 * time.Second)
 	meta := domain.FeedSyncMeta{
-		Title:   "Go Blog",
 		SiteURL: strPtr("https://go.dev/blog/"),
 		IconURL: strPtr("https://go.dev/favicon.ico"),
 	}

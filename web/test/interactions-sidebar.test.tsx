@@ -31,6 +31,7 @@ const sidebarProps = (overrides: Partial<SidebarProps> = {}): SidebarProps => ({
   onNavigate: vi.fn(),
   onRequestAddFeed: vi.fn(),
   onRequestNewFolder: vi.fn(),
+  onRequestRenameFeed: vi.fn(),
   onRequestRenameFolder: vi.fn(),
   onMoveFeed: vi.fn(),
   onRequestImportOpml: vi.fn(),

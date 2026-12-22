@@ -7,6 +7,7 @@ export interface SidebarProps {
   onNavigate: (url: string) => void;
   onRequestAddFeed: () => void;
   onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
+  onRequestRenameFeed: (feed: Feed, opener?: HTMLElement) => void;
   onRequestRenameFolder: (folder: Folder, opener?: HTMLElement) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
   onRequestImportOpml: () => void;

@@ -148,7 +148,6 @@ func (q *RefreshQueue) refresh(ctx context.Context, attemptID string, claimed do
 		err = q.feeds.SucceedUnchangedRefresh(ctx, attemptID, feed.ID, finishedAt, nextRefreshAt)
 	default:
 		meta := domain.FeedSyncMeta{
-			Title:      parsed.Title,
 			SiteURL:    parsed.SiteURL,
 			IconURL:    parsed.IconURL,
 			Validators: fetched.Validators,

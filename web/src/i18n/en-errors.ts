@@ -34,6 +34,7 @@ export const enErrors: typeof zhErrors = {
     'Feed articles are temporarily unavailable. Please try again later.',
   InvalidOpml:
     'Could not parse the OPML file. Check that the format is correct.',
+  InvalidTitle: 'Enter a title.',
   InvalidFolderName: 'Enter a folder name.',
   FolderAlreadyExists: 'This folder name already exists.',
   FolderNotFound: 'This folder no longer exists or was deleted.',

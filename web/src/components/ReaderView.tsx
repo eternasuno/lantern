@@ -22,6 +22,7 @@ import type { ReaderNav } from './readerNav';
 interface ReaderViewProps {
   article: LibraryArticle;
   nav: ReaderNav;
+  onRename: (opener?: HTMLElement) => void;
   onDelete: () => void;
 }
 
@@ -265,6 +266,7 @@ export function ReaderView(props: ReaderViewProps): JSX.Element {
         article={props.article}
         nav={props.nav}
         scrolled={scrolled()}
+        onRename={props.onRename}
         onDelete={props.onDelete}
       />
       <Show

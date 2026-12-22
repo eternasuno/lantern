@@ -305,6 +305,18 @@ export const patchArticle = (
   });
 };
 
+export const setArticleTitle = (articleId: string, title: string): void => {
+  setRecords((draft) => {
+    const article = draft.byId[articleId];
+    const record = freshness.get(articleId);
+    if (article === undefined || record === undefined) return;
+
+    article.title = title;
+    // A response dispatched before the rename still carries the old title.
+    record.seq = recordSnapshot().seq;
+  });
+};
+
 const clearLibraryStoreState = (): void => {
   requestState.generation += 1;
   setRecords((draft) => {

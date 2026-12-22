@@ -225,8 +225,7 @@ func applyFeedSync(ctx context.Context, tx *sql.Tx, feedID string, meta domain.F
 func updateFeedSyncMeta(ctx context.Context, tx *sql.Tx, feedID string, meta domain.FeedSyncMeta) error {
 	_, err := tx.ExecContext(
 		ctx,
-		`UPDATE feed SET title = ?, site_url = ?, icon_url = ? WHERE id = ?`,
-		meta.Title,
+		`UPDATE feed SET site_url = ?, icon_url = ? WHERE id = ?`,
 		meta.SiteURL,
 		meta.IconURL,
 		feedID,

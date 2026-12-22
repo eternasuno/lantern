@@ -36,6 +36,7 @@ interface ArticleListPaneProps {
   onRequestAddFeed: () => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
   onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
+  onRequestRenameFeed: (feed: Feed, opener?: HTMLElement) => void;
 }
 
 function ArticleListContent(props: ArticleListPaneProps): JSX.Element {
@@ -128,6 +129,7 @@ export function ArticleListPane(props: ArticleListPaneProps): JSX.Element {
         onRequestImportBookmarks={props.onRequestImportBookmarks}
         onMoveFeed={props.onMoveFeed}
         onRequestNewFolder={props.onRequestNewFolder}
+        onRequestRenameFeed={props.onRequestRenameFeed}
         onDeleteFeed={removeFeed}
       />
       <ArticleListContent {...props} />

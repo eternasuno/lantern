@@ -141,6 +141,14 @@ func enforceSavedPageLimit(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
+func (r *SavedPageRepo) UpdateTitle(ctx context.Context, id string, title string) error {
+	if _, err := r.write.ExecContext(ctx, `UPDATE saved_page SET title = ? WHERE id = ?`, title, id); err != nil {
+		return domain.NewError(domain.ErrSavedPageRepositoryError, err)
+	}
+
+	return nil
+}
+
 func (r *SavedPageRepo) SetRead(ctx context.Context, id string, read bool) error {
 	if _, err := r.write.ExecContext(ctx, `UPDATE saved_page SET read = ? WHERE id = ?`, read, id); err != nil {
 		return domain.NewError(domain.ErrSavedPageRepositoryError, err)

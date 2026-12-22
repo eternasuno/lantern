@@ -133,6 +133,14 @@ func (r *FeedRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+func (r *FeedRepo) UpdateTitle(ctx context.Context, id string, title string) error {
+	if _, err := r.write.ExecContext(ctx, `UPDATE feed SET title = ? WHERE id = ?`, title, id); err != nil {
+		return domain.NewError(domain.ErrFeedRepositoryError, err)
+	}
+
+	return nil
+}
+
 func (r *FeedRepo) UpdateReaderMode(ctx context.Context, id string, mode domain.ReaderMode) error {
 	if _, err := r.write.ExecContext(ctx, `UPDATE feed SET reader_mode = ? WHERE id = ?`, string(mode), id); err != nil {
 		return domain.NewError(domain.ErrFeedRepositoryError, err)

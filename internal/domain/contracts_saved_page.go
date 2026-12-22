@@ -30,6 +30,7 @@ type SavedPageRepository interface {
 	GetByID(ctx context.Context, id string) (*SavedPage, error)
 	GetIDByURL(ctx context.Context, url NormalizedURL) (string, bool, error)
 	Create(ctx context.Context, page SavedPage) (SavedPage, error)
+	UpdateTitle(ctx context.Context, id string, title string) error
 	SetRead(ctx context.Context, id string, read bool) error
 	MarkIDsRead(ctx context.Context, ids []string) error
 	MarkAllRead(ctx context.Context, boundary string) error

@@ -31,7 +31,7 @@ func TestFeedRepoSucceedRefreshPromotesLegacyUnreadItem(t *testing.T) {
 		Content:     new("<p>New body</p>"),
 		PublishedAt: new(refreshAt(-10)),
 	}
-	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: feed.Title}, []domain.ParsedFeedEntry{entry}, refreshAt(2))
+	succeedRefresh(t, store, feed, domain.FeedSyncMeta{}, []domain.ParsedFeedEntry{entry}, refreshAt(2))
 
 	items := loadTestFeedItems(t, store, feed.ID)
 	if len(items) != 1 || items[0].ID != legacy.ID {
@@ -62,7 +62,7 @@ func TestFeedRepoSucceedRefreshUpdatesReadItemURLByGUID(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
-	meta := domain.FeedSyncMeta{Title: feed.Title}
+	meta := domain.FeedSyncMeta{}
 	entry := domain.ParsedFeedEntry{
 		GUID:        new("g1"),
 		URL:         mustItemURL(t, "https://example.com/old"),
@@ -122,7 +122,7 @@ func TestFeedRepoSucceedRefreshSkipsUnchangedSourceRows(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
-	meta := domain.FeedSyncMeta{Title: feed.Title}
+	meta := domain.FeedSyncMeta{}
 	entry := domain.ParsedFeedEntry{
 		GUID:  new("g1"),
 		URL:   mustItemURL(t, "https://example.com/article"),
@@ -169,7 +169,7 @@ func TestFeedRepoSucceedRefreshImportsDistinctGUIDsWithSharedURL(t *testing.T) {
 		{GUID: new("g1"), URL: url, Title: "First"},
 		{GUID: new("g2"), URL: url, Title: "Second"},
 	}
-	succeedRefresh(t, store, feed, domain.FeedSyncMeta{Title: feed.Title}, entries, refreshAt(2))
+	succeedRefresh(t, store, feed, domain.FeedSyncMeta{}, entries, refreshAt(2))
 
 	items := loadTestFeedItems(t, store, feed.ID)
 	if len(items) != len(entries) {
@@ -193,7 +193,7 @@ func TestFeedRepoSucceedRefreshMatchesItemWithoutURLByGUID(t *testing.T) {
 
 	store := newTestStore(t)
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
-	meta := domain.FeedSyncMeta{Title: feed.Title}
+	meta := domain.FeedSyncMeta{}
 	entry := domain.ParsedFeedEntry{GUID: new("g1"), Title: "Original title"}
 	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(2))
 
@@ -222,7 +222,7 @@ func TestFeedRepoSucceedRefreshClearsRemovedURLAndExtractedContent(t *testing.T)
 	store := newTestStore(t)
 	ctx := context.Background()
 	feed := createFeedDueAt(t, store, "Example", nil, refreshAt(0))
-	meta := domain.FeedSyncMeta{Title: feed.Title}
+	meta := domain.FeedSyncMeta{}
 	entry := domain.ParsedFeedEntry{GUID: new("g1"), URL: mustItemURL(t, "https://example.com/article"), Title: "Article"}
 	succeedRefresh(t, store, feed, meta, []domain.ParsedFeedEntry{entry}, refreshAt(2))
 

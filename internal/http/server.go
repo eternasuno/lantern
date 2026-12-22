@@ -125,6 +125,7 @@ func (s *server) registerSavedPageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/saved-pages/read-all", handleMarkAllRead(s.cfg.SavedPages))
 	mux.HandleFunc("GET /api/saved-pages/{id}", s.handleSavedPageGet)
 	mux.HandleFunc("PATCH /api/saved-pages/{id}", handleSetRead(s.cfg.SavedPages))
+	mux.HandleFunc("PUT /api/saved-pages/{id}/title", handleRename(s.cfg.SavedPages.UpdateTitle))
 	mux.HandleFunc("DELETE /api/saved-pages/{id}", handleDeleteByID(s.cfg.SavedPages.Delete))
 }
 
@@ -135,6 +136,7 @@ func (s *server) registerFeedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/feeds/unread-counts", s.handleFeedUnreadCounts)
 	mux.HandleFunc("GET /api/feeds/{id}/items/order", s.handleFeedItemSnapshot)
 	mux.HandleFunc("POST /api/feeds/{id}/refresh", s.handleFeedRefresh)
+	mux.HandleFunc("PUT /api/feeds/{id}/title", handleRename(s.cfg.Feeds.UpdateTitle))
 	mux.HandleFunc("PUT /api/feeds/{id}/reader-mode", s.handleFeedReaderMode)
 	mux.HandleFunc("PUT /api/feeds/{id}/order", s.handleFeedOrder)
 	mux.HandleFunc("PATCH /api/feeds/{id}", s.handleFeedMove)

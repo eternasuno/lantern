@@ -42,6 +42,7 @@ const mountHeader = (
       onRequestAddLink={vi.fn()}
       onRequestImportBookmarks={vi.fn()}
       onMoveFeed={vi.fn()}
+      onRequestRenameFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}
       onDeleteFeed={vi.fn()}
     />
@@ -174,7 +175,11 @@ describe('ReaderMoreMenu 视图选项 sub-panel', () => {
 
   it('picks tiered values, has no more-options item, and resets', () => {
     const container = mount(() => (
-      <ReaderMoreMenu article={makeFeedArticle('i1')} onDelete={vi.fn()} />
+      <ReaderMoreMenu
+        article={makeFeedArticle('i1')}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+      />
     ));
     clickAria(container, '更多操作');
     clickButton(container, '视图选项');

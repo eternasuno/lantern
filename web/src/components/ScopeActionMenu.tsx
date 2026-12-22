@@ -17,6 +17,7 @@ interface ScopeActionMenuProps {
   onRequestAddLink?: (opener?: HTMLButtonElement | MouseEvent) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
   onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
+  onRequestRenameFeed: (feed: Feed, opener?: HTMLElement) => void;
   onDeleteFeed: (feed: Feed) => void;
 }
 
@@ -82,6 +83,14 @@ function MainItems(props: {
             </MenuItem>
             <MenuItem submenu icon="layout" onSelect={props.onMode}>
               {t('feeds.defaultDisplay')}
+            </MenuItem>
+            <MenuItem
+              icon="pencil"
+              onSelect={(trigger) =>
+                props.menu.onRequestRenameFeed(feed(), trigger)
+              }
+            >
+              {t('rename.menuItem')}
             </MenuItem>
             <MenuItem
               danger

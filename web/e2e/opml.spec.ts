@@ -17,7 +17,7 @@ const opml = `<?xml version="1.0" encoding="UTF-8"?>
 test('FD-OPML: import skips followed feeds and creates folders; export lists them', async ({
   page,
 }) => {
-  await seedFeed(page.request, { url: goBlog });
+  await seedFeed(page.request, { url: goBlog, title: 'Go Blog' });
 
   await page.goto('/settings');
   const chooser = page.waitForEvent('filechooser');

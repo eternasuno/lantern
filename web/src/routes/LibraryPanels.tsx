@@ -5,6 +5,7 @@ import {
   ArticleListPane,
   FolderNameDialog,
   ReaderPane,
+  RenameDialog,
   Sidebar,
   SubscribeFeedDialog,
 } from '../components';
@@ -103,6 +104,7 @@ function SidebarPanel(props: LibraryViewProps): JSX.Element {
         onNavigate={props.ctl.onNavigate}
         onRequestAddFeed={props.ctl.requestAddFeed}
         onRequestNewFolder={props.ctl.requestNewFolder}
+        onRequestRenameFeed={props.ctl.requestRenameFeed}
         onRequestRenameFolder={props.ctl.requestRenameFolder}
         onMoveFeed={props.ctl.handleMoveFeed}
         onRequestImportOpml={props.ctl.requestImportOpml}
@@ -157,6 +159,7 @@ function ListPanel(props: LibraryViewProps): JSX.Element {
         onRequestAddFeed={props.ctl.requestAddFeed}
         onMoveFeed={props.ctl.handleMoveFeed}
         onRequestNewFolder={props.ctl.requestNewFolder}
+        onRequestRenameFeed={props.ctl.requestRenameFeed}
       />
     </PanelFrame>
   );
@@ -176,6 +179,7 @@ function ReaderPanel(props: LibraryViewProps): JSX.Element {
         scope={props.ctl.scope()}
         unreadOnly={props.ctl.unreadOnly()}
         onNavigate={props.ctl.onNavigate}
+        onRequestRename={props.ctl.requestRename}
       />
     </PanelFrame>
   );
@@ -256,6 +260,15 @@ export function LibraryLayout(props: LibraryViewProps): JSX.Element {
       />
       <AddDialogs ctl={props.ctl} />
       <ManageDialogs ctl={props.ctl} />
+      <Show when={props.ctl.renameDialog()} keyed>
+        {(dialog) => (
+          <RenameDialog
+            target={dialog.target}
+            opener={dialog.opener}
+            onClose={props.ctl.closeRename}
+          />
+        )}
+      </Show>
     </div>
   );
 }

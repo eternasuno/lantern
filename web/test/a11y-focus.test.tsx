@@ -109,6 +109,7 @@ const openReaderViewOptions = async () => {
     () => (
       <ReaderMoreMenu
         article={{ ...makeItem({ id: 'i1', feedId: 'f1' }), kind: 'feed' }}
+        onRename={vi.fn()}
         onDelete={vi.fn()}
       />
     ),
@@ -263,6 +264,7 @@ it('Sidebar moves focus between collapse and expand buttons', async () => {
       onRequestAddLink={vi.fn()}
       onRequestImportBookmarks={vi.fn()}
       onMoveFeed={vi.fn()}
+      onRequestRenameFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}
       onDeleteFeed={vi.fn()}
     />

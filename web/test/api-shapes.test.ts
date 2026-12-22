@@ -152,6 +152,13 @@ const SHAPES: Array<Shape> = [
   ],
   ['refresh', () => fa.refresh('f'), `${FEEDS}/f/refresh`, 'POST'],
   [
+    'title',
+    () => fa.setTitle('f', 'New'),
+    `${FEEDS}/f/title`,
+    'PUT',
+    { title: 'New' },
+  ],
+  [
     'mode',
     () => fa.setReaderMode('f', 'extracted'),
     `${FEEDS}/f/reader-mode`,

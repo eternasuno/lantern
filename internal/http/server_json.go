@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -57,6 +58,23 @@ func writeNoContent(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type titleRequest struct {
+	Title string `json:"title"`
+}
+
+func handleRename(updateTitle func(ctx context.Context, id string, title string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		decodeAndSave(w, r, func(ctx context.Context, req titleRequest) error {
+			title, err := domain.ValidateTitle(req.Title)
+			if err != nil {
+				return err
+			}
+
+			return updateTitle(ctx, r.PathValue("id"), title)
+		})
+	}
+}
+
 func writeMutationResult(w http.ResponseWriter, err error) {
 	if err != nil {
 		writeError(w, err)
@@ -101,7 +119,7 @@ func statusForCode(code domain.ErrorCode) int {
 		domain.ErrFeedUrlInvalid,
 		domain.ErrFeedItemUrlMissing,
 		domain.ErrInvalidOpml,
-		domain.ErrInvalidFolderName,
+		domain.ErrInvalidTitle, domain.ErrInvalidFolderName,
 		domain.ErrInvalidRetention,
 		domain.ErrInvalidBrowserlessSetting,
 		domain.ErrInvalidSMTPSetting,
