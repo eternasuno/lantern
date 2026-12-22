@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from '@solidjs/router';
 import type { Accessor } from 'solid-js';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import type { Feed, Folder, SavedPage } from '../api';
+import { t } from '../i18n';
 import type { LibraryScope, RouteState } from '../state';
 import {
   buildLibraryUrl,
@@ -20,6 +21,8 @@ import {
   setRouteArticleId,
   startFirstRefreshWait,
 } from '../state';
+import { importBookmarks } from '../state/saved-page-import';
+import { showToast } from '../ui';
 import { useOpmlImport } from './importOpml';
 import { historyStep } from './libraryHistory';
 
@@ -244,12 +247,22 @@ const useLibraryNavigate = (
   };
 };
 
+function handleBookmarksChange(input: HTMLInputElement): void {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+
+  showToast(t('later.bookmarksImportToast'), 'info');
+  void importBookmarks(file);
+}
+
 export const createLibraryController = () => {
   const location = useLocation();
   const route = useRouteScope(location);
   const drawer = useDrawer();
   const dialogs = useDialogs();
   const opml = useOpmlImport();
+  let bookmarksInput: HTMLInputElement | undefined;
   const onNavigate = useLibraryNavigate(
     location,
     route.routeState,
@@ -273,6 +286,11 @@ export const createLibraryController = () => {
     requestImportOpml: opml.openPicker,
     opmlInput: opml.inputRef,
     handleOpmlChange: opml.onChange,
+    bookmarksInput: (element: HTMLInputElement) => {
+      bookmarksInput = element;
+    },
+    requestImportBookmarks: () => bookmarksInput?.click(),
+    handleBookmarksChange,
     handleFolderSaved,
   };
 };

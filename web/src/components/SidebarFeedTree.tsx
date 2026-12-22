@@ -44,12 +44,12 @@ function FeedTreeHeader(props: { state: SidebarProps }): JSX.Element {
         </button>
         <Menu label={t('library.moreActions')} triggerClass="btn-xs">
           <MenuItem onSelect={props.state.onRequestImportOpml}>
-            {t('library.importOpmlMenu')}
+            {t('library.importMenu')}
           </MenuItem>
           <MenuItem
             onSelect={() => window.location.assign(feedsApi.exportOpmlUrl)}
           >
-            {t('library.exportOpmlMenu')}
+            {t('library.exportMenu')}
           </MenuItem>
         </Menu>
       </div>

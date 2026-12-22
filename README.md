@@ -2,7 +2,7 @@
 
 A lightweight, single-user, self-hosted RSS reader and read-later app with Send-to-Kindle.
 
-- **Read later**: save a URL (in the app or through the external API) and read a cleaned-up version of the article.
+- **Read later**: save a URL (in the app or through the external API) and read a cleaned-up version of the article, with browser bookmark (HTML) import/export.
 - **Feeds**: RSS / Atom / RDF / JSON Feed, single-level folders, OPML import/export, per-feed sort order and default view, automatic pruning to the latest N articles per feed.
 - **Unread filter**: the open article stays in the list after you read it, even if you reload the page.
 - **Send to Kindle**: bundle unread articles into EPUB 3 (split at 20 MiB) and mail them over SMTP daily or on demand.

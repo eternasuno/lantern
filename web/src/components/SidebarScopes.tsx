@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { t } from '../i18n';
 import { allFeedsUnreadCount, isSameScope, savedUnreadCount } from '../state';
-import { MenuDivider, MenuItem } from '../ui';
+import { LaterMenuItems } from './LaterMenuItems';
 import { ScopeMenuItems, ScopeRow } from './ScopeRow';
 import { selectScope } from './sidebarActions';
 import type { SidebarProps } from './sidebarProps';
@@ -29,10 +29,10 @@ export function SidebarScopes(props: { state: SidebarProps }): JSX.Element {
         onSelect={() => selectScope(props.state, { kind: 'later' })}
       >
         <ScopeMenuItems scope={{ kind: 'later' }} />
-        <MenuDivider />
-        <MenuItem icon="plus" onSelect={props.state.onRequestAddLink}>
-          {t('later.addLinkTitle')}
-        </MenuItem>
+        <LaterMenuItems
+          onRequestAddLink={props.state.onRequestAddLink}
+          onRequestImportBookmarks={props.state.onRequestImportBookmarks}
+        />
       </ScopeRow>
     </nav>
   );

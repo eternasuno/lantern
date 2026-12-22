@@ -31,6 +31,7 @@ interface ArticleListPaneProps {
   onToggleNav: () => void;
   navToggleRef: (element: HTMLButtonElement) => void;
   onNavigate: (url: string) => void;
+  onRequestImportBookmarks: () => void;
   onRequestAddLink: (opener?: HTMLButtonElement | MouseEvent) => void;
   onRequestAddFeed: () => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
@@ -124,6 +125,7 @@ export function ArticleListPane(props: ArticleListPaneProps): JSX.Element {
         navToggleRef={props.navToggleRef}
         onToggleUnread={toggleUnread}
         onRequestAddLink={props.onRequestAddLink}
+        onRequestImportBookmarks={props.onRequestImportBookmarks}
         onMoveFeed={props.onMoveFeed}
         onRequestNewFolder={props.onRequestNewFolder}
         onDeleteFeed={removeFeed}

@@ -67,6 +67,9 @@ const pages: Record<string, Article> = Object.fromEntries(
     eveningReading,
     article('slow-reading', 'The Art of Slow Reading'),
     article('external-api', 'Saved Through The External API'),
+    article('bookmark-existing', 'An Existing Bookmark'),
+    article('bookmark-unread', 'A Bookmark for Later'),
+    article('bookmark-read', 'A Finished Bookmark'),
   ].map((entry) => [entry.slug, entry])
 );
 

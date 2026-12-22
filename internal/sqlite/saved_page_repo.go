@@ -173,6 +173,33 @@ func (r *SavedPageRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+func (r *SavedPageRepo) ListBookmarks(ctx context.Context) ([]domain.SavedPageBookmark, error) {
+	pages, err := queryRows(ctx, r.read, scanBookmark, `SELECT id, url, title, read FROM saved_page ORDER BY id ASC`)
+	if err != nil {
+		return nil, domain.NewError(domain.ErrSavedPageRepositoryError, err)
+	}
+
+	return pages, nil
+}
+
+func scanBookmark(row rowScanner) (domain.SavedPageBookmark, error) {
+	var page domain.SavedPageBookmark
+	var id, rawURL string
+	if err := row.Scan(&id, &rawURL, &page.Title, &page.Read); err != nil {
+		return domain.SavedPageBookmark{}, err
+	}
+
+	var err error
+	page.URL, err = domain.ParseNormalizedURL(rawURL, domain.ErrInvalidPageUrl)
+	if err != nil {
+		return domain.SavedPageBookmark{}, errors.New("invalid stored saved page url")
+	}
+
+	page.SavedAt, err = domain.IDTime(id)
+
+	return page, err
+}
+
 func scanSavedPage(row rowScanner) (domain.SavedPage, error) {
 	var (
 		page        domain.SavedPage

@@ -6,12 +6,14 @@ import { changeFeedOrder, type LibraryScope } from '../state';
 import { Menu, MenuCheckbox, MenuDivider, MenuItem } from '../ui';
 import { FeedMoveSubpanel } from './FeedMoveSubpanel';
 import { FeedReaderModeSubpanel } from './FeedReaderModeSubpanel';
+import { LaterMenuItems } from './LaterMenuItems';
 import { ScopeMenuItems } from './ScopeRow';
 
 interface ScopeActionMenuProps {
   scope: LibraryScope;
   feed: Feed | null;
   triggerClass: string;
+  onRequestImportBookmarks?: () => void;
   onRequestAddLink?: (opener?: HTMLButtonElement | MouseEvent) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
   onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
@@ -64,10 +66,10 @@ function MainItems(props: {
     <>
       <ScopeMenuItems scope={props.menu.scope} />
       <Show when={props.menu.scope.kind === 'later'}>
-        <MenuDivider />
-        <MenuItem icon="plus" onSelect={props.menu.onRequestAddLink}>
-          {t('later.addLinkTitle')}
-        </MenuItem>
+        <LaterMenuItems
+          onRequestAddLink={props.menu.onRequestAddLink}
+          onRequestImportBookmarks={props.menu.onRequestImportBookmarks}
+        />
       </Show>
       <Show when={props.menu.feed}>
         {(feed) => (

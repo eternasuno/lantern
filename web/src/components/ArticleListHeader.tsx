@@ -29,6 +29,7 @@ interface ArticleListHeaderProps {
   onToggleNav: () => void;
   navToggleRef: (element: HTMLButtonElement) => void;
   onToggleUnread: () => void;
+  onRequestImportBookmarks: () => void;
   onRequestAddLink: (opener?: HTMLButtonElement | MouseEvent) => void;
   onMoveFeed: (feed: Feed, folderId: string | null) => Promise<void>;
   onRequestNewFolder: (feed: Feed, opener?: HTMLElement) => void;
@@ -152,6 +153,7 @@ export function ArticleListHeader(props: ArticleListHeaderProps): JSX.Element {
         feed={activeFeed(props.scope)}
         triggerClass="btn-sm max-md:size-10"
         onRequestAddLink={props.onRequestAddLink}
+        onRequestImportBookmarks={props.onRequestImportBookmarks}
         onMoveFeed={props.onMoveFeed}
         onRequestNewFolder={props.onRequestNewFolder}
         onDeleteFeed={props.onDeleteFeed}

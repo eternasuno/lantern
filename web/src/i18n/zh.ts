@@ -40,8 +40,8 @@ export const zhDict = {
     newFolder: '新建目录',
     importOpml: '导入 OPML',
     exportOpml: '导出 OPML',
-    importOpmlMenu: '导入…',
-    exportOpmlMenu: '导出…',
+    importMenu: '导入…',
+    exportMenu: '导出…',
     loading: '正在加载文章…',
     loadErrorTitle: '暂时无法加载文章',
     loadErrorHint: '请点击上方重试。',
@@ -59,6 +59,7 @@ export const zhDict = {
     expandSidebar: '展开侧边栏',
   },
   later: {
+    bookmarksImportToast: '正在导入书签，可在设置中查看进度和失败的链接',
     addLinkTitle: '新增文章链接',
     urlLabel: '文章链接',
     urlPlaceholder: 'https://example.com/article',
@@ -180,6 +181,18 @@ export const zhDict = {
     retentionHint:
       '调低后立即删除每个订阅源超出的旧文章；订阅源数量与保留篇数的乘积不能超过 10000。',
     saveArticles: '保存文章设置',
+    bookmarksHeading: '稍后阅读导入与导出',
+    bookmarksHint:
+      '使用浏览器书签格式，只包含链接、标题和已读状态。导入时逐篇抓取正文，期间请不要关闭页面。',
+    importBookmarks: '导入书签',
+    exportBookmarks: '导出书签',
+    bookmarksRunning: '正在导入书签',
+    bookmarksProgress: '正在导入 {{current}}/{{total}}',
+    bookmarksStop: '停止导入',
+    bookmarksStopping: '正在停止…',
+    bookmarksResult:
+      '已导入 {{imported}} 篇，跳过 {{skipped}} 篇，失败 {{failed}} 篇',
+    bookmarksEmpty: '文件中没有可导入的链接',
     opmlHeading: 'OPML 导入与导出',
     opmlHint: '从其他阅读器迁移订阅，或备份当前的订阅列表。',
     statusConfigured: '已保存',

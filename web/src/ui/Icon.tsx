@@ -79,6 +79,8 @@ const SHAPES = {
   'chevron-up': [p('m18 15-6-6-6 6')],
   circle: [c(12, 12, 7)],
   'circle-filled': [c(12, 12, 7, true)],
+  'arrow-up': [p('m5 12 7-7 7 7'), p('M12 19V5')],
+  'arrow-down': [p('m5 12 7 7 7-7'), p('M12 5v14')],
   'arrow-left': [p('m12 19-7-7 7-7'), p('M19 12H5')],
   'arrow-right': [p('m12 5 7 7-7 7'), p('M5 12h14')],
   'external-link': [

@@ -40,11 +40,50 @@ const mountHeader = (
       navToggleRef={() => undefined}
       onToggleUnread={vi.fn()}
       onRequestAddLink={vi.fn()}
+      onRequestImportBookmarks={vi.fn()}
       onMoveFeed={vi.fn()}
       onRequestNewFolder={vi.fn()}
       onDeleteFeed={vi.fn()}
     />
   ));
+
+describe('ArticleListHeader bookmark actions', () => {
+  it('downloads bookmarks from the later menu without navigating', () => {
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    const url = window.location.href;
+    const container = mountHeader(false, { kind: 'later' });
+    clickAria(container, '更多操作');
+    expect(container.querySelector('[role="menu"]')?.textContent).toContain(
+      '新增文章链接导入…导出…'
+    );
+    clickButton(container, '导出…');
+    expect(click).toHaveBeenCalledOnce();
+    const link = click.mock.contexts[0];
+    expect(link).toBeInstanceOf(HTMLAnchorElement);
+    expect(link).toMatchObject({
+      href: new URL(savedPagesApi.exportBookmarksUrl, url).href,
+      download: 'saved-pages.html',
+    });
+    expect(window.location.href).toBe(url);
+  });
+
+  it.each([
+    { kind: 'all' },
+    { kind: 'folder', folderId: 'folder' },
+    { kind: 'feed', feedId: 'feed' },
+  ] satisfies Array<state.LibraryScope>)(
+    'omits bookmark actions from the $kind menu',
+    (scope) => {
+      const container = mountHeader(false, scope);
+      clickAria(container, '更多操作');
+      const menu = container.querySelector('[role="menu"]');
+      expect(menu?.textContent).toContain('全部标记为已读');
+      expect(menu?.textContent).not.toMatch(/导入…|导出…/);
+    }
+  );
+});
 
 describe('ArticleListHeader', () => {
   it.each([

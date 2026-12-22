@@ -4,6 +4,7 @@ import { feedsApi } from '../api';
 import { t } from '../i18n';
 import { parseRetentionDraft, saveRetention, savingAction } from '../state';
 import { Button, Input, SettingsGroup, SettingsRow } from '../ui';
+import { BookmarksGroup } from './BookmarksGroup';
 import { useOpmlImport } from './importOpml';
 import { controlsDisabled, type SettingsDraftProps } from './settingsHelpers';
 
@@ -84,12 +85,13 @@ function OpmlGroup(): JSX.Element {
   );
 }
 
-/** `settings.md:18`: articles & subscriptions: retention and OPML import/export. */
+/** `settings.md:18`: articles & subscriptions: retention, OPML, and bookmark import/export. */
 export function ArticlesSection(props: SettingsDraftProps): JSX.Element {
   return (
     <div class="flex flex-col gap-6">
       <RetentionGroup drafts={props.drafts} setDrafts={props.setDrafts} />
       <OpmlGroup />
+      <BookmarksGroup />
     </div>
   );
 }
