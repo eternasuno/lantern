@@ -1,6 +1,14 @@
 import { useBeforeLeave, useNavigate } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
-import { createSignal, createStore, For, onSettled, untrack } from 'solid-js';
+import type { StoreSetter } from 'solid-js';
+import {
+  createSignal,
+  createStore,
+  For,
+  onSettled,
+  Show,
+  untrack,
+} from 'solid-js';
 import { t } from '../i18n';
 import type { SettingsDrafts, SettingsSection } from '../state';
 import {
@@ -13,24 +21,51 @@ import {
   loadApiTokens,
   loadSettings,
   refreshKindleSends,
-  resetSectionDraft,
   settings,
 } from '../state';
-import { Button, Icon, type IconName, showToast } from '../ui';
+import { Button, Icon, type IconName, SHEET_CLASSES, showToast } from '../ui';
 import { ApiTokensSection } from './ApiTokensSection';
+import { AppearanceSection } from './AppearanceSection';
 import { KindleSection } from './KindleSections';
 import { ServicesSection } from './ServicesSection';
 import { ArticlesSection } from './SettingsSections';
 import type { SettingsDraftProps } from './settingsHelpers';
 
 const SECTIONS = [
-  { id: 'articles', labelKey: 'settings.sectionArticles', icon: 'inbox' },
-  { id: 'kindle', labelKey: 'settings.sectionKindle', icon: 'mail' },
-  { id: 'services', labelKey: 'settings.sectionServices', icon: 'globe' },
-  { id: 'api', labelKey: 'settings.sectionApi', icon: 'key' },
+  {
+    id: 'appearance',
+    labelKey: 'settings.sectionAppearance',
+    introKey: 'settings.appearanceIntro',
+    icon: 'typography',
+  },
+  {
+    id: 'articles',
+    labelKey: 'settings.sectionArticles',
+    introKey: 'settings.articlesIntro',
+    icon: 'layers',
+  },
+  {
+    id: 'kindle',
+    labelKey: 'settings.sectionKindle',
+    introKey: 'settings.kindleIntro',
+    icon: 'book',
+  },
+  {
+    id: 'services',
+    labelKey: 'settings.sectionServices',
+    introKey: 'settings.servicesIntro',
+    icon: 'globe',
+  },
+  {
+    id: 'api',
+    labelKey: 'settings.sectionApi',
+    introKey: 'settings.apiIntro',
+    icon: 'key',
+  },
 ] as const satisfies ReadonlyArray<{
   id: SettingsSection;
   labelKey: Parameters<typeof t>[0];
+  introKey: Parameters<typeof t>[0];
   icon: IconName;
 }>;
 
@@ -41,37 +76,37 @@ const SECTION_LOADERS: Partial<
   api: loadApiTokens,
 };
 
-const sectionPanelClass = (active: boolean): string =>
-  active ? 'block' : 'hidden';
-
 function SettingsHeader(props: { onLeave: () => void }): JSX.Element {
   return (
-    <header class="flex min-h-13 items-center gap-1 border-b border-base-300 px-2 py-1.5">
+    <header class="flex min-h-13 items-center gap-1 md:flex-col md:items-start md:gap-4 md:pb-3">
       <Button
-        variant="icon"
         size="sm"
+        class="px-2 font-medium max-md:size-10 md:mt-2"
         aria-label={t('settings.backToLibrary')}
         title={t('settings.backToLibrary')}
         disabled={isSaving()}
         onClick={props.onLeave}
       >
         <Icon name="arrow-left" size={18} />
+        <span class="max-md:hidden">{t('settings.backToLibrary')}</span>
       </Button>
-      <h1 class="text-base font-semibold">{t('settings.title')}</h1>
+      <h1 class="text-lg font-semibold md:px-2 md:text-xl">
+        {t('settings.title')}
+      </h1>
     </header>
   );
 }
 
 interface SettingsNavProps {
   active: SettingsSection;
-  disabled: boolean;
+  drafts: SettingsDrafts;
   onSelect: (section: SettingsSection) => void;
 }
 
 function SettingsNav(props: SettingsNavProps): JSX.Element {
   return (
     <nav
-      class="grid shrink-0 grid-cols-4 gap-1 md:sticky md:top-6 md:flex md:w-52 md:flex-col md:self-start"
+      class="flex gap-1 max-md:-mx-3 max-md:overflow-x-auto max-md:px-3 max-md:pb-2 md:flex-col md:gap-0.5"
       aria-label={t('settings.title')}
     >
       <For each={SECTIONS}>
@@ -79,17 +114,34 @@ function SettingsNav(props: SettingsNavProps): JSX.Element {
           <button
             type="button"
             class={[
-              'flex flex-col items-center justify-center gap-1 rounded-field px-1 py-2 text-center text-xs leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed md:flex-row md:justify-start md:gap-2.5 md:px-3 md:text-left md:text-sm md:whitespace-nowrap',
+              'flex shrink-0 items-center gap-2.5 rounded-field px-3 py-2 text-left text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:cursor-not-allowed max-md:min-h-10 md:px-2',
               props.active === section.id
-                ? 'bg-neutral font-semibold text-neutral-content'
-                : 'font-medium text-base-content/80 hover:bg-base-200',
+                ? 'bg-base-content/10 font-semibold'
+                : 'font-medium text-base-content/80 hover:bg-base-content/5',
             ]}
             aria-current={props.active === section.id ? 'page' : undefined}
-            disabled={props.disabled}
-            onClick={() => props.onSelect(section.id)}
+            disabled={isSaving()}
+            onClick={(event) => {
+              event.currentTarget.scrollIntoView?.({
+                block: 'nearest',
+                inline: 'nearest',
+              });
+              props.onSelect(section.id);
+            }}
           >
-            <Icon name={section.icon} size={18} class="opacity-70" />
-            {t(section.labelKey)}
+            <span
+              class={[
+                'flex max-md:hidden',
+                props.active === section.id ? 'text-primary' : 'opacity-70',
+              ]}
+            >
+              <Icon name={section.icon} size={18} />
+            </span>
+            <span class="flex-1">{t(section.labelKey)}</span>
+            <Show when={isSectionDirty(section.id, props.drafts)}>
+              <span class="size-2 rounded-full bg-primary" aria-hidden="true" />
+              <span class="sr-only">{t('settings.unsaved')}</span>
+            </Show>
           </button>
         )}
       </For>
@@ -97,7 +149,34 @@ function SettingsNav(props: SettingsNavProps): JSX.Element {
   );
 }
 
-/** Settings forms stay mounted so drafts survive section switches (`settings.md:25`). */
+function SettingsPanel(props: {
+  id: SettingsSection;
+  active: SettingsSection;
+  children: JSX.Element;
+}): JSX.Element {
+  const section = () => SECTIONS.find(({ id }) => id === props.id);
+
+  return (
+    <Show when={section()}>
+      {(current) => (
+        <section
+          class={props.active === props.id ? 'block' : 'hidden'}
+          aria-label={t(current().labelKey)}
+        >
+          <h2 class="text-2xl font-semibold tracking-tight">
+            {t(current().labelKey)}
+          </h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-base-content/70">
+            {t(current().introKey)}
+          </p>
+          <div class="mt-8 flex flex-col gap-10">{props.children}</div>
+        </section>
+      )}
+    </Show>
+  );
+}
+
+/** Settings forms stay mounted so drafts survive section switches. */
 function SettingsPanels(
   props: SettingsDraftProps & {
     active: SettingsSection;
@@ -106,34 +185,25 @@ function SettingsPanels(
 ): JSX.Element {
   return (
     <>
-      <section
-        class={sectionPanelClass(props.active === 'articles')}
-        aria-label={t('settings.sectionArticles')}
-      >
+      <SettingsPanel id="appearance" active={props.active}>
+        <AppearanceSection />
+      </SettingsPanel>
+      <SettingsPanel id="articles" active={props.active}>
         <ArticlesSection drafts={props.drafts} setDrafts={props.setDrafts} />
-      </section>
-      <section
-        class={sectionPanelClass(props.active === 'kindle')}
-        aria-label={t('settings.sectionKindle')}
-      >
+      </SettingsPanel>
+      <SettingsPanel id="kindle" active={props.active}>
         <KindleSection
           drafts={props.drafts}
           setDrafts={props.setDrafts}
           onGoToServices={props.onGoToServices}
         />
-      </section>
-      <section
-        class={sectionPanelClass(props.active === 'services')}
-        aria-label={t('settings.sectionServices')}
-      >
+      </SettingsPanel>
+      <SettingsPanel id="services" active={props.active}>
         <ServicesSection drafts={props.drafts} setDrafts={props.setDrafts} />
-      </section>
-      <section
-        class={sectionPanelClass(props.active === 'api')}
-        aria-label={t('settings.sectionApi')}
-      >
+      </SettingsPanel>
+      <SettingsPanel id="api" active={props.active}>
         <ApiTokensSection />
-      </section>
+      </SettingsPanel>
     </>
   );
 }
@@ -164,21 +234,7 @@ const useLeaveGuards = (isDirty: () => boolean): void => {
   });
 };
 
-/**
- * `settings.md:16-25`: one page with four sections in order (articles & subscriptions,
- * Kindle, external services, API), sidebar navigation on wide screens, and unsaved-change guards
- * for both section switches and leaving the page.
- */
-export function SettingsPage(): JSX.Element {
-  const navigate = useNavigate();
-  const [activeSection, setActiveSection] =
-    createSignal<SettingsSection>('articles');
-  const [drafts, setDrafts] = createStore<SettingsDrafts>(
-    draftsFromSettings(untrack(settings))
-  );
-
-  useLeaveGuards(() => hasAnyUnsavedChanges(drafts));
-
+const useSettingsLoad = (setDrafts: StoreSetter<SettingsDrafts>): void => {
   onSettled(() => {
     let active = true;
     const load = async (): Promise<void> => {
@@ -196,38 +252,62 @@ export function SettingsPage(): JSX.Element {
       active = false;
     };
   });
+};
+
+/**
+ * One page of sections in the library's shell: navigation on the left (a scrolling strip on narrow
+ * screens) and the active section on the raised sheet. Drafts are kept until the page is left.
+ */
+export function SettingsPage(): JSX.Element {
+  const navigate = useNavigate();
+  let sheet: HTMLElement | undefined;
+  const [activeSection, setActiveSection] =
+    createSignal<SettingsSection>('appearance');
+  const [drafts, setDrafts] = createStore<SettingsDrafts>(
+    draftsFromSettings(untrack(settings))
+  );
+
+  useLeaveGuards(() => hasAnyUnsavedChanges(drafts));
+
+  useSettingsLoad(setDrafts);
 
   const selectSection = (next: SettingsSection): void => {
-    const current = activeSection();
-    if (next === current || isSaving()) return;
-
-    if (isSectionDirty(current, drafts)) {
-      if (!window.confirm(t('settings.unsavedSectionConfirm'))) return;
-      // `settings.md:20`: the discarded draft is reset from the saved settings.
-      resetSectionDraft(current, setDrafts, settings());
-    }
+    if (next === activeSection() || isSaving()) return;
 
     setActiveSection(next);
+    if (sheet) sheet.scrollTop = 0;
     void SECTION_LOADERS[next]?.();
   };
 
   return (
-    <div class="flex min-h-dvh flex-col bg-base-100 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      <SettingsHeader onLeave={() => navigate(HOME_PATH)} />
-      <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-3 py-4 md:flex-row md:gap-10 md:p-6">
+    <div class="flex h-dvh flex-col overflow-hidden bg-base-200 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+      <div class="shrink-0 px-3 md:overflow-y-auto">
+        <SettingsHeader onLeave={() => navigate(HOME_PATH)} />
         <SettingsNav
           active={activeSection()}
-          disabled={isSaving()}
+          drafts={drafts}
           onSelect={selectSection}
         />
-        <div class="min-w-0 max-w-2xl flex-1">
-          <SettingsPanels
-            active={activeSection()}
-            drafts={drafts}
-            setDrafts={setDrafts}
-            onGoToServices={() => selectSection('services')}
-          />
-        </div>
+      </div>
+      <div class="flex min-h-0 flex-1 md:p-2 md:pl-0">
+        <main
+          ref={(element) => {
+            sheet = element;
+          }}
+          class={[
+            SHEET_CLASSES,
+            'min-w-0 flex-1 overflow-y-auto overscroll-contain',
+          ]}
+        >
+          <div class="mx-auto max-w-3xl px-4 py-6 sm:px-8 md:py-10">
+            <SettingsPanels
+              active={activeSection()}
+              drafts={drafts}
+              setDrafts={setDrafts}
+              onGoToServices={() => selectSection('services')}
+            />
+          </div>
+        </main>
       </div>
     </div>
   );

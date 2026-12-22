@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { For } from 'solid-js';
 import { ArticleListLoading } from '../components/ArticleListStates';
 import { ReaderSkeleton } from '../components/ReaderView';
+import { SHEET_CLASSES, SHEET_FRAME_CLASSES } from '../ui';
 import { COLLAPSED_GRID_CLASSES, GRID_CLASSES } from './LibraryPanels';
 
 const SIDEBAR_ROW_WIDTHS = [
@@ -19,7 +20,7 @@ function SidebarSkeleton(props: { collapsed: boolean }): JSX.Element {
   return (
     <div
       class={[
-        'flex h-full min-h-0 flex-col gap-1 overflow-hidden border-r border-base-300 px-2 pb-3 max-md:hidden',
+        'flex h-full min-h-0 flex-col gap-1 overflow-hidden px-2 pb-3 max-md:hidden md:pt-2',
         // Keep the zero-width first grid track occupied so the panes stay in their columns.
         { invisible: props.collapsed },
       ]}
@@ -59,18 +60,18 @@ export function AppSkeleton(props: AppSkeletonProps): JSX.Element {
       aria-label={props.label}
       class={[
         props.sidebarCollapsed ? COLLAPSED_GRID_CLASSES : GRID_CLASSES,
-        'h-dvh overflow-hidden bg-base-100',
+        'h-dvh overflow-hidden bg-base-200',
       ]}
     >
       <SidebarSkeleton collapsed={props.sidebarCollapsed} />
       <div
         aria-hidden="true"
         class={[
-          'min-h-0 flex-col border-base-300 md:border-r',
+          'min-h-0 flex-col md:pt-2',
           props.articleOpen ? 'hidden lg:flex' : 'flex',
         ]}
       >
-        <div class="flex min-h-13 items-center gap-2 border-b border-base-300 px-3 py-1.5">
+        <div class="flex min-h-13 items-center gap-2 px-3 py-1.5">
           <div class="skeleton h-5 w-28" />
           <span class="flex-1" />
           <div class="skeleton size-8 rounded-field" />
@@ -79,9 +80,15 @@ export function AppSkeleton(props: AppSkeletonProps): JSX.Element {
       </div>
       <div
         aria-hidden="true"
-        class={['min-h-0', props.articleOpen ? 'flex' : 'hidden lg:flex']}
+        class={[
+          'min-h-0',
+          SHEET_FRAME_CLASSES,
+          props.articleOpen ? 'flex' : 'hidden lg:flex',
+        ]}
       >
-        <ReaderSkeleton label={props.label} />
+        <div class={[SHEET_CLASSES, 'flex min-w-0 flex-1 overflow-hidden']}>
+          <ReaderSkeleton label={props.label} />
+        </div>
       </div>
     </div>
   );

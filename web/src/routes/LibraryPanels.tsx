@@ -16,6 +16,7 @@ import {
   feeds as sidebarFeeds,
   folders as sidebarFolders,
 } from '../state';
+import { SHEET_FRAME_CLASSES } from '../ui';
 import type { LibraryController } from './libraryController';
 
 export type PanelName = 'sidebar' | 'list' | 'reader';
@@ -44,7 +45,7 @@ const gridClasses = (props: LibraryViewProps): string => {
 };
 
 const DRAWER_CLASSES =
-  'flex max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-66 max-md:max-w-[85vw] max-md:rounded-r-2xl max-md:bg-base-100 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] max-md:shadow-xl max-md:transition-[transform,translate,visibility] max-md:duration-200 max-md:ease-standard';
+  'flex max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-66 max-md:max-w-[85vw] max-md:rounded-r-2xl max-md:bg-base-200 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] max-md:shadow-xl max-md:transition-[transform,translate,visibility] max-md:duration-200 max-md:ease-standard';
 
 const BACKDROP_CLASSES =
   'fixed inset-0 z-30 bg-black/60 transition-opacity duration-200 ease-standard md:hidden';
@@ -167,7 +168,7 @@ function ListPanel(props: LibraryViewProps): JSX.Element {
 
 function ReaderPanel(props: LibraryViewProps): JSX.Element {
   const visible = (): string =>
-    props.ctl.articleId() !== null ? 'flex' : 'hidden lg:flex';
+    `${SHEET_FRAME_CLASSES} ${props.ctl.articleId() !== null ? 'flex' : 'hidden lg:flex'}`;
 
   return (
     <PanelFrame
@@ -236,7 +237,7 @@ function ManageDialogs(props: Pick<LibraryViewProps, 'ctl'>): JSX.Element {
 
 export function LibraryLayout(props: LibraryViewProps): JSX.Element {
   return (
-    <div class="flex h-dvh min-h-dvh flex-col overflow-hidden bg-base-100 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <div class="flex h-dvh min-h-dvh flex-col overflow-hidden bg-base-200 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div class={gridClasses(props)}>
         <SidebarColumn ctl={props.ctl} panelRef={props.panelRef} />
         <ListPanel ctl={props.ctl} panelRef={props.panelRef} />

@@ -13,7 +13,7 @@ export function SidebarScopes(props: { state: SidebarProps }): JSX.Element {
       <ScopeRow
         active={isSameScope(props.state.scope, { kind: 'all' })}
         scope={{ kind: 'all' }}
-        icon="inbox"
+        icon="layers"
         label={t('library.allFeedsScope')}
         count={allFeedsUnreadCount()}
         onSelect={() => selectScope(props.state, { kind: 'all' })}

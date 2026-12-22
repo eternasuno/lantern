@@ -18,7 +18,11 @@ import { browserTimezone } from './browserTimezone';
 import { errorText } from './errorText';
 import { onSessionCleared, sessionGeneration } from './session';
 
-export type SettingsSection = 'articles' | 'kindle' | 'services' | 'api';
+export type SettingsSection =
+  'appearance' | 'articles' | 'kindle' | 'services' | 'api';
+
+/** Drafts that are saved and discarded together. */
+export type DraftGroup = 'retention' | 'kindle' | 'browserless' | 'smtp';
 
 type SavingAction =
   | 'retention'

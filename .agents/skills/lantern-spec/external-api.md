@@ -14,7 +14,7 @@ A token-authenticated JSON API under `/external/api/*` for scripts, iOS Shortcut
 
 ## Interface
 
-`/settings` section **`API`** (fourth, after `外部服务`, icon `key`):
+`/settings` section **`API`** (last, after `外部服务`, icon `key`):
 
 - Group `API Token` with count `N / 20` in the heading, hint `外部应用凭 Token 调用 Lantern 的 API，例如把链接添加到稍后阅读。`, rows of name + `创建于 <date>` (localized short date) with a `撤销` button (accessible name `撤销 Token「<name>」`; confirms `撤销 Token「<name>」？使用它的应用将无法再调用 API。`, toast `Token 已撤销`), empty state `还没有 Token`, and footer button `生成 Token` (disabled at 20 tokens with hint `最多 20 个 Token，请先撤销不再使用的 Token。`).
 - `生成 Token` opens dialog `生成 Token` with a required `名称` input (placeholder `例如：iPhone 快捷指令`) and submit `生成` (`生成中…`). On success the same dialog switches to `Token 已生成`: a read-only `Token` field holding the secret, the warning `请立即复制并妥善保存，关闭后将无法再次查看。`, a `复制` button (toast `已复制`, or `复制失败，请手动选择复制` when the clipboard is unavailable), and `完成`. Closing the dialog in any way discards the secret from memory. Failures show as an error toast and keep the dialog open.

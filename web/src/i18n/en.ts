@@ -1,5 +1,6 @@
 import { enApiTokens } from './en-api-tokens';
 import { enErrors } from './en-errors';
+import { enSettings } from './en-settings';
 import { enTimezones } from './en-timezones';
 import type { zhDict } from './zh';
 
@@ -186,88 +187,18 @@ export const enDict: Dict = {
     resetAppearance: 'Reset to default',
     imagePreview: 'Image preview',
   },
-  settings: {
-    title: 'Settings',
-    backToLibrary: 'Back to reader',
-    sectionArticles: 'Articles & feeds',
-    sectionKindle: 'Kindle',
-    sectionServices: 'External services',
-    sectionApi: 'API',
-    retentionHeading: 'Retention',
-    retentionLabel: 'Articles kept per feed',
-    retentionHint:
-      "Lowering it immediately deletes each feed's oldest articles beyond the limit; feed count × articles kept cannot exceed 10,000.",
-    saveArticles: 'Save article settings',
-    bookmarksHeading: 'Read Later import & export',
-    bookmarksHint:
-      'Browser bookmark files include only links, titles, and read status. Keep this tab open while Lantern fetches each article during import.',
-    importBookmarks: 'Import bookmarks',
-    exportBookmarks: 'Export bookmarks',
-    bookmarksRunning: 'Importing bookmarks',
-    bookmarksProgress: 'Importing {{current}}/{{total}}',
-    bookmarksStop: 'Stop import',
-    bookmarksStopping: 'Stopping…',
-    bookmarksResult:
-      'Imported {{imported}}, skipped {{skipped}}, failed {{failed}}',
-    bookmarksEmpty: 'No links to import in this file',
-    opmlHeading: 'OPML import & export',
-    opmlHint:
-      'Move subscriptions from another reader, or back up your current list.',
-    statusConfigured: 'Saved',
-    statusNotConfigured: 'Not saved',
-    goToServices: 'Go to External services',
-    browserlessHeading: 'Browserless',
-    browserlessStatus: 'Browserless: {{status}}',
-    browserlessHint:
-      'When a direct fetch fails (for example on a bot check), Lantern retries with Browserless automatically.',
-    browserlessUrlLabel: 'Browserless URL',
-    browserlessUrlPlaceholder: 'https://production-sfo.browserless.io',
-    browserlessTokenLabel: 'Token (optional)',
-    browserlessTokenPlaceholder: 'Leave blank to keep the saved token',
-    browserlessResidentialProxyLabel: 'Use residential proxy',
-    browserlessResidentialProxyHint:
-      'Raises the bot-check success rate; Browserless cloud bills it extra.',
-    saveBrowserless: 'Save Browserless settings',
-    deleteBrowserlessToken: 'Delete token',
-    clearBrowserless: 'Clear Browserless settings',
-    clearBrowserlessConfirm:
-      'Clear Browserless settings? Failed direct fetches will no longer be retried.',
-    smtpHeading: 'SMTP mail service',
-    smtpStatus: 'SMTP: {{status}}',
-    smtpSenderEmailLabel: 'Sender email',
-    smtpHostLabel: 'SMTP server',
-    smtpPortLabel: 'SMTP port',
-    smtpSecurityLabel: 'Encryption',
-    smtpSecurityTls: 'TLS (implicit)',
-    smtpSecurityStarttls: 'STARTTLS',
-    smtpUserLabel: 'SMTP username (optional)',
-    smtpPasswordLabel: 'SMTP password (optional)',
-    smtpPasswordPlaceholder: 'Leave blank to keep the saved password',
-    smtpPasswordStatus: 'SMTP password: {{status}}',
-    saveSmtp: 'Save SMTP settings',
-    deleteSmtpPassword: 'Delete password',
-    clearSmtp: 'Clear SMTP settings',
-    clearSmtpConfirm:
-      'Clear SMTP settings? Send to Kindle will be unavailable until SMTP is configured again.',
-    retentionSavedToast: 'Article retention saved',
-    browserlessSavedToast: 'Browserless settings saved',
-    browserlessTokenDeletedToast: 'Browserless token deleted',
-    browserlessDeletedToast: 'Browserless settings cleared',
-    smtpSavedToast: 'SMTP settings saved',
-    smtpPasswordDeletedToast: 'SMTP password deleted',
-    smtpDeletedToast: 'SMTP settings cleared',
-    kindleSavedToast: 'Kindle settings saved',
-    unsavedSectionConfirm:
-      'This section has unsaved changes that will be lost if you switch. Continue?',
-    unsavedLeaveConfirm: 'You have unsaved changes. Leave settings?',
-  },
+  settings: enSettings,
   kindle: {
     smtpRequiredHint:
       'Configure SMTP under External services before sending to Kindle.',
     deliveryHeading: 'Delivery',
-    manualHeading: 'Manual send',
+    manualHeading: 'Sending',
     sendNowHint:
       'Package every unread article into an EPUB and send it to Kindle now; sent articles are marked read.',
+    nextSend: 'Next automatic send: {{time}}',
+    nextSendUnknown: 'Scheduled sending is on; reload to see the next time',
+    noSchedule: 'Scheduled sending is off',
+    timeLabel: 'Send time',
     kindleEmailLabel: 'Kindle email address',
     languageLabel: 'EPUB primary language',
     languageHint:

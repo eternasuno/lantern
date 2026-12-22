@@ -46,7 +46,7 @@ export function SubscribePreviewForm(
           {(folder) => <option value={folder.id}>{folder.name}</option>}
         </For>
       </Select>
-      <p class="text-xs break-words text-base-content/60">
+      <p class="text-xs break-words text-base-content/70">
         {props.preview.url}
       </p>
       <Show when={props.error}>
@@ -74,7 +74,7 @@ function PreviewSummary(props: { preview: FeedPreview }): JSX.Element {
       <p class="text-sm font-medium break-words">{props.preview.title}</p>
       <Show when={props.preview.description}>
         {(description) => (
-          <p class="text-xs break-words text-base-content/60">
+          <p class="text-xs break-words text-base-content/70">
             {description()}
           </p>
         )}

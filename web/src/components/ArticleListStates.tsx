@@ -23,7 +23,7 @@ export function ArticleListError(props: { compact?: boolean }): JSX.Element {
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
         <p class="text-sm font-medium">{t('library.loadErrorTitle')}</p>
         <Show when={!props.compact}>
-          <p class="text-xs text-base-content/60">
+          <p class="text-xs text-base-content/70">
             {t('library.loadErrorHint')}
           </p>
         </Show>
@@ -63,9 +63,14 @@ export function ArticleListLoading(props: {
 export function ArticleListEmpty(props: { copy: EmptyCopy }): JSX.Element {
   return (
     <div class="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center">
-      <Icon name="inbox" size={40} class="mb-1 opacity-30" />
+      <Icon
+        name="layers"
+        size={40}
+        strokeWidth={1.25}
+        class="mb-1 opacity-50"
+      />
       <p class="text-base font-medium">{props.copy.title}</p>
-      <p class="text-sm text-base-content/60">{props.copy.hint}</p>
+      <p class="text-sm text-base-content/70">{props.copy.hint}</p>
       <Show when={props.copy.action}>
         {(action) => (
           <Button

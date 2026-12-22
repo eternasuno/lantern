@@ -64,7 +64,7 @@ interface ToastViewportProps {
 const VARIANT_ICON: Record<ToastVariant, IconName> = {
   success: 'check',
   error: 'warning',
-  info: 'inbox',
+  info: 'layers',
 };
 
 const VARIANT_CLASSES: Record<ToastVariant, string> = {

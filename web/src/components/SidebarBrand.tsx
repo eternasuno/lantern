@@ -14,11 +14,9 @@ const handleCollapseSidebar = (): void => {
 
 /**
  * `AC-AUTH-3`, `CM-I18N-1`, `LIB-VIEW-1`: the brand row hosts sidebar collapse and
- * the nav menu (settings, view options, locale switch, and sign-out with inline failure alert).
+ * the app menu (view options, locale switch, and sign-out with inline failure alert).
  */
-export function SidebarBrand(props: {
-  onNavigate: (url: string) => void;
-}): JSX.Element {
+export function SidebarBrand(): JSX.Element {
   const [signingOut, setSigningOut] = createSignal(false);
   const [signOutError, setSignOutError] = createSignal(false);
 
@@ -41,8 +39,8 @@ export function SidebarBrand(props: {
   return (
     <>
       <div class="flex min-h-13 shrink-0 items-center justify-between gap-2 px-2">
-        <span class="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-wide text-base-content">
-          <Icon name="rss" size={22} strokeWidth={2.25} class="text-brand" />
+        <span class="flex min-w-0 items-center gap-2 text-base font-semibold">
+          <Icon name="lantern" size={22} class="text-primary" />
           <span class="truncate">{t('common.brand')}</span>
         </span>
         <div class="flex items-center gap-1">
@@ -57,11 +55,7 @@ export function SidebarBrand(props: {
           >
             <Icon name="sidebar" size={16} />
           </Button>
-          <BrandMenu
-            signingOut={signingOut()}
-            onNavigate={props.onNavigate}
-            onSignOut={handleSignOut}
-          />
+          <BrandMenu signingOut={signingOut()} onSignOut={handleSignOut} />
         </div>
       </div>
       <Show when={signOutError()}>
@@ -75,7 +69,6 @@ export function SidebarBrand(props: {
 
 interface BrandMenuProps {
   signingOut: boolean;
-  onNavigate: (url: string) => void;
   onSignOut: () => void;
 }
 
@@ -94,7 +87,6 @@ function BrandMenu(props: BrandMenuProps): JSX.Element {
         fallback={
           <BrandMainMenuItems
             signingOut={props.signingOut}
-            onNavigate={props.onNavigate}
             onSignOut={props.onSignOut}
             onOpenView={() => setPanel('view')}
           />
@@ -108,15 +100,11 @@ function BrandMenu(props: BrandMenuProps): JSX.Element {
 
 function BrandMainMenuItems(props: {
   signingOut: boolean;
-  onNavigate: (url: string) => void;
   onSignOut: () => void;
   onOpenView: () => void;
 }): JSX.Element {
   return (
     <>
-      <MenuItem icon="settings" onSelect={() => props.onNavigate('/settings')}>
-        {t('library.settings')}
-      </MenuItem>
       <MenuItem submenu icon="typography" onSelect={props.onOpenView}>
         {t('reader.appearance')}
       </MenuItem>

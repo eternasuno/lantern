@@ -1,86 +1,22 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
-import { type Dict, t } from '../i18n';
+import { t } from '../i18n';
 import {
   isDefaultAppearance,
-  type ReaderAppearance,
-  type ReaderTheme,
-  readerAppearance,
   readerTheme,
   resetReaderAppearance,
-  setReaderTheme,
-  updateReaderAppearance,
 } from '../state';
 import { Icon, MenuDivider, MenuItem, MenuRadio } from '../ui';
+import {
+  type Choice,
+  choiceLabel,
+  FONT_FAMILY_CHOICE,
+  FONT_SIZE_CHOICE,
+  LINE_HEIGHT_CHOICE,
+  LINE_WIDTH_CHOICE,
+  THEME_CHOICE,
+} from './appearanceChoices';
 import { BackHeader, MENU_ROW_CLASSES } from './BackHeader';
-
-type LabelKey = `reader.${keyof Dict['reader'] & string}`;
-
-interface ChoiceOption<T extends string> {
-  value: T;
-  labelKey: LabelKey;
-}
-
-/** One tiered picker: a root row showing the current label and a radio sub-page. */
-interface Choice {
-  labelKey: LabelKey;
-  options: ReadonlyArray<ChoiceOption<string>>;
-  current: () => string;
-  select: (value: string) => void;
-}
-
-const appearanceChoice = <K extends keyof ReaderAppearance>(
-  key: K,
-  labelKey: LabelKey,
-  options: ReadonlyArray<ChoiceOption<ReaderAppearance[K]>>
-): Choice => ({
-  labelKey,
-  options,
-  current: () => readerAppearance()[key],
-  // `select` only receives values from `options`, which are typed above.
-  select: (value) =>
-    updateReaderAppearance({ [key]: value } as Partial<ReaderAppearance>),
-});
-
-const THEME_OPTIONS: ReadonlyArray<ChoiceOption<ReaderTheme>> = [
-  { value: 'auto', labelKey: 'reader.themeAuto' },
-  { value: 'light', labelKey: 'reader.themeLight' },
-  { value: 'dark', labelKey: 'reader.themeDark' },
-];
-
-const THEME_CHOICE: Choice = {
-  labelKey: 'reader.theme',
-  options: THEME_OPTIONS,
-  current: readerTheme,
-  select: (value) => setReaderTheme(value as ReaderTheme),
-};
-
-const TYPOGRAPHY_CHOICES: ReadonlyArray<Choice> = [
-  appearanceChoice('fontFamily', 'reader.fontFamily', [
-    { value: 'sans', labelKey: 'reader.fontSans' },
-    { value: 'serif', labelKey: 'reader.fontSerif' },
-  ]),
-  appearanceChoice('fontSize', 'reader.fontSize', [
-    { value: 'sm', labelKey: 'reader.fontSizeSm' },
-    { value: 'md', labelKey: 'reader.fontSizeMd' },
-    { value: 'lg', labelKey: 'reader.fontSizeLg' },
-    { value: 'xl', labelKey: 'reader.fontSizeXl' },
-  ]),
-  appearanceChoice('lineHeight', 'reader.lineHeight', [
-    { value: 'compact', labelKey: 'reader.lineHeightCompact' },
-    { value: 'medium', labelKey: 'reader.lineHeightMedium' },
-    { value: 'relaxed', labelKey: 'reader.lineHeightRelaxed' },
-  ]),
-  appearanceChoice('lineWidth', 'reader.lineWidth', [
-    { value: 'narrow', labelKey: 'reader.lineWidthNarrow' },
-    { value: 'medium', labelKey: 'reader.lineWidthMedium' },
-    { value: 'wide', labelKey: 'reader.lineWidthWide' },
-  ]),
-];
-
-const currentLabelKey = (choice: Choice): LabelKey =>
-  choice.options.find((opt) => opt.value === choice.current())?.labelKey ??
-  choice.labelKey;
 
 const ChoiceSubpage = (props: {
   choice: Choice;
@@ -115,8 +51,8 @@ const ChoiceRow = (props: {
     onClick={props.onOpen}
   >
     <span class="flex-1 truncate">{t(props.choice.labelKey)}</span>
-    <span class="text-sm text-base-content/60">
-      {t(currentLabelKey(props.choice))}
+    <span class="text-sm text-base-content/70">
+      {choiceLabel(props.choice, props.choice.current())}
     </span>
     <span class="flex size-4 shrink-0 items-center justify-center opacity-50">
       <Icon name="chevron-right" size={16} />
@@ -135,11 +71,22 @@ const RootViewOptions = (props: {
       onOpen={() => props.onOpen(THEME_CHOICE)}
     />
     <MenuDivider />
-    <For each={TYPOGRAPHY_CHOICES}>
-      {(choice) => (
-        <ChoiceRow choice={choice} onOpen={() => props.onOpen(choice)} />
-      )}
-    </For>
+    <ChoiceRow
+      choice={FONT_FAMILY_CHOICE}
+      onOpen={() => props.onOpen(FONT_FAMILY_CHOICE)}
+    />
+    <ChoiceRow
+      choice={FONT_SIZE_CHOICE}
+      onOpen={() => props.onOpen(FONT_SIZE_CHOICE)}
+    />
+    <ChoiceRow
+      choice={LINE_HEIGHT_CHOICE}
+      onOpen={() => props.onOpen(LINE_HEIGHT_CHOICE)}
+    />
+    <ChoiceRow
+      choice={LINE_WIDTH_CHOICE}
+      onOpen={() => props.onOpen(LINE_WIDTH_CHOICE)}
+    />
     <Show when={!isDefaultAppearance() || readerTheme() !== 'auto'}>
       <MenuDivider />
       <MenuItem keepOpen onSelect={() => resetReaderAppearance()}>

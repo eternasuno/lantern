@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 import { buildLibraryUrl, type LibraryScope, openArticle } from '../state';
+import { SHEET_CLASSES } from '../ui';
 import { ReaderEmptyState } from './ReaderEmptyState';
 import { ReaderView } from './ReaderView';
 import type { RenameTarget } from './RenameDialog';
@@ -31,7 +32,9 @@ export function ReaderPane(props: ReaderPaneProps): JSX.Element {
   };
 
   return (
-    <main class="flex h-full min-h-0 flex-col bg-base-100">
+    <main
+      class={[SHEET_CLASSES, 'flex h-full min-h-0 flex-col overflow-hidden']}
+    >
       <Show when={openArticle()} fallback={<ReaderEmptyState />}>
         {(current) => (
           <ReaderView

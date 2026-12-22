@@ -17,9 +17,14 @@ export function ReaderEmptyState(): JSX.Element {
 function NoArticleOpen(): JSX.Element {
   return (
     <div class="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
-      <Icon name="book" size={40} class="opacity-30" />
+      <Icon
+        name="lantern"
+        size={56}
+        strokeWidth={1}
+        class="mb-2 text-primary"
+      />
       <p class="text-base font-medium">{t('reader.emptyTitle')}</p>
-      <p class="text-sm text-base-content/60">{t('reader.emptyHint')}</p>
+      <p class="text-sm text-base-content/70">{t('reader.emptyHint')}</p>
     </div>
   );
 }

@@ -277,7 +277,7 @@ it('shows skeletons until content arrives and keeps keyed rows across read and p
   setOpenId(page.id);
   flush();
   expect(rowRoot(scroller, page.id)).toBe(row);
-  expect(row?.querySelector('.bg-neutral')).not.toBeNull();
+  expect(row?.querySelector('a[aria-current="true"]')).not.toBeNull();
   expect(row?.hasAttribute('data-read')).toBe(true);
 
   const newPage = makePage({ id: uuid(1008) });

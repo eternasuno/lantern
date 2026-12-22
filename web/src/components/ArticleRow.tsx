@@ -66,16 +66,17 @@ export function ArticleRow(props: ArticleRowProps): JSX.Element {
     >
       <div
         class={[
-          'group relative flex items-start gap-1 rounded-box py-2.5 pr-3 pl-1 transition-colors',
+          'group relative flex items-start gap-1 rounded-box border py-2.5 pr-3 pl-1 transition-colors',
           props.active
-            ? 'bg-neutral text-neutral-content'
-            : 'hover:bg-base-200',
+            ? 'border-primary/80 bg-base-100'
+            : 'border-transparent hover:bg-base-content/5',
         ]}
       >
-        <ReadToggle row={props.row} active={props.active} />
+        <ReadToggle row={props.row} />
         <a
           href={href()}
           class="flex min-w-0 flex-1 flex-col gap-1 rounded-field focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+          aria-current={props.active ? 'true' : undefined}
           onClick={onClick}
           onAuxClick={(event) => {
             if (event.button === 1) {
@@ -84,7 +85,7 @@ export function ArticleRow(props: ArticleRowProps): JSX.Element {
             }
           }}
         >
-          <span class="line-clamp-3 text-[0.9375rem] leading-snug font-semibold group-data-[read]/row:opacity-60">
+          <span class="line-clamp-3 text-[0.9375rem] leading-snug font-semibold group-data-[read]/row:opacity-70">
             {props.row.title}
           </span>
           <RowSummary html={html()} />
@@ -101,7 +102,7 @@ function RowSummary(props: { html: string | undefined }): JSX.Element {
   return (
     <Show when={text()}>
       {(summary) => (
-        <span class="line-clamp-3 text-xs leading-relaxed opacity-60">
+        <span class="line-clamp-3 text-xs leading-relaxed opacity-70">
           {summary()}
         </span>
       )}
@@ -120,7 +121,7 @@ function RowSourceMeta(props: {
   const grouped = (): boolean => isGroupedScope(props.scope);
   return (
     <Show when={hasSourceMeta(props.scope, props.row)}>
-      <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs opacity-55">
+      <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs opacity-70">
         <Show when={!grouped()}>
           <Show when={props.scope.kind !== 'feed'}>
             <SiteIcon
@@ -152,10 +153,7 @@ function RowSourceMeta(props: {
  * Unread rows show a solid dot; read rows show a hollow circle only while the row
  * is hovered or the button has keyboard focus.
  */
-function ReadToggle(props: {
-  row: LibraryArticle;
-  active: boolean;
-}): JSX.Element {
+function ReadToggle(props: { row: LibraryArticle }): JSX.Element {
   const label = (): string => t('library.readToggle');
 
   return (
@@ -172,10 +170,7 @@ function ReadToggle(props: {
       }}
     >
       <span
-        class={[
-          'size-2 rounded-full border border-current bg-current group-data-[read]/row:bg-transparent group-data-[read]/row:text-current group-data-[read]/row:opacity-0 group-data-[read]/row:group-hover:opacity-50 group-data-[read]/row:group-focus-visible/toggle:opacity-50 group-data-[read]/row:pointer-coarse:opacity-50',
-          { 'text-primary': !props.active },
-        ]}
+        class="size-2 rounded-full border border-current bg-current text-primary shadow-(--lamp-glow) group-data-[read]/row:shadow-none group-data-[read]/row:bg-transparent group-data-[read]/row:text-base-content group-data-[read]/row:opacity-0 group-data-[read]/row:group-hover:opacity-50 group-data-[read]/row:group-focus-visible/toggle:opacity-50 group-data-[read]/row:pointer-coarse:opacity-50"
         aria-hidden="true"
       />
     </button>
