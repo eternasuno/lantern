@@ -160,33 +160,23 @@ func (r *FeedItemRepo) GetByID(ctx context.Context, id string) (*domain.FeedItem
 }
 
 func (r *FeedItemRepo) UnreadCounts(ctx context.Context, boundary string) ([]domain.FeedUnreadCount, error) {
-	rows, err := r.read.QueryContext(ctx, unreadCountsQuery, boundary)
+	counts, err := queryRows(ctx, r.read, scanFeedUnreadCount, unreadCountsQuery, boundary)
 	if err != nil {
-		return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
-	}
-
-	defer closeRows(rows)
-
-	counts := []domain.FeedUnreadCount{}
-	for rows.Next() {
-		var feedID string
-		var unread int64
-		if err := rows.Scan(&feedID, &unread); err != nil {
-			return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
-		}
-
-		counts = append(counts, domain.FeedUnreadCount{FeedID: feedID, Count: int(unread)})
-	}
-
-	if err := rows.Err(); err != nil {
 		return nil, domain.NewError(domain.ErrFeedItemRepositoryError, err)
 	}
 
 	return counts, nil
 }
 
+func scanFeedUnreadCount(row rowScanner) (domain.FeedUnreadCount, error) {
+	var unread domain.FeedUnreadCount
+	err := row.Scan(&unread.FeedID, &unread.Count)
+
+	return unread, err
+}
+
 func (r *FeedItemRepo) SetRead(ctx context.Context, id string, read bool) error {
-	if _, err := r.write.ExecContext(ctx, `UPDATE feed_item SET read = ? WHERE id = ?`, boolInt(read), id); err != nil {
+	if _, err := r.write.ExecContext(ctx, `UPDATE feed_item SET read = ? WHERE id = ?`, read, id); err != nil {
 		return domain.NewError(domain.ErrFeedItemRepositoryError, err)
 	}
 
@@ -245,20 +235,15 @@ func (r *FeedItemRepo) SaveExtractedContentIfEmpty(ctx context.Context, id strin
 	return &result, nil
 }
 
+// feedItemRow scans feedItemColumns; toDomain converts the columns whose stored form differs.
 type feedItemRow struct {
-	id               string
-	feedID           string
-	rawURL           sql.NullString
-	title            string
-	description      *string
-	content          *string
-	extractedContent *string
-	publishedAt      sql.NullInt64
-	read             int64
+	item        domain.FeedItem
+	rawURL      sql.NullString
+	publishedAt sql.NullInt64
 }
 
 func (r *feedItemRow) dest() []any {
-	return []any{&r.id, &r.feedID, &r.rawURL, &r.title, &r.description, &r.content, &r.extractedContent, &r.publishedAt, &r.read}
+	return []any{&r.item.ID, &r.item.FeedID, &r.rawURL, &r.item.Title, &r.item.Description, &r.item.Content, &r.item.ExtractedContent, &r.publishedAt, &r.item.Read}
 }
 
 func (r *feedItemRow) toDomain() (domain.FeedItem, error) {
@@ -267,17 +252,11 @@ func (r *feedItemRow) toDomain() (domain.FeedItem, error) {
 		return domain.FeedItem{}, err
 	}
 
-	return domain.FeedItem{
-		ID:               r.id,
-		FeedID:           r.feedID,
-		URL:              parsedURL,
-		Title:            r.title,
-		Description:      r.description,
-		Content:          r.content,
-		ExtractedContent: r.extractedContent,
-		PublishedAt:      optionalMillis(r.publishedAt),
-		Read:             intBool(r.read),
-	}, nil
+	item := r.item
+	item.URL = parsedURL
+	item.PublishedAt = optionalMillis(r.publishedAt)
+
+	return item, nil
 }
 
 func parseStoredFeedItemURL(rawURL sql.NullString) (*domain.NormalizedURL, error) {

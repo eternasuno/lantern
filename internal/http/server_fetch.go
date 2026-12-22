@@ -22,10 +22,6 @@ func (s slotSemaphore) release() {
 	<-s
 }
 
-func withForegroundFetchTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, foregroundFetchTimeout)
-}
-
 func (s *server) extractWebpage(ctx context.Context, pageURL domain.NormalizedURL) (article domain.ExtractedArticle, err error) {
 	if !s.fetchSem.tryAcquire() {
 		return domain.ExtractedArticle{}, domain.NewError(domain.ErrTooManyRequests, nil)
@@ -33,7 +29,7 @@ func (s *server) extractWebpage(ctx context.Context, pageURL domain.NormalizedUR
 
 	defer s.fetchSem.release()
 
-	fetchCtx, cancel := withForegroundFetchTimeout(ctx)
+	fetchCtx, cancel := context.WithTimeout(ctx, foregroundFetchTimeout)
 	defer cancel()
 
 	defer func() {

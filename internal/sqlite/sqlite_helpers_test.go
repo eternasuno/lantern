@@ -215,7 +215,7 @@ func seedFeedItems(t *testing.T, store *Store, feed domain.Feed, items []domain.
 				item.Content,
 				item.ExtractedContent,
 				optionalTime(item.PublishedAt),
-				boolInt(item.Read),
+				item.Read,
 			)
 			if err != nil {
 				return err

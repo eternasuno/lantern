@@ -22,29 +22,13 @@ type SavedPageRepo struct {
 
 func (r *SavedPageRepo) Snapshot(ctx context.Context, params domain.SnapshotParams) ([]string, error) {
 	query, args := savedPageSnapshotQuery(params)
-	rows, err := r.read.QueryContext(ctx, query, args...)
+	ids, err := queryRows(ctx, r.read, scanValue[string], query, args...)
 	if err != nil {
 		return nil, domain.NewError(domain.ErrSavedPageRepositoryError, err)
 	}
 
-	defer closeRows(rows)
-
-	ids := []string{}
-	for rows.Next() {
-		if len(ids) == domain.ListSnapshotLimit {
-			return nil, domain.NewError(domain.ErrSavedPageRepositoryError, errors.New("snapshot exceeds limit"))
-		}
-
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, domain.NewError(domain.ErrSavedPageRepositoryError, err)
-		}
-
-		ids = append(ids, id)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, domain.NewError(domain.ErrSavedPageRepositoryError, err)
+	if len(ids) > domain.ListSnapshotLimit {
+		return nil, domain.NewError(domain.ErrSavedPageRepositoryError, errors.New("snapshot exceeds limit"))
 	}
 
 	return ids, nil
@@ -61,12 +45,12 @@ func (r *SavedPageRepo) GetByIDs(ctx context.Context, ids []string) ([]domain.Sa
 }
 
 func (r *SavedPageRepo) UnreadCount(ctx context.Context, boundary string) (int, error) {
-	var unread int64
+	var unread int
 	if err := r.read.QueryRowContext(ctx, savedPageUnreadCountQuery, boundary).Scan(&unread); err != nil {
 		return 0, domain.NewError(domain.ErrSavedPageRepositoryError, err)
 	}
 
-	return int(unread), nil
+	return unread, nil
 }
 
 func (r *SavedPageRepo) GetByID(ctx context.Context, id string) (*domain.SavedPage, error) {
@@ -117,7 +101,7 @@ func (r *SavedPageRepo) Create(ctx context.Context, page domain.SavedPage) (doma
 			page.Description,
 			page.Content,
 			optionalTime(page.PublishedAt),
-			boolInt(page.Read),
+			page.Read,
 		))
 		if insertErr == nil {
 			created = row
@@ -158,7 +142,7 @@ func enforceSavedPageLimit(ctx context.Context, tx *sql.Tx) error {
 }
 
 func (r *SavedPageRepo) SetRead(ctx context.Context, id string, read bool) error {
-	if _, err := r.write.ExecContext(ctx, `UPDATE saved_page SET read = ? WHERE id = ?`, boolInt(read), id); err != nil {
+	if _, err := r.write.ExecContext(ctx, `UPDATE saved_page SET read = ? WHERE id = ?`, read, id); err != nil {
 		return domain.NewError(domain.ErrSavedPageRepositoryError, err)
 	}
 
@@ -191,32 +175,22 @@ func (r *SavedPageRepo) Delete(ctx context.Context, id string) error {
 
 func scanSavedPage(row rowScanner) (domain.SavedPage, error) {
 	var (
-		id          string
+		page        domain.SavedPage
 		rawURL      string
-		title       string
-		description *string
-		content     string
 		publishedAt sql.NullInt64
-		read        int64
 	)
 
-	err := row.Scan(&id, &rawURL, &title, &description, &content, &publishedAt, &read)
+	err := row.Scan(&page.ID, &rawURL, &page.Title, &page.Description, &page.Content, &publishedAt, &page.Read)
 	if err != nil {
 		return domain.SavedPage{}, err
 	}
 
-	parsedURL, err := domain.ParseNormalizedURL(rawURL, domain.ErrFeedUrlInvalid)
+	page.URL, err = domain.ParseNormalizedURL(rawURL, domain.ErrFeedUrlInvalid)
 	if err != nil {
 		return domain.SavedPage{}, errors.New("invalid stored saved page url")
 	}
 
-	return domain.SavedPage{
-		ID:          id,
-		URL:         parsedURL,
-		Title:       title,
-		Description: description,
-		Content:     content,
-		PublishedAt: optionalMillis(publishedAt),
-		Read:        intBool(read),
-	}, nil
+	page.PublishedAt = optionalMillis(publishedAt)
+
+	return page, nil
 }

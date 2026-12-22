@@ -218,15 +218,14 @@ func (r *KindleSendRepo) getSavedPageForKindle(ctx context.Context, id string) (
 
 func (r *KindleSendRepo) getFeedItemForKindle(ctx context.Context, id string) (*domain.SavedPage, *domain.Feed, *domain.FeedItem, error) {
 	var (
-		raw        feedItemRow
-		feedTitle  string
-		readerMode string
+		raw  feedItemRow
+		feed domain.Feed
 	)
 
 	query := `SELECT fi.id, fi.feed_id, fi.url, fi.title, fi.description, fi.content, fi.extracted_content, fi.published_at, fi.read,
 		f.title, f.reader_mode
 		FROM feed_item fi JOIN feed f ON f.id = fi.feed_id WHERE fi.id = ?`
-	dest := append(raw.dest(), &feedTitle, &readerMode)
+	dest := append(raw.dest(), &feed.Title, &feed.ReaderMode)
 	err := r.read.QueryRowContext(ctx, query, id).Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil, nil
@@ -241,11 +240,7 @@ func (r *KindleSendRepo) getFeedItemForKindle(ctx context.Context, id string) (*
 		return nil, nil, nil, domain.NewError(domain.ErrSettingRepositoryError, err)
 	}
 
-	feed := domain.Feed{
-		ID:         item.FeedID,
-		Title:      feedTitle,
-		ReaderMode: domain.ReaderMode(readerMode),
-	}
+	feed.ID = item.FeedID
 
 	return nil, &feed, &item, nil
 }
@@ -396,29 +391,18 @@ func appendUnreadFeedItemRefs(ctx context.Context, tx *sql.Tx, refs []domain.Kin
 
 func scanKindleSend(row rowScanner) (domain.KindleSendRecord, error) {
 	var (
-		id           string
-		trigger      string
-		status       string
-		articleCount int64
-		bookCount    int64
-		errSummary   *string
-		startedAt    int64
-		finishedAt   sql.NullInt64
+		record     domain.KindleSendRecord
+		startedAt  int64
+		finishedAt sql.NullInt64
 	)
 
-	err := row.Scan(&id, &trigger, &status, &articleCount, &bookCount, &errSummary, &startedAt, &finishedAt)
+	err := row.Scan(&record.ID, &record.Trigger, &record.Status, &record.ArticleCount, &record.BookCount, &record.Error, &startedAt, &finishedAt)
 	if err != nil {
 		return domain.KindleSendRecord{}, err
 	}
 
-	return domain.KindleSendRecord{
-		ID:           id,
-		Trigger:      domain.KindleTrigger(trigger),
-		Status:       domain.KindleStatus(status),
-		ArticleCount: int(articleCount),
-		BookCount:    int(bookCount),
-		Error:        errSummary,
-		StartedAt:    millisToTime(startedAt),
-		FinishedAt:   optionalMillis(finishedAt),
-	}, nil
+	record.StartedAt = millisToTime(startedAt)
+	record.FinishedAt = optionalMillis(finishedAt)
+
+	return record, nil
 }

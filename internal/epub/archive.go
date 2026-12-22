@@ -260,9 +260,7 @@ func writeArchive(ctx context.Context, output io.Writer, meta archiveMeta, write
 		return err
 	}
 
-	if err := writeStreamedZipEntry(writer, "OEBPS/content.opf", zip.Deflate, func(w io.Writer) error {
-		return writeOPF(w, meta)
-	}); err != nil {
+	if err := writeZipEntry(writer, "OEBPS/content.opf", zip.Deflate, renderOPF(meta)); err != nil {
 		return err
 	}
 
@@ -275,31 +273,22 @@ func writeArchive(ctx context.Context, output io.Writer, meta archiveMeta, write
 
 func writeStaticAndNavEntries(ctx context.Context, writer *zip.Writer, meta archiveMeta) error {
 	staticEntries := []struct {
-		name    string
-		method  uint16
-		body    []byte
-		writeFn func(io.Writer) error
+		name   string
+		method uint16
+		body   []byte
 	}{
 		{name: "mimetype", method: zip.Store, body: []byte(epubMimetype)},
 		{name: "META-INF/container.xml", method: zip.Deflate, body: []byte(containerXML)},
 		{name: "OEBPS/styles.css", method: zip.Deflate, body: []byte(stylesCSS)},
 		{name: imagesPrefix + coverImageFileName, method: zip.Store, body: meta.coverImage},
 		{name: oebpsPrefix + coverPageHref, method: zip.Deflate, body: meta.locale.coverPage()},
-		{name: oebpsPrefix + navHref, method: zip.Deflate, writeFn: func(w io.Writer) error { return writeNav(w, meta) }},
-		{name: "OEBPS/toc.ncx", method: zip.Deflate, writeFn: func(w io.Writer) error { return writeNCX(w, meta) }},
+		{name: oebpsPrefix + navHref, method: zip.Deflate, body: renderNav(meta)},
+		{name: "OEBPS/toc.ncx", method: zip.Deflate, body: renderNCX(meta)},
 	}
 
 	for _, entry := range staticEntries {
 		if err := ctx.Err(); err != nil {
 			return err
-		}
-
-		if entry.writeFn != nil {
-			if err := writeStreamedZipEntry(writer, entry.name, entry.method, entry.writeFn); err != nil {
-				return err
-			}
-
-			continue
 		}
 
 		if err := writeZipEntry(writer, entry.name, entry.method, entry.body); err != nil {
@@ -355,20 +344,12 @@ func createRawEntry(writer *zip.Writer, entry spooledEntry) (io.Writer, error) {
 }
 
 func writeZipEntry(writer *zip.Writer, name string, method uint16, body []byte) error {
-	return writeStreamedZipEntry(writer, name, method, func(w io.Writer) error {
-		_, err := w.Write(body)
-
-		return err
-	})
-}
-
-func writeStreamedZipEntry(writer *zip.Writer, name string, method uint16, writeFn func(io.Writer) error) error {
 	entry, err := writer.CreateHeader(&zip.FileHeader{Name: name, Method: method})
 	if err != nil {
 		return wrapArchiveWriteError(err)
 	}
 
-	if err := writeFn(entry); err != nil {
+	if _, err := entry.Write(body); err != nil {
 		return wrapArchiveWriteError(err)
 	}
 

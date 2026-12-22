@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"bytes"
 	"fmt"
 	"net/url"
 	"strings"
@@ -129,9 +130,9 @@ func renderChapter(ch chapterInput, index int, title string, rewrites map[string
 	cw.out.WriteString("<!DOCTYPE html>\n")
 	cw.out.WriteString(locale.htmlOpenTag())
 	cw.out.WriteString("<head>\n<title>")
-	writeEscapedText(builderXMLWriter{sb: &cw.out}, title)
+	writeEscapedText(&cw.out, title)
 	cw.out.WriteString("</title>\n<link rel=\"stylesheet\" type=\"text/css\" href=\"../styles.css\"/>\n</head>\n<body>\n<h1>")
-	writeEscapedText(builderXMLWriter{sb: &cw.out}, title)
+	writeEscapedText(&cw.out, title)
 	cw.out.WriteString("</h1>\n")
 	writeChapterMeta(&cw.out, ch.article, tocLink)
 	cw.out.WriteString("<div class=\"article-content\">")
@@ -145,17 +146,17 @@ func renderChapter(ch chapterInput, index int, title string, rewrites map[string
 
 	cw.out.WriteString("</p>\n</body>\n</html>\n")
 
-	return []byte(cw.out.String()), cw.hasRemoteResources
+	return cw.out.Bytes(), cw.hasRemoteResources
 }
 
 type chapterWriter struct {
-	out                strings.Builder
+	out                bytes.Buffer
 	nodeURLs           map[*html.Node]string
 	rewrites           map[string]string
 	hasRemoteResources bool
 }
 
-func writeChapterMeta(out *strings.Builder, article domain.KindleArticle, tocLink string) {
+func writeChapterMeta(out *bytes.Buffer, article domain.KindleArticle, tocLink string) {
 	parts := make([]string, 0, 3)
 
 	if sourceTitle := strings.TrimSpace(article.SourceTitle); sourceTitle != "" {
@@ -179,7 +180,7 @@ func (cw *chapterWriter) writeChildren(parent *html.Node) {
 func (cw *chapterWriter) writeNode(node *html.Node) {
 	switch node.Type {
 	case html.TextNode:
-		writeEscapedText(builderXMLWriter{sb: &cw.out}, node.Data)
+		writeEscapedText(&cw.out, node.Data)
 	case html.ElementNode:
 		cw.writeElement(node)
 	}
@@ -300,87 +301,57 @@ func isRemoteResourceURL(raw string) bool {
 	return strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https")
 }
 
-func writeXMLAttr(out *strings.Builder, key string, val string) {
+func writeXMLAttr(out *bytes.Buffer, key string, val string) {
 	out.WriteString(" " + key + "=\"")
-	writeEscapedAttr(builderXMLWriter{sb: out}, val)
+	writeEscapedAttr(out, val)
 	out.WriteString("\"")
 }
 
-type xmlWriter interface {
-	ok() bool
-	writeString(string)
-	writeRune(rune)
-}
-
-type builderXMLWriter struct {
-	sb *strings.Builder
-}
-
-func (w builderXMLWriter) ok() bool {
-	return true
-}
-
-func (w builderXMLWriter) writeString(s string) {
-	w.sb.WriteString(s)
-}
-
-func (w builderXMLWriter) writeRune(r rune) {
-	w.sb.WriteRune(r)
-}
-
-func writeEscapedText(out xmlWriter, text string) {
+func writeEscapedText(out *bytes.Buffer, text string) {
 	for _, r := range text {
-		if !out.ok() {
-			return
-		}
-
 		switch r {
 		case '&':
-			out.writeString("&amp;")
+			out.WriteString("&amp;")
 		case '<':
-			out.writeString("&lt;")
+			out.WriteString("&lt;")
 		case '>':
-			out.writeString("&gt;")
+			out.WriteString("&gt;")
 		default:
 			if isXMLChar(r) {
-				out.writeRune(r)
+				out.WriteRune(r)
 			}
 		}
 	}
 }
 
-func writeEscapedAttr(out xmlWriter, text string) {
+func writeEscapedAttr(out *bytes.Buffer, text string) {
 	for _, r := range text {
-		if !out.ok() {
-			return
-		}
-
 		switch r {
 		case '&':
-			out.writeString("&amp;")
+			out.WriteString("&amp;")
 		case '<':
-			out.writeString("&lt;")
+			out.WriteString("&lt;")
 		case '>':
-			out.writeString("&gt;")
+			out.WriteString("&gt;")
 		case '"':
-			out.writeString("&quot;")
+			out.WriteString("&quot;")
 		case '\t':
-			out.writeString("&#9;")
+			out.WriteString("&#9;")
 		case '\n':
-			out.writeString("&#10;")
+			out.WriteString("&#10;")
 		case '\r':
-			out.writeString("&#13;")
+			out.WriteString("&#13;")
 		default:
 			if isXMLChar(r) {
-				out.writeRune(r)
+				out.WriteRune(r)
 			}
 		}
 	}
 }
 
 func escapeXMLText(text string) string {
-	var out strings.Builder
-	writeEscapedText(builderXMLWriter{sb: &out}, text)
+	var out bytes.Buffer
+	writeEscapedText(&out, text)
 
 	return out.String()
 }

@@ -36,40 +36,22 @@ func (r *FeedRepo) GetByID(ctx context.Context, id string) (*domain.Feed, error)
 
 func scanFeed(row rowScanner) (domain.Feed, error) {
 	var (
-		id           string
-		rawURL       string
-		title        string
-		siteURL      *string
-		iconURL      *string
-		folderID     *string
-		readerMode   string
-		sortOrder    string
-		updatedAt    sql.NullInt64
-		failureCount int64
-		lastError    *string
+		feed      domain.Feed
+		rawURL    string
+		updatedAt sql.NullInt64
 	)
 
-	err := row.Scan(&id, &rawURL, &title, &siteURL, &iconURL, &folderID, &readerMode, &sortOrder, &updatedAt, &failureCount, &lastError)
+	err := row.Scan(&feed.ID, &rawURL, &feed.Title, &feed.SiteURL, &feed.IconURL, &feed.FolderID, &feed.ReaderMode, &feed.Order, &updatedAt, &feed.FailureCount, &feed.LastError)
 	if err != nil {
 		return domain.Feed{}, err
 	}
 
-	parsedURL, err := domain.ParseNormalizedURL(rawURL, domain.ErrFeedUrlInvalid)
+	feed.URL, err = domain.ParseNormalizedURL(rawURL, domain.ErrFeedUrlInvalid)
 	if err != nil {
 		return domain.Feed{}, errors.New("invalid stored feed url")
 	}
 
-	return domain.Feed{
-		ID:           id,
-		URL:          parsedURL,
-		Title:        title,
-		SiteURL:      siteURL,
-		IconURL:      iconURL,
-		FolderID:     folderID,
-		UpdatedAt:    optionalMillis(updatedAt),
-		FailureCount: int(failureCount),
-		LastError:    lastError,
-		ReaderMode:   domain.ReaderMode(readerMode),
-		Order:        domain.SortOrder(sortOrder),
-	}, nil
+	feed.UpdatedAt = optionalMillis(updatedAt)
+
+	return feed, nil
 }

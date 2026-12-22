@@ -2,9 +2,9 @@ package epub
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"io"
-	"math"
 )
 
 func measureArchiveSize(
@@ -31,25 +31,23 @@ func spooledEntryZipBytes(entry spooledEntry) int64 {
 }
 
 func chapterNavOpfUncompressedBytes(chapterIndex int, chapter chapterMeta, newImages []imageManifestItem) int64 {
-	counter := &limitCountWriter{limit: math.MaxInt64}
-	sw := newStickyXMLWriter(counter)
-	writeNavChapter(sw, chapterIndex, chapter)
-	writeNCXChapter(sw, chapterIndex, chapter)
+	var out bytes.Buffer
+	writeNavChapter(&out, chapterIndex, chapter)
+	writeNCXChapter(&out, chapterIndex, chapter)
 	if chapter.sectionNumber == 1 {
 		// Each new section adds one closing tag sequence to each TOC.
-		sw.writeString(navSectionClose)
-		sw.writeString(ncxNavPointClose)
+		out.WriteString(navSectionClose)
+		out.WriteString(ncxNavPointClose)
 	}
 
-	writeOPFChapterItem(sw, chapterIndex, chapter.hasRemoteResources)
+	writeOPFChapterItem(&out, chapterIndex, chapter.hasRemoteResources)
 	for _, img := range newImages {
-		writeOPFImageItem(sw, img)
+		writeOPFImageItem(&out, img)
 	}
 
-	writeOPFChapterRef(sw, chapterIndex)
-	_ = sw.flush() // The counter has no downstream writer and cannot reach its limit here.
+	writeOPFChapterRef(&out, chapterIndex)
 
-	return counter.count
+	return int64(out.Len())
 }
 
 func measurementMargin(maxBytes int64) int64 {

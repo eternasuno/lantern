@@ -30,7 +30,7 @@ type FolderDialogState = { opener?: HTMLElement } & (
 
 export type LibraryController = ReturnType<typeof createLibraryController>;
 
-/** The URL is the source of truth for scope, open article, and the `?unread` filter. */
+/** The URL is the source of truth for scope, open article, and the `?all` filter flag. */
 const useRouteScope = (location: ReturnType<typeof useLocation>) => {
   const routeState = createMemo<RouteState | null>(() =>
     parseLibraryLocation(location.pathname, location.search)
@@ -106,7 +106,7 @@ const useDialogs = () => {
 };
 
 /**
- * `LIB-RELOAD-1`: entering the library or changing scope / `?unread` reloads page 1 and the
+ * `LIB-RELOAD-1`: entering the library or changing scope / `?all` reloads page 1 and the
  * sidebar summaries. `RD-ARTICLE-1`: scope or article changes drive the open reader; cached rows
  * render instantly. Neither effect re-runs for an unrelated route change.
  */

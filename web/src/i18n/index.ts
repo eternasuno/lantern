@@ -87,7 +87,7 @@ export const formatRelativeTime = (
   if (absElapsed < 60_000) return dicts[currentLocale].common.justNow;
 
   const days = Math.floor(absElapsed / 86_400_000);
-  if (days > 30 || Number.isNaN(days)) {
+  if (days > 30) {
     return new Intl.DateTimeFormat(currentLocale, {
       year: 'numeric',
       month: 'short',

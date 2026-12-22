@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Match, Show, Switch } from 'solid-js';
 import type { Feed } from '../api';
 import { t } from '../i18n';
 import {
@@ -83,38 +83,31 @@ const MoreMainPanel = (props: {
 /** `RD-WEBPAGE-1`: embedded view toggle, fullscreen toggle, view options sub-panel, feed default view sub-panel, original link, and saved-page delete. */
 export function ReaderMoreMenu(props: ReaderMoreMenuProps): JSX.Element {
   const [panel, setPanel] = createSignal<'main' | 'view' | 'mode'>('main');
+  const back = () => setPanel('main');
 
   return (
     <Menu
       label={t('reader.moreActions')}
       triggerClass="btn-sm max-md:size-10"
-      onClose={() => setPanel('main')}
+      onClose={back}
     >
-      <Show
-        when={panel() === 'view'}
+      <Switch
         fallback={
-          <Show
-            when={panel() === 'mode' && articleFeed(props.article)}
-            fallback={
-              <MoreMainPanel
-                article={props.article}
-                onDelete={props.onDelete}
-                onOpenView={() => setPanel('view')}
-                onOpenMode={() => setPanel('mode')}
-              />
-            }
-          >
-            {(feed) => (
-              <FeedReaderModeSubpanel
-                feed={feed()}
-                onBack={() => setPanel('main')}
-              />
-            )}
-          </Show>
+          <MoreMainPanel
+            article={props.article}
+            onDelete={props.onDelete}
+            onOpenView={() => setPanel('view')}
+            onOpenMode={() => setPanel('mode')}
+          />
         }
       >
-        <ReaderViewOptionsPanel onBack={() => setPanel('main')} />
-      </Show>
+        <Match when={panel() === 'view'}>
+          <ReaderViewOptionsPanel onBack={back} />
+        </Match>
+        <Match when={panel() === 'mode' && articleFeed(props.article)}>
+          {(feed) => <FeedReaderModeSubpanel feed={feed()} onBack={back} />}
+        </Match>
+      </Switch>
     </Menu>
   );
 }

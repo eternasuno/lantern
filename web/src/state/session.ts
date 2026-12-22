@@ -83,6 +83,9 @@ const runSessionCheck = async (startEpoch: number): Promise<boolean> => {
     setSessionErrorCode(errorCodeOf(error));
     setSessionStatus('error');
     return false;
+  } finally {
+    // Any epoch change has already dropped this check.
+    if (sessionEpoch === startEpoch) inFlightCheck = null;
   }
 };
 
@@ -98,11 +101,8 @@ export const checkSession = (): Promise<boolean> => {
     setSessionStatus('checking');
   }
 
-  const pending = runSessionCheck(sessionEpoch).finally(() => {
-    if (inFlightCheck === pending) inFlightCheck = null;
-  });
-  inFlightCheck = pending;
-  return pending;
+  inFlightCheck = runSessionCheck(sessionEpoch);
+  return inFlightCheck;
 };
 
 /** `AC-AUTH-3`: the caller surfaces a failure inline instead of leaving the page. */

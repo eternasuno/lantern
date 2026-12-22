@@ -109,9 +109,7 @@ func (s *server) handleSavedPageCreate(w http.ResponseWriter, r *http.Request, b
 		return
 	}
 
-	converted := toSavedPageJSON(created)
-
-	writeJSON(w, http.StatusCreated, itemResponse[savedPageJSON]{Item: &converted})
+	writeJSON(w, http.StatusCreated, itemResponse[savedPageJSON]{Item: new(toSavedPageJSON(created))})
 }
 
 func (s *server) createSavedPage(ctx context.Context, pageURL domain.NormalizedURL) (domain.SavedPage, error) {
@@ -162,9 +160,7 @@ func (s *server) handleFeedItemSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	converted := toSavedPageJSON(created)
-
-	writeJSON(w, http.StatusCreated, itemResponse[savedPageJSON]{Item: &converted})
+	writeJSON(w, http.StatusCreated, itemResponse[savedPageJSON]{Item: new(toSavedPageJSON(created))})
 }
 
 func (s *server) saveFeedItem(ctx context.Context, item *domain.FeedItem) (domain.SavedPage, error) {

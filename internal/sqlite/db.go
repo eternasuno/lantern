@@ -314,18 +314,6 @@ func optionalTime(value *time.Time) any {
 	return value.UnixMilli()
 }
 
-func boolInt(value bool) int {
-	if value {
-		return 1
-	}
-
-	return 0
-}
-
-func intBool(value int64) bool {
-	return value != 0
-}
-
 func encodeIDs(ids []string) string {
 	payload, err := json.Marshal(ids)
 	if err != nil {
@@ -367,6 +355,14 @@ func queryRows[T any](ctx context.Context, q rowsQuerier, scan func(rowScanner) 
 	}
 
 	return items, nil
+}
+
+// scanValue scans a single-column row.
+func scanValue[T any](row rowScanner) (T, error) {
+	var value T
+	err := row.Scan(&value)
+
+	return value, err
 }
 
 func markIDsRead(ctx context.Context, exec execer, query string, ids []string) error {

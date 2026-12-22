@@ -73,7 +73,7 @@ func (s *server) fetchAndParseFeed(ctx context.Context, feedURL domain.Normalize
 
 	defer s.fetchSem.release()
 
-	fetchCtx, cancel := withForegroundFetchTimeout(ctx)
+	fetchCtx, cancel := context.WithTimeout(ctx, foregroundFetchTimeout)
 	defer cancel()
 
 	body, finalURL, err := s.cfg.FeedFetcher.FetchFeed(fetchCtx, feedURL)

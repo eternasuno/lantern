@@ -57,7 +57,7 @@ const usePanelFocus = (
 
 /**
  * `LIB-VIEW-1`, `LIB-RELOAD-1`, `RD-ARTICLE-1`: responsive three-panel library shell. The URL is
- * the source of truth for scope, open article, and the `?unread` filter; the controller owns the
+ * the source of truth for scope, open article, and the `?all` filter flag; the controller owns the
  * reload/open effects and the list panel's visibility.
  */
 export function LibraryPage(): JSX.Element {

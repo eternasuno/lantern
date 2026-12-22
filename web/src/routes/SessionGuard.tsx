@@ -72,17 +72,16 @@ function SessionGuard(props: SessionGuardProps): JSX.Element {
     active = false;
   });
 
-  const verify = (): void => {
+  const verify = async (): Promise<void> => {
     if (untrack(sessionStatus) === 'unauthenticated') return;
 
-    void checkSession().then((ok) => {
-      if (active && ok && untrack(sessionStatus) === 'authenticated') {
-        setVerified(true);
-      }
-    });
+    const ok = await checkSession();
+    if (active && ok && untrack(sessionStatus) === 'authenticated') {
+      setVerified(true);
+    }
   };
 
-  onSettled(verify);
+  onSettled(() => void verify());
 
   createEffect(
     () => sessionStatus(),
@@ -101,7 +100,7 @@ function SessionGuard(props: SessionGuardProps): JSX.Element {
       when={verified() && sessionStatus() === 'authenticated'}
       fallback={
         <Show when={sessionStatus() === 'error'} fallback={<GuardChecking />}>
-          <GuardError onRetry={verify} />
+          <GuardError onRetry={() => void verify()} />
         </Show>
       }
     >

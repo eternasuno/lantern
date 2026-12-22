@@ -2,10 +2,7 @@ import { useBeforeLeave, useNavigate } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
 import { createSignal, createStore, For, onSettled, untrack } from 'solid-js';
 import { t } from '../i18n';
-import type {
-  SettingsDrafts,
-  SettingsSection as StateSettingsSection,
-} from '../state';
+import type { SettingsDrafts, SettingsSection } from '../state';
 import {
   draftsFromSettings,
   errorText,
@@ -32,12 +29,10 @@ const SECTIONS = [
   { id: 'services', labelKey: 'settings.sectionServices', icon: 'globe' },
   { id: 'api', labelKey: 'settings.sectionApi', icon: 'key' },
 ] as const satisfies ReadonlyArray<{
-  id: StateSettingsSection;
+  id: SettingsSection;
   labelKey: Parameters<typeof t>[0];
   icon: IconName;
 }>;
-
-type SettingsSection = (typeof SECTIONS)[number]['id'];
 
 const SECTION_LOADERS: Partial<
   Record<SettingsSection, () => Promise<unknown>>
@@ -185,11 +180,16 @@ export function SettingsPage(): JSX.Element {
 
   onSettled(() => {
     let active = true;
-    void loadSettings((loaded) => {
-      if (active) setDrafts(() => draftsFromSettings(loaded));
-    }).catch((error: unknown) => {
-      if (active) showToast(errorText(error), 'error');
-    });
+    const load = async (): Promise<void> => {
+      try {
+        await loadSettings((loaded) => {
+          if (active) setDrafts(() => draftsFromSettings(loaded));
+        });
+      } catch (error) {
+        if (active) showToast(errorText(error), 'error');
+      }
+    };
+    void load();
 
     return () => {
       active = false;
