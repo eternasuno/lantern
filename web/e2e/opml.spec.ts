@@ -20,6 +20,7 @@ test('FD-OPML: import skips followed feeds and creates folders; export lists the
   await seedFeed(page.request, { url: goBlog, title: 'Go Blog' });
 
   await page.goto('/settings');
+  await page.getByRole('button', { name: '文章与订阅' }).click();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '导入 OPML' }).click();
   await (await chooser).setFiles({

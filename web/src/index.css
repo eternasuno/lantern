@@ -1,9 +1,9 @@
 @import "tailwindcss";
-@plugin "daisyui";
+@plugin "daisyui" {
+  themes: false;
+}
 
 @theme {
-  --color-brand: #d5a15c;
-
   /*
    * Motion system: one easing curve everywhere. State feedback (hover, color, rotate)
    * uses the 150ms default transition; anything that moves or appears takes 200ms.
@@ -97,30 +97,29 @@
 }
 
 @plugin "daisyui/theme" {
-  name: "blackwhite";
+  name: "light";
   default: true;
-  prefersdark: true;
-  color-scheme: dark;
-  --color-base-100: #1e1e1e;
-  --color-base-200: #252525;
-  --color-base-300: #343434;
-  --color-base-content: #dddddf;
-  --color-primary: #c9afe9;
-  --color-primary-content: #20172b;
-  --color-secondary: #3a3a3c;
-  --color-secondary-content: #e5e5e7;
-  --color-accent: #d5a15c;
-  --color-accent-content: #20172b;
-  --color-neutral: #5e4774;
-  --color-neutral-content: #f2eafa;
-  --color-info: #93c5fd;
-  --color-info-content: #172554;
-  --color-success: #86efac;
-  --color-success-content: #14532d;
-  --color-warning: #fcd34d;
-  --color-warning-content: #451a03;
-  --color-error: #f28b82;
-  --color-error-content: #2b1110;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #edf1f0;
+  --color-base-300: #d3dbd9;
+  --color-base-content: #1b2527;
+  --color-primary: #9a5a00;
+  --color-primary-content: #ffffff;
+  --color-secondary: #e1e7e5;
+  --color-secondary-content: #1b2527;
+  --color-accent: #9a5a00;
+  --color-accent-content: #ffffff;
+  --color-neutral: #2b383b;
+  --color-neutral-content: #f3f6f5;
+  --color-info: #1d5c91;
+  --color-info-content: #ffffff;
+  --color-success: #1c6b3d;
+  --color-success-content: #ffffff;
+  --color-warning: #9a5a00;
+  --color-warning-content: #ffffff;
+  --color-error: #ad2a20;
+  --color-error-content: #ffffff;
   --radius-selector: 0.5rem;
   --radius-field: 0.5rem;
   --radius-box: 0.75rem;
@@ -129,4 +128,40 @@
   --border: 1px;
   --depth: 0;
   --noise: 0;
+  --lamp-glow: 0 0 0 transparent;
+}
+
+@plugin "daisyui/theme" {
+  name: "dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #1b2225;
+  --color-base-200: #12181a;
+  --color-base-300: #303a3e;
+  --color-base-content: #dde3e2;
+  --color-primary: #ecb75c;
+  --color-primary-content: #261a04;
+  --color-secondary: #2b3539;
+  --color-secondary-content: #e6ebea;
+  --color-accent: #ecb75c;
+  --color-accent-content: #261a04;
+  --color-neutral: #38464b;
+  --color-neutral-content: #f0f4f3;
+  --color-info: #93c4ee;
+  --color-info-content: #0f2a40;
+  --color-success: #8ad3a3;
+  --color-success-content: #0f3520;
+  --color-warning: #ecb75c;
+  --color-warning-content: #261a04;
+  --color-error: #f39a90;
+  --color-error-content: #3a100c;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+  --lamp-glow: 0 0 0.5rem var(--color-primary);
 }

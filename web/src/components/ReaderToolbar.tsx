@@ -34,8 +34,8 @@ export function ReaderToolbar(props: ReaderToolbarProps): JSX.Element {
       role="toolbar"
       aria-label={t('reader.articleActions')}
       class={[
-        'flex min-h-13 flex-wrap items-center gap-1 border-b border-base-300 px-2 py-1.5 transition-shadow',
-        props.scrolled ? 'shadow-md' : '',
+        'flex min-h-13 flex-wrap items-center gap-1 border-b px-2 py-1.5 transition-[border-color,box-shadow]',
+        props.scrolled ? 'border-base-300 shadow-sm' : 'border-transparent',
       ]}
     >
       <ReaderNavButtons nav={props.nav} />

@@ -26,7 +26,7 @@ const mountBrowserless = async (settings = settingsWithBrowserless) => {
   vi.mocked(harness.api.settingsApi.get).mockResolvedValue(settings);
   const { container } = mountApp('/settings');
   await settle(4);
-  click(must<HTMLButtonElement>(container, 'nav button:nth-of-type(3)'));
+  click(must<HTMLButtonElement>(container, 'nav button:nth-of-type(4)'));
   const card = must<HTMLFormElement>(
     container,
     'section[aria-label="外部服务"] form:first-child'
@@ -37,7 +37,7 @@ const mountBrowserless = async (settings = settingsWithBrowserless) => {
 
 it('settings browserless: renders the saved settings as the first services card', async () => {
   const { card } = await mountBrowserless();
-  expect(card.textContent).toContain('Browserless：已保存');
+  expect(card.textContent).toContain('已保存');
   expect(card.textContent).toContain(
     '直接抓取失败（如遇到人机验证）时，自动改用 Browserless 抓取。'
   );
@@ -68,7 +68,7 @@ it('settings browserless: renders the saved settings as the first services card'
 
 it('settings browserless: shows delete-token and clear buttons only when they apply', async () => {
   const none = await mountBrowserless(settingsWithoutBrowserless);
-  expect(none.card.textContent).toContain('Browserless：未保存');
+  expect(none.card.textContent).toContain('未保存');
   expect(must<HTMLInputElement>(none.card, 'input[type="url"]').value).toBe('');
   expect(
     must<HTMLInputElement>(none.card, 'input[type="checkbox"]').checked
@@ -83,7 +83,7 @@ it('settings browserless: shows delete-token and clear buttons only when they ap
       residentialProxy: true,
     },
   });
-  expect(tokenless.card.textContent).toContain('Browserless：已保存');
+  expect(tokenless.card.textContent).toContain('已保存');
   expect(
     must<HTMLInputElement>(tokenless.card, 'input[type="checkbox"]').checked
   ).toBe(true);
@@ -110,7 +110,7 @@ it('settings browserless: saves the typed URL, token and proxy flag', async () =
   expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(
     browserlessUrl
   );
-  expect(card.textContent).toContain('Browserless：已保存');
+  expect(card.textContent).toContain('已保存');
   expect(buttonTexts(card)).toEqual([DELETE_TOKEN, CLEAR, SAVE]);
   expect(toastMessage()).toBe('Browserless 设置已保存');
 });
@@ -128,7 +128,7 @@ it('settings browserless: deletes only the token, without confirmation', async (
   expect(deleteBrowserless).not.toHaveBeenCalled();
   expect(confirm).not.toHaveBeenCalled();
   expect(buttonTexts(card)).toEqual([CLEAR, SAVE]);
-  expect(card.textContent).toContain('Browserless：已保存');
+  expect(card.textContent).toContain('已保存');
   expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe(
     browserlessUrl
   );
@@ -149,13 +149,13 @@ it('settings browserless: clears the settings only after confirmation', async ()
   expect(confirm.mock.calls[0]?.[0]).toContain('清除 Browserless 设置？');
   expect(deleteBrowserless).not.toHaveBeenCalled();
   expect(deleteBrowserlessToken).not.toHaveBeenCalled();
-  expect(card.textContent).toContain('Browserless：已保存');
+  expect(card.textContent).toContain('已保存');
 
   click(findButton(card, CLEAR));
   await settle(4);
   expect(deleteBrowserless).toHaveBeenCalledExactlyOnceWith();
   expect(deleteBrowserlessToken).not.toHaveBeenCalled();
-  expect(card.textContent).toContain('Browserless：未保存');
+  expect(card.textContent).toContain('未保存');
   expect(must<HTMLInputElement>(card, 'input[type="url"]').value).toBe('');
   expect(must<HTMLInputElement>(card, 'input[type="checkbox"]').checked).toBe(
     false

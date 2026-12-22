@@ -20,6 +20,7 @@ test('SP-BOOKMARK: import skips duplicates, reports failures and exports read st
   expect(response.ok()).toBe(true);
 
   await page.goto('/settings');
+  await page.getByRole('button', { name: '文章与订阅' }).click();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '导入书签' }).click();
   await (await chooser).setFiles({

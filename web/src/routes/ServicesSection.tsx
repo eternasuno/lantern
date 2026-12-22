@@ -1,4 +1,5 @@
 import type { JSX } from '@solidjs/web';
+import { Show } from 'solid-js';
 import type { SMTPSecurity } from '../api';
 import { t } from '../i18n';
 import {
@@ -9,18 +10,16 @@ import {
   removeSmtpPassword,
   saveBrowserless,
   saveSmtp,
-  savingAction,
   settings,
 } from '../state';
 import {
   Input,
   Select,
   SettingsGroup,
-  SettingsRow,
   SettingsToggleRow,
   StatusBadge,
 } from '../ui';
-import { ServiceFooter } from './ServiceFooter';
+import { RemoveButton, SaveActions } from './SaveActions';
 import {
   controlsDisabled,
   type SettingsDraftProps,
@@ -69,21 +68,27 @@ function BrowserlessProxyRow(props: SettingsDraftProps): JSX.Element {
   );
 }
 
-function BrowserlessFooter(
-  props: Pick<SettingsDraftProps, 'setDrafts'>
-): JSX.Element {
+function BrowserlessFooter(props: SettingsDraftProps): JSX.Element {
   return (
-    <ServiceFooter
-      secretConfigured={settings()?.browserless?.tokenConfigured}
-      serviceConfigured={isBrowserlessConfigured()}
-      removeSecretLabel={t('settings.deleteBrowserlessToken')}
-      clearLabel={t('settings.clearBrowserless')}
-      confirmLabel={t('settings.clearBrowserlessConfirm')}
-      saveLabel={t('settings.saveBrowserless')}
-      onRemoveSecret={() => void removeBrowserlessToken(props.setDrafts)}
-      onClear={() => void removeBrowserless(props.setDrafts)}
-      pending={savingAction() === 'browserless'}
-    />
+    <>
+      <Show when={isBrowserlessConfigured()}>
+        <RemoveButton
+          class="mr-auto"
+          label={t('settings.clearBrowserless')}
+          onClick={() => {
+            if (window.confirm(t('settings.clearBrowserlessConfirm'))) {
+              void removeBrowserless(props.setDrafts);
+            }
+          }}
+        />
+      </Show>
+      <SaveActions
+        group="browserless"
+        label={t('settings.saveBrowserless')}
+        drafts={props.drafts}
+        setDrafts={props.setDrafts}
+      />
+    </>
   );
 }
 
@@ -97,34 +102,44 @@ function BrowserlessCard(props: SettingsDraftProps): JSX.Element {
     >
       <SettingsGroup
         title={t('settings.browserlessHeading')}
+        description={t('settings.browserlessHint')}
         aside={
           <StatusBadge on={isBrowserlessConfigured()}>
-            {t('settings.browserlessStatus', {
-              status: statusText(isBrowserlessConfigured()),
-            })}
+            {statusText(isBrowserlessConfigured())}
           </StatusBadge>
         }
-        footer={<BrowserlessFooter setDrafts={props.setDrafts} />}
+        footer={
+          <BrowserlessFooter
+            drafts={props.drafts}
+            setDrafts={props.setDrafts}
+          />
+        }
       >
-        <SettingsRow description={t('settings.browserlessHint')} />
-        <SettingsRow stacked>
-          <Input
-            type="url"
-            required
-            label={t('settings.browserlessUrlLabel')}
-            placeholder={t('settings.browserlessUrlPlaceholder')}
-            {...bindDraftInput(props, 'browserlessUrl')}
-          />
-        </SettingsRow>
-        <SettingsRow stacked>
-          <Input
-            type="password"
-            autocomplete="new-password"
-            label={t('settings.browserlessTokenLabel')}
-            placeholder={t('settings.browserlessTokenPlaceholder')}
-            {...bindDraftInput(props, 'browserlessToken')}
-          />
-        </SettingsRow>
+        <Input
+          layout="row"
+          type="url"
+          required
+          label={t('settings.browserlessUrlLabel')}
+          placeholder={t('settings.browserlessUrlPlaceholder')}
+          {...bindDraftInput(props, 'browserlessUrl')}
+        />
+        <Input
+          layout="row"
+          type="password"
+          autocomplete="new-password"
+          label={t('settings.browserlessTokenLabel')}
+          placeholder={t('settings.browserlessTokenPlaceholder')}
+          action={
+            <Show when={settings()?.browserless?.tokenConfigured}>
+              <RemoveButton
+                class="self-start"
+                label={t('settings.deleteBrowserlessToken')}
+                onClick={() => void removeBrowserlessToken(props.setDrafts)}
+              />
+            </Show>
+          }
+          {...bindDraftInput(props, 'browserlessToken')}
+        />
         <BrowserlessProxyRow
           drafts={props.drafts}
           setDrafts={props.setDrafts}
@@ -138,17 +153,19 @@ function SmtpServerFields(props: SettingsDraftProps): JSX.Element {
   return (
     <>
       <Input
+        layout="row"
         type="text"
         required
         label={t('settings.smtpHostLabel')}
         {...bindDraftInput(props, 'smtpHost')}
       />
       <Input
+        layout="row"
         type="number"
         required
         min={1}
         max={65535}
-        class="tabular-nums"
+        class="max-w-28 tabular-nums"
         label={t('settings.smtpPortLabel')}
         value={props.drafts.smtpPort === 0 ? '' : String(props.drafts.smtpPort)}
         disabled={controlsDisabled()}
@@ -158,20 +175,9 @@ function SmtpServerFields(props: SettingsDraftProps): JSX.Element {
           props.setDrafts((draft) => ({ ...draft, smtpPort }));
         }}
       />
-    </>
-  );
-}
-
-function SmtpSenderFields(props: SettingsDraftProps): JSX.Element {
-  return (
-    <>
-      <Input
-        type="email"
-        required
-        label={t('settings.smtpSenderEmailLabel')}
-        {...bindDraftInput(props, 'smtpSenderEmail')}
-      />
       <Select
+        layout="row"
+        class="max-w-48"
         label={t('settings.smtpSecurityLabel')}
         value={props.drafts.smtpSecurity}
         disabled={controlsDisabled()}
@@ -187,16 +193,25 @@ function SmtpSenderFields(props: SettingsDraftProps): JSX.Element {
   );
 }
 
-function SmtpCredentialFields(props: SettingsDraftProps): JSX.Element {
+function SmtpAccountFields(props: SettingsDraftProps): JSX.Element {
   return (
     <>
       <Input
+        layout="row"
+        type="email"
+        required
+        label={t('settings.smtpSenderEmailLabel')}
+        {...bindDraftInput(props, 'smtpSenderEmail')}
+      />
+      <Input
+        layout="row"
         type="text"
         autocomplete="off"
         label={t('settings.smtpUserLabel')}
         {...bindDraftInput(props, 'smtpUser')}
       />
       <Input
+        layout="row"
         type="password"
         autocomplete="new-password"
         label={t('settings.smtpPasswordLabel')}
@@ -204,29 +219,45 @@ function SmtpCredentialFields(props: SettingsDraftProps): JSX.Element {
         hint={t('settings.smtpPasswordStatus', {
           status: statusText(settings()?.smtp?.passwordConfigured),
         })}
+        action={
+          <Show when={settings()?.smtp?.passwordConfigured}>
+            <RemoveButton
+              class="self-start"
+              label={t('settings.deleteSmtpPassword')}
+              onClick={() => void removeSmtpPassword(props.setDrafts)}
+            />
+          </Show>
+        }
         {...bindDraftInput(props, 'smtpPassword')}
       />
     </>
   );
 }
 
-function SmtpFooter(props: Pick<SettingsDraftProps, 'setDrafts'>): JSX.Element {
+function SmtpFooter(props: SettingsDraftProps): JSX.Element {
   return (
-    <ServiceFooter
-      secretConfigured={settings()?.smtp?.passwordConfigured}
-      serviceConfigured={isSmtpConfigured()}
-      removeSecretLabel={t('settings.deleteSmtpPassword')}
-      clearLabel={t('settings.clearSmtp')}
-      confirmLabel={t('settings.clearSmtpConfirm')}
-      saveLabel={t('settings.saveSmtp')}
-      onRemoveSecret={() => void removeSmtpPassword(props.setDrafts)}
-      onClear={() => void removeSmtp(props.setDrafts)}
-      pending={savingAction() === 'smtp'}
-    />
+    <>
+      <Show when={isSmtpConfigured()}>
+        <RemoveButton
+          class="mr-auto"
+          label={t('settings.clearSmtp')}
+          onClick={() => {
+            if (window.confirm(t('settings.clearSmtpConfirm'))) {
+              void removeSmtp(props.setDrafts);
+            }
+          }}
+        />
+      </Show>
+      <SaveActions
+        group="smtp"
+        label={t('settings.saveSmtp')}
+        drafts={props.drafts}
+        setDrafts={props.setDrafts}
+      />
+    </>
   );
 }
 
-/** Two columns on wide screens: server + port, sender + security, user + password. */
 function SmtpCard(props: SettingsDraftProps): JSX.Element {
   return (
     <form
@@ -239,48 +270,26 @@ function SmtpCard(props: SettingsDraftProps): JSX.Element {
         title={t('settings.smtpHeading')}
         aside={
           <StatusBadge on={isSmtpConfigured()}>
-            {t('settings.smtpStatus', {
-              status: statusText(isSmtpConfigured()),
-            })}
+            {statusText(isSmtpConfigured())}
           </StatusBadge>
         }
-        footer={<SmtpFooter setDrafts={props.setDrafts} />}
+        footer={
+          <SmtpFooter drafts={props.drafts} setDrafts={props.setDrafts} />
+        }
       >
-        <SettingsRow stacked>
-          <div class="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
-            <SmtpServerFields
-              drafts={props.drafts}
-              setDrafts={props.setDrafts}
-            />
-          </div>
-        </SettingsRow>
-        <SettingsRow stacked>
-          <div class="grid items-start gap-4 sm:grid-cols-2">
-            <SmtpSenderFields
-              drafts={props.drafts}
-              setDrafts={props.setDrafts}
-            />
-          </div>
-        </SettingsRow>
-        <SettingsRow stacked>
-          <div class="grid items-start gap-4 sm:grid-cols-2">
-            <SmtpCredentialFields
-              drafts={props.drafts}
-              setDrafts={props.setDrafts}
-            />
-          </div>
-        </SettingsRow>
+        <SmtpServerFields drafts={props.drafts} setDrafts={props.setDrafts} />
+        <SmtpAccountFields drafts={props.drafts} setDrafts={props.setDrafts} />
       </SettingsGroup>
     </form>
   );
 }
 
-/** `settings.md:21-24`: independent external services (Browserless fallback, SMTP). */
+/** `SET-SVC-1`: independent external services (Browserless fallback, SMTP). */
 export function ServicesSection(props: SettingsDraftProps): JSX.Element {
   return (
-    <div class="flex flex-col gap-6">
+    <>
       <BrowserlessCard drafts={props.drafts} setDrafts={props.setDrafts} />
       <SmtpCard drafts={props.drafts} setDrafts={props.setDrafts} />
-    </div>
+    </>
   );
 }

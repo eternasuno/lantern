@@ -15,12 +15,12 @@ function LoginBrand(): JSX.Element {
   return (
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-3">
-        <Icon name="rss" size={30} strokeWidth={2.25} class="text-brand" />
+        <Icon name="lantern" size={36} strokeWidth={1.5} class="text-primary" />
         <div class="flex flex-col">
           <p class="text-xl font-semibold text-base-content">
             {t('common.brand')}
           </p>
-          <p class="text-xs text-base-content/60">{t('auth.productLabel')}</p>
+          <p class="text-xs text-base-content/70">{t('auth.productLabel')}</p>
         </div>
       </div>
       <Button
@@ -170,11 +170,11 @@ function LoginSkeleton(): JSX.Element {
     <div
       role="status"
       aria-label={t('common.checkingSession')}
-      class="flex min-h-dvh items-center justify-center bg-base-100 p-4"
+      class="flex min-h-dvh items-center justify-center p-4"
     >
       <div
         aria-hidden="true"
-        class="w-full max-w-sm rounded-box border border-base-300 bg-base-200/50 shadow-2xl"
+        class="w-full max-w-sm rounded-box border border-base-300 bg-base-100"
       >
         <div class="flex flex-col gap-6 p-7">
           <div class="flex items-center gap-3">
@@ -201,8 +201,8 @@ function LoginCard(props: {
   login: ReturnType<typeof useLoginSubmit>;
 }): JSX.Element {
   return (
-    <div class="flex min-h-dvh items-center justify-center bg-base-100 p-4">
-      <div class="card w-full max-w-sm rounded-box border border-base-300 bg-base-200/50 shadow-2xl">
+    <div class="flex min-h-dvh items-center justify-center p-4">
+      <div class="card w-full max-w-sm rounded-box border border-base-300 bg-base-100">
         <div class="card-body gap-6 p-7">
           <LoginBrand />
           <h1 class="sr-only">{t('auth.title')}</h1>

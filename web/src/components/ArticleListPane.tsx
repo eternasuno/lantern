@@ -115,7 +115,7 @@ export function ArticleListPane(props: ArticleListPaneProps): JSX.Element {
 
   return (
     <section
-      class="flex h-full min-h-0 flex-col border-base-300 md:border-r"
+      class="flex h-full min-h-0 flex-col md:pt-2"
       aria-label={scopeTitle(props.scope)}
     >
       <ArticleListHeader

@@ -8,7 +8,11 @@ import { flush, type StoreSetter } from 'solid-js';
 import type { Settings } from '../api';
 import { settingsApi } from '../api';
 import { sessionGeneration } from './session';
-import type { SettingsDrafts, SettingsSection } from './settings-store';
+import type {
+  DraftGroup,
+  SettingsDrafts,
+  SettingsSection,
+} from './settings-store';
 import {
   browserlessDraftsOf,
   commitServiceCall,
@@ -24,7 +28,11 @@ import {
   smtpDraftsOf,
 } from './settings-store';
 
-export type { SettingsDrafts, SettingsSection } from './settings-store';
+export type {
+  DraftGroup,
+  SettingsDrafts,
+  SettingsSection,
+} from './settings-store';
 export {
   draftsFromSettings,
   kindleRunning,
@@ -34,35 +42,31 @@ export {
   settings,
 } from './settings-store';
 
-const sectionDraftPatch = (
-  section: Exclude<SettingsSection, 'api'>,
+const groupDraftPatch = (
+  group: DraftGroup,
   loaded: Settings
 ): Partial<SettingsDrafts> => {
-  switch (section) {
-    case 'articles':
+  switch (group) {
+    case 'retention':
       return { retention: String(loaded.retention) };
     case 'kindle':
       return kindleDraftsOf(loaded.kindle);
-    case 'services':
-      return {
-        ...browserlessDraftsOf(loaded.browserless),
-        ...smtpDraftsOf(loaded.smtp),
-      };
+    case 'browserless':
+      return browserlessDraftsOf(loaded.browserless);
+    case 'smtp':
+      return smtpDraftsOf(loaded.smtp);
   }
 };
 
-/**
- * `settings.md:25`: discards an unsaved section draft, restoring it from the saved settings before
- * the user switches sections.
- */
-export const resetSectionDraft = (
-  section: SettingsSection,
-  setDrafts: StoreSetter<SettingsDrafts>,
-  loaded: Settings | null
+/** `放弃修改`: restores one group's drafts from the saved settings. */
+export const resetGroupDraft = (
+  group: DraftGroup,
+  setDrafts: StoreSetter<SettingsDrafts>
 ): void => {
-  if (loaded === null || section === 'api') return;
+  const loaded = settings();
+  if (loaded === null) return;
 
-  const patch = sectionDraftPatch(section, loaded);
+  const patch = groupDraftPatch(group, loaded);
   setDrafts((draft) => ({ ...draft, ...patch }));
   flush();
 };
@@ -118,24 +122,40 @@ const kindleDirty = (
   );
 };
 
-/** `settings.md:25`: unsaved changes guard section switches and leaving `/settings`. */
-export const isSectionDirty = (
-  section: SettingsSection,
+export const isGroupDirty = (
+  group: DraftGroup,
   drafts: SettingsDrafts
 ): boolean => {
   const loaded = settings();
   if (loaded === null) return false;
 
-  switch (section) {
-    case 'articles':
+  switch (group) {
+    case 'retention':
       return parseRetentionDraft(drafts.retention) !== loaded.retention;
     case 'kindle':
       return kindleDirty(drafts, loaded.kindle);
+    case 'browserless':
+      return browserlessDirty(drafts, loaded.browserless);
+    case 'smtp':
+      return smtpDirty(drafts, loaded.smtp);
+  }
+};
+
+/** Unsaved changes mark the section in the navigation and guard leaving `/settings`. */
+export const isSectionDirty = (
+  section: SettingsSection,
+  drafts: SettingsDrafts
+): boolean => {
+  switch (section) {
+    case 'articles':
+      return isGroupDirty('retention', drafts);
+    case 'kindle':
+      return isGroupDirty('kindle', drafts);
     case 'services':
       return (
-        browserlessDirty(drafts, loaded.browserless) ||
-        smtpDirty(drafts, loaded.smtp)
+        isGroupDirty('browserless', drafts) || isGroupDirty('smtp', drafts)
       );
+    case 'appearance':
     case 'api':
       return false;
   }

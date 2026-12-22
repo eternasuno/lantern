@@ -27,9 +27,9 @@ interface ReaderViewProps {
 }
 
 const LINE_WIDTH_CLASSES: Record<ReaderLineWidth, string> = {
-  narrow: 'max-w-3xl px-7 sm:px-6',
-  medium: 'max-w-5xl px-7 sm:px-6 lg:px-8',
-  wide: 'max-w-none px-7 sm:px-6 lg:px-10',
+  narrow: 'max-w-2xl px-5 sm:px-6',
+  medium: 'max-w-3xl px-5 sm:px-6',
+  wide: 'max-w-5xl px-5 sm:px-6 lg:px-8',
 };
 
 const SKELETON_PARAGRAPHS = [
@@ -48,7 +48,7 @@ export function ReaderSkeleton(props: { label: string }): JSX.Element {
     >
       <div
         aria-hidden="true"
-        class="flex min-h-13 items-center gap-1 border-b border-base-300 px-2 py-1.5"
+        class="flex min-h-13 items-center gap-1 px-2 py-1.5"
       >
         <div class="skeleton size-8 rounded-field" />
         <div class="skeleton size-8 rounded-field" />
@@ -60,7 +60,7 @@ export function ReaderSkeleton(props: { label: string }): JSX.Element {
       <div
         aria-hidden="true"
         class={[
-          'mx-auto flex w-full flex-col gap-4 py-5',
+          'mx-auto flex w-full flex-col gap-4 py-5 lg:pt-8',
           LINE_WIDTH_CLASSES[readerAppearance().lineWidth],
         ]}
       >
@@ -215,7 +215,7 @@ function ReaderGestureArticle(props: {
           <article
             data-article-id={articleId}
             class={[
-              'mx-auto flex w-full flex-1 flex-col gap-4 py-5',
+              'mx-auto flex w-full flex-1 flex-col gap-4 py-5 lg:pt-8',
               LINE_WIDTH_CLASSES[readerAppearance().lineWidth],
               {
                 'transition-transform duration-200 ease-standard':

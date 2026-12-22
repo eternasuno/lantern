@@ -15,12 +15,14 @@ export {
   MenuItem,
   MenuRadio,
 } from './Menu';
+export { SegmentedControl } from './SegmentedControl';
 export {
   SettingsGroup,
   SettingsRow,
   SettingsToggleRow,
   StatusBadge,
 } from './SettingsGroup';
+export { SHEET_CLASSES, SHEET_FRAME_CLASSES } from './sheet';
 export {
   currentToast,
   dismissToast,

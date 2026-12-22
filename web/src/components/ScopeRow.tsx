@@ -35,7 +35,11 @@ export function ScopeRow(props: ScopeRowProps): JSX.Element {
         aria-current={props.active ? 'page' : undefined}
         onClick={props.onSelect}
       >
-        <Icon name={props.icon} size={16} class="opacity-70" />
+        <Icon
+          name={props.icon}
+          size={16}
+          class={props.active ? 'text-primary' : 'opacity-70'}
+        />
         <span class="flex-1 truncate">{props.label}</span>
       </button>
       <SidebarRowEnd count={props.count} marking={isMarkingScope(props.scope)}>

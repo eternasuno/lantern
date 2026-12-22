@@ -1,46 +1,41 @@
 import type { JSX } from '@solidjs/web';
-import { createUniqueId } from 'solid-js';
 import { feedsApi } from '../api';
 import { t } from '../i18n';
-import { parseRetentionDraft, saveRetention, savingAction } from '../state';
+import { parseRetentionDraft, saveRetention } from '../state';
 import { Button, Input, SettingsGroup, SettingsRow } from '../ui';
 import { BookmarksGroup } from './BookmarksGroup';
 import { useOpmlImport } from './importOpml';
+import { SaveActions } from './SaveActions';
 import { controlsDisabled, type SettingsDraftProps } from './settingsHelpers';
 
 function RetentionGroup(props: SettingsDraftProps): JSX.Element {
-  const inputId = createUniqueId();
-
   return (
-    <SettingsGroup
-      title={t('settings.retentionHeading')}
-      footer={
-        <Button
-          variant="primary"
-          size="sm"
-          loading={savingAction() === 'retention'}
-          disabled={
-            controlsDisabled() ||
-            parseRetentionDraft(props.drafts.retention) === undefined
-          }
-          onClick={() => void saveRetention(props.drafts.retention)}
-        >
-          {t('settings.saveArticles')}
-        </Button>
-      }
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void saveRetention(props.drafts.retention);
+      }}
     >
-      <SettingsRow
-        label={t('settings.retentionLabel')}
-        labelFor={inputId}
-        description={t('settings.retentionHint')}
+      <SettingsGroup
+        title={t('settings.retentionHeading')}
+        footer={
+          <SaveActions
+            group="retention"
+            label={t('settings.saveArticles')}
+            invalid={parseRetentionDraft(props.drafts.retention) === undefined}
+            drafts={props.drafts}
+            setDrafts={props.setDrafts}
+          />
+        }
       >
         <Input
-          id={inputId}
+          layout="row"
+          label={t('settings.retentionLabel')}
+          hint={t('settings.retentionHint')}
           name="retention"
           type="text"
           inputmode="numeric"
-          containerClass="sm:w-28"
-          class="tabular-nums"
+          class="max-w-28 tabular-nums"
           value={props.drafts.retention}
           disabled={controlsDisabled()}
           onInput={(event) => {
@@ -50,8 +45,8 @@ function RetentionGroup(props: SettingsDraftProps): JSX.Element {
             });
           }}
         />
-      </SettingsRow>
-    </SettingsGroup>
+      </SettingsGroup>
+    </form>
   );
 }
 
@@ -88,10 +83,10 @@ function OpmlGroup(): JSX.Element {
 /** `settings.md:18`: articles & subscriptions: retention, OPML, and bookmark import/export. */
 export function ArticlesSection(props: SettingsDraftProps): JSX.Element {
   return (
-    <div class="flex flex-col gap-6">
+    <>
       <RetentionGroup drafts={props.drafts} setDrafts={props.setDrafts} />
       <OpmlGroup />
       <BookmarksGroup />
-    </div>
+    </>
   );
 }

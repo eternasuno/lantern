@@ -49,7 +49,7 @@ type SidebarFeed = ReturnType<typeof feeds>[number];
 
 function FeedGroupLabel(props: { feed: SidebarFeed }): JSX.Element {
   return (
-    <div class="flex h-8 items-center gap-1.5 px-3 pt-2 text-xs font-semibold text-base-content/50">
+    <div class="flex h-8 items-center gap-1.5 px-3 pt-2 text-xs font-semibold text-base-content/70">
       <SiteIcon
         srcs={feedIconCandidates(props.feed)}
         fallback="rss"

@@ -149,7 +149,7 @@ describe('library row publish time', () => {
     const { container } = harness.mountApp('/later');
     await vi.advanceTimersByTimeAsync(10);
     const scroller = container.querySelector<HTMLDivElement>(
-      'div.overflow-y-auto.overscroll-contain'
+      '[data-panel="list"] .overflow-y-auto'
     );
     if (scroller === null) throw new Error('Missing article scroller');
 

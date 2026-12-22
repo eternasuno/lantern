@@ -78,10 +78,8 @@ it('settings: renders Kindle history and guards edits', async () => {
   expect(inputValue(container, 'input[name="retention"]')).toBe('50');
   typeInto(container, 'input[name="retention"]', '25');
   harness.modules.solid.flush();
-  tab(container, 1, 'Kindle');
-  expect(confirm.mock.calls[0]?.[0]).toContain('当前分区有未保存的修改');
   click(btn(container, '返回阅读器'));
-  expect(confirm.mock.calls[1]?.[0]).toContain('有未保存的修改');
+  expect(confirm.mock.calls[0]?.[0]).toContain('有未保存的修改');
   expect(history.get()).toBe('/settings');
 });
 
@@ -106,7 +104,7 @@ const MINUTE_STEPS = Array.from({ length: 12 }, (_, i) =>
 
 const mountKindle = async (settings = settingsWithBrowserless) => {
   const { container } = await mountSettings(settings);
-  const kindle = tab(container, 1, 'Kindle');
+  const kindle = tab(container, 2, 'Kindle');
 
   return {
     kindle,
@@ -218,23 +216,16 @@ it('settings kindle: shows the saved schedule and keeps an unlisted saved timezo
   expect(zone.selectedOptions[0]?.textContent).toBe('Legacy/Zone');
 });
 
-it('settings sections: a declined switch keeps the draft and a confirmed switch discards it', async () => {
-  const confirm = confirmPair();
-  const { container } = await mountSettings();
-  const listSends = vi.mocked(harness.api.kindleApi.listSends);
-  const initialCalls = listSends.mock.calls.length;
-  typeInto(container, 'input[name="retention"]', '25');
-  harness.modules.solid.flush();
-  tab(container, 1, 'Kindle');
-  await settle(2);
-  expect(listSends).toHaveBeenCalledTimes(initialCalls);
-  expect(confirm).toHaveBeenCalledTimes(1);
-  expect(currentTab(container)).toContain('文章与订阅');
-  expect(inputValue(container, 'input[name="retention"]')).toBe('25');
-  tab(container, 1, 'Kindle');
-  expect(confirm).toHaveBeenCalledTimes(2);
-  expect(currentTab(container)).toContain('Kindle');
-  expect(inputValue(container, 'input[name="retention"]')).toBe('50');
+it('settings kindle: a schedule without a known next time is not shown as off', async () => {
+  const { kindle } = await mountKindle({
+    ...settingsWithBrowserless,
+    kindle: {
+      ...kindleSettings,
+      schedule: { hour: 6, minute: 5, timezone: 'Asia/Shanghai' },
+    },
+  });
+  expect(kindle.textContent).toContain('已开启定时发送');
+  expect(kindle.textContent).not.toContain('未开启定时发送');
 });
 
 it('locks delivery on a second visit until cached SMTP settings refresh', async () => {
@@ -245,7 +236,7 @@ it('locks delivery on a second visit until cached SMTP settings refresh', async 
   vi.mocked(harness.api.settingsApi.get).mockReturnValue(pending.promise);
   const { container } = mountApp('/settings');
   await settle(4);
-  const kindle = tab(container, 1, 'Kindle');
+  const kindle = tab(container, 2, 'Kindle');
   const delivery = must<HTMLFieldSetElement>(kindle, 'fieldset');
   expect(delivery.disabled).toBe(true);
   pending.resolve(settingsWithBrowserless);
@@ -263,7 +254,7 @@ it('settings kindle: guards on SMTP and disables send while running', async () =
     ...settingsWithBrowserless,
     smtp: undefined,
   });
-  const k = tab(ns.container, 1, 'Kindle');
+  const k = tab(ns.container, 2, 'Kindle');
   expect(must<HTMLFieldSetElement>(k, 'fieldset').disabled).toBe(true);
   expect(k.textContent).toContain('需要先在「外部服务」中配置 SMTP');
   expect(btn(k, '立即发送').disabled).toBe(true);
@@ -277,10 +268,10 @@ it('settings services: renders 2 cards and deletes SMTP only after confirmation'
   const deleteSmtp = vi.mocked(harness.api.settingsApi.deleteSmtp);
   deleteSmtp.mockResolvedValue(undefined);
   const { container } = await mountSettings();
-  const svc = tab(container, 2, '外部服务');
+  const svc = tab(container, 3, '外部服务');
   expect(svc.querySelectorAll('form')).toHaveLength(2);
-  expect(svc.textContent).toContain('Browserless：已保存');
-  expect(svc.textContent).toContain('SMTP：已保存');
+  expect(svc.textContent).toContain('Browserless已保存');
+  expect(svc.textContent).toContain('SMTP 邮件服务已保存');
   click(btn(svc, '清除 SMTP 设置'));
   await settle(2);
   expect(confirm.mock.calls[0]?.[0]).toContain('清除 SMTP 设置？');

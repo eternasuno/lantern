@@ -38,7 +38,7 @@ const THEMES: ReadonlyArray<ReaderTheme> = ['auto', 'light', 'dark'];
 export const DEFAULT_APPEARANCE: ReaderAppearance = {
   fontSize: 'md',
   fontFamily: 'sans',
-  lineWidth: 'wide',
+  lineWidth: 'medium',
   lineHeight: 'medium',
 };
 

@@ -208,7 +208,7 @@ it('exposes folder collapse label with aria-controls, failure title, and OPML me
 });
 
 it('opens the shared view options panel from the app menu', () => {
-  const container = mount(() => <SidebarBrand onNavigate={vi.fn()} />);
+  const container = mount(() => <SidebarBrand />);
   clickAria(container, '应用菜单');
   expect(container.textContent).not.toContain('主题');
   clickButton(container, '视图选项');
@@ -225,7 +225,7 @@ it('renders a single role="alert" on sign-out failure', async () => {
   vi.mocked(authApi.logout).mockRejectedValueOnce(
     new ApiError('RequestFailed', 500)
   );
-  const container = mount(() => <SidebarBrand onNavigate={vi.fn()} />);
+  const container = mount(() => <SidebarBrand />);
   clickAria(container, '应用菜单');
   clickButton(container, '退出登录');
   await new Promise((resolve) => setTimeout(resolve, 0));

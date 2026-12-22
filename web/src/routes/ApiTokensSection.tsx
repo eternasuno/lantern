@@ -27,10 +27,10 @@ function TokenRow(props: { token: ApiToken }): JSX.Element {
   };
 
   return (
-    <div class="flex items-center justify-between gap-3 px-4 py-3.5">
+    <div class="flex items-center justify-between gap-3 py-3">
       <div class="min-w-0">
         <p class="wrap-anywhere text-sm font-medium">{props.token.name}</p>
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-base-content/70">
           {t('apiTokens.createdAt', {
             date: formatCreatedAt(props.token.createdAt),
           })}
@@ -74,7 +74,7 @@ function TokenFooter(props: {
   return (
     <>
       <Show when={atLimit()}>
-        <p id={hintId} class="mr-auto text-xs text-base-content/60">
+        <p id={hintId} class="mr-auto text-xs text-base-content/70">
           {t('apiTokens.limitHint')}
         </p>
       </Show>
@@ -95,9 +95,12 @@ function ApiUsage(): JSX.Element {
   const example = `curl -X POST ${window.location.origin}/external/api/saved-pages -H 'Authorization: Bearer <Token>' -H 'Content-Type: application/json' -d '{"url":"https://example.com/post"}'`;
 
   return (
-    <SettingsGroup title={t('apiTokens.usageHeading')}>
-      <SettingsRow stacked description={t('apiTokens.usageHint')}>
-        <pre class="overflow-x-auto rounded-field bg-base-300 p-3 font-mono text-xs">
+    <SettingsGroup
+      title={t('apiTokens.usageHeading')}
+      description={t('apiTokens.usageHint')}
+    >
+      <SettingsRow stacked>
+        <pre class="overflow-x-auto rounded-field bg-base-200 p-3 font-mono text-xs">
           <code>{example}</code>
         </pre>
       </SettingsRow>
@@ -114,13 +117,14 @@ export function ApiTokensSection(): JSX.Element {
   );
 
   return (
-    <div class="flex flex-col gap-6">
+    <>
       <SettingsGroup
         title={t('apiTokens.heading')}
+        description={t('apiTokens.hint')}
         aside={
           <Show when={apiTokens()}>
             {(tokens) => (
-              <span class="text-xs tabular-nums opacity-60">
+              <span class="text-xs tabular-nums opacity-70">
                 {t('apiTokens.count', { count: tokens().length })}
               </span>
             )}
@@ -128,7 +132,6 @@ export function ApiTokensSection(): JSX.Element {
         }
         footer={<TokenFooter onOpen={setOpener} />}
       >
-        <SettingsRow description={t('apiTokens.hint')} />
         <TokenRows />
       </SettingsGroup>
       <ApiUsage />
@@ -140,6 +143,6 @@ export function ApiTokensSection(): JSX.Element {
           />
         )}
       </Show>
-    </div>
+    </>
   );
 }

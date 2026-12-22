@@ -20,7 +20,7 @@ import { FeedFailureMenu } from './FeedFailureMenu';
 import { ScopeActionMenu } from './ScopeActionMenu';
 import { MarkingIndicator } from './SidebarRowEnd';
 
-const COUNT_CLASSES = 'text-sm font-normal tabular-nums text-base-content/50';
+const COUNT_CLASSES = 'text-sm font-normal tabular-nums text-base-content/70';
 
 interface ArticleListHeaderProps {
   scope: LibraryScope;
@@ -69,7 +69,7 @@ function ArticleListHeading(props: {
 }): JSX.Element {
   return (
     <div class="flex min-w-0 flex-1 items-center gap-2 pl-2 max-md:pl-0">
-      <h2 class="flex min-w-0 items-center gap-2 text-base font-semibold">
+      <h2 class="flex min-w-0 items-center gap-2 text-lg font-semibold">
         <span class="truncate">{scopeTitle(props.scope)}</span>
         <span class={COUNT_CLASSES}>{scopeUnreadCount(props.scope)}</span>
       </h2>
@@ -79,7 +79,7 @@ function ArticleListHeading(props: {
         )}
       </Show>
       <Show when={isMarkingScope(props.scope)}>
-        <MarkingIndicator class="shrink-0 text-base-content/60" />
+        <MarkingIndicator class="shrink-0 text-base-content/70" />
       </Show>
     </div>
   );
@@ -95,8 +95,8 @@ function UnreadToggleButton(props: {
       class={[
         'mr-1 gap-1.5 rounded-full border px-3 font-medium max-md:h-10',
         props.unreadOnly
-          ? 'border-primary/40 bg-primary/15 text-primary hover:bg-primary/20'
-          : 'border-base-content/20 text-base-content/70',
+          ? 'border-primary/80 bg-base-100 text-primary hover:bg-base-100'
+          : 'border-base-content/40 text-base-content/80',
       ].join(' ')}
       aria-pressed={props.unreadOnly ? 'true' : 'false'}
       aria-label={t('library.unreadOnly')}
@@ -118,7 +118,7 @@ function UnreadToggleButton(props: {
 /** `LIB-COUNT-1`: scope title, unread count, and the list-level tools. */
 export function ArticleListHeader(props: ArticleListHeaderProps): JSX.Element {
   return (
-    <header class="flex min-h-13 items-center gap-1 border-b border-base-300 px-2 py-1.5">
+    <header class="flex min-h-13 items-center gap-1 px-2 py-1.5">
       <Button
         ref={props.navToggleRef}
         variant="icon"

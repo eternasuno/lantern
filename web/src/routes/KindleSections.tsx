@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { KindleLanguage, KindleSendRecord } from '../api';
-import { t } from '../i18n';
+import { formatDateTime, t } from '../i18n';
 import {
   browserTimezone,
   canSendToKindle,
@@ -12,7 +12,7 @@ import {
   kindleSending,
   kindleSends,
   saveKindle,
-  savingAction,
+  settings,
   triggerKindleSend,
 } from '../state';
 import {
@@ -24,6 +24,7 @@ import {
   SettingsRow,
   SettingsToggleRow,
 } from '../ui';
+import { SaveActions } from './SaveActions';
 import {
   formatTimestamp,
   HOUR_OPTIONS,
@@ -100,39 +101,42 @@ function TimezoneSelect(
   );
 
   return (
-    <div class="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
-      <Select
-        label={t('kindle.timezoneLabel')}
-        value={props.drafts.timezone}
-        disabled={props.disabled}
-        onChange={(event) => {
-          const timezone = event.currentTarget.value;
-          props.setDrafts((draft) => ({ ...draft, timezone }));
-        }}
-      >
-        <ZoneOptions
-          label={t('kindle.timezoneGroupCurrent')}
-          options={groups().current}
-        />
-        <ZoneOptions
-          label={t('kindle.timezoneGroupCommon')}
-          options={groups().common}
-        />
-        <ZoneOptions
-          label={t('kindle.timezoneGroupOthers')}
-          options={groups().others}
-        />
-      </Select>
-      <button
-        type="button"
-        class="link link-hover self-start text-xs text-base-content/60 disabled:pointer-events-none disabled:opacity-50"
-        disabled={props.disabled}
-        aria-pressed={showAll() ? 'true' : 'false'}
-        onClick={() => setShowAll((value) => !value)}
-      >
-        {t(showAll() ? 'kindle.timezoneShowCommon' : 'kindle.timezoneShowAll')}
-      </button>
-    </div>
+    <Select
+      layout="row"
+      label={t('kindle.timezoneLabel')}
+      value={props.drafts.timezone}
+      disabled={props.disabled}
+      onChange={(event) => {
+        const timezone = event.currentTarget.value;
+        props.setDrafts((draft) => ({ ...draft, timezone }));
+      }}
+      action={
+        <button
+          type="button"
+          class="link link-hover min-h-6 self-start text-xs text-base-content/70 disabled:pointer-events-none disabled:opacity-60"
+          disabled={props.disabled}
+          aria-pressed={showAll() ? 'true' : 'false'}
+          onClick={() => setShowAll((value) => !value)}
+        >
+          {t(
+            showAll() ? 'kindle.timezoneShowCommon' : 'kindle.timezoneShowAll'
+          )}
+        </button>
+      }
+    >
+      <ZoneOptions
+        label={t('kindle.timezoneGroupCurrent')}
+        options={groups().current}
+      />
+      <ZoneOptions
+        label={t('kindle.timezoneGroupCommon')}
+        options={groups().common}
+      />
+      <ZoneOptions
+        label={t('kindle.timezoneGroupOthers')}
+        options={groups().others}
+      />
+    </Select>
   );
 }
 
@@ -145,6 +149,8 @@ function ScheduleTimeSelect(props: {
 }): JSX.Element {
   return (
     <Select
+      layout="bare"
+      class="w-20 tabular-nums"
       label={props.label}
       value={props.value}
       disabled={props.disabled}
@@ -161,33 +167,39 @@ function ScheduleTimeRow(props: SettingsDraftProps): JSX.Element {
   const disabled = (): boolean => isSaving() || !props.drafts.scheduleEnabled;
 
   return (
-    <SettingsRow stacked>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-[6rem_6rem_minmax(0,1fr)]">
-        <ScheduleTimeSelect
-          label={t('kindle.hourLabel')}
-          options={HOUR_OPTIONS}
-          value={props.drafts.scheduleHour}
-          disabled={disabled()}
-          onChange={(scheduleHour) => {
-            props.setDrafts((draft) => ({ ...draft, scheduleHour }));
-          }}
-        />
-        <ScheduleTimeSelect
-          label={t('kindle.minuteLabel')}
-          options={MINUTE_OPTIONS}
-          value={props.drafts.scheduleMinute}
-          disabled={disabled()}
-          onChange={(scheduleMinute) => {
-            props.setDrafts((draft) => ({ ...draft, scheduleMinute }));
-          }}
-        />
-        <TimezoneSelect
-          drafts={props.drafts}
-          setDrafts={props.setDrafts}
-          disabled={disabled()}
-        />
+    <>
+      <div class="grid gap-x-8 gap-y-1.5 py-3 sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center">
+        <span class="text-sm font-medium" aria-hidden="true">
+          {t('kindle.timeLabel')}
+        </span>
+        <div class="flex items-center gap-2">
+          <ScheduleTimeSelect
+            label={t('kindle.hourLabel')}
+            options={HOUR_OPTIONS}
+            value={props.drafts.scheduleHour}
+            disabled={disabled()}
+            onChange={(scheduleHour) => {
+              props.setDrafts((draft) => ({ ...draft, scheduleHour }));
+            }}
+          />
+          <span aria-hidden="true">:</span>
+          <ScheduleTimeSelect
+            label={t('kindle.minuteLabel')}
+            options={MINUTE_OPTIONS}
+            value={props.drafts.scheduleMinute}
+            disabled={disabled()}
+            onChange={(scheduleMinute) => {
+              props.setDrafts((draft) => ({ ...draft, scheduleMinute }));
+            }}
+          />
+        </div>
       </div>
-    </SettingsRow>
+      <TimezoneSelect
+        drafts={props.drafts}
+        setDrafts={props.setDrafts}
+        disabled={disabled()}
+      />
+    </>
   );
 }
 
@@ -204,49 +216,47 @@ const KINDLE_LANGUAGE_OPTIONS: ReadonlyArray<{
 /** `KD-BOOK-1`: the EPUB primary language, saved with the delivery settings. */
 function LanguageRow(props: SettingsDraftProps): JSX.Element {
   return (
-    <SettingsRow stacked>
-      <Select
-        label={t('kindle.languageLabel')}
-        hint={t('kindle.languageHint')}
-        class="sm:max-w-48"
-        value={props.drafts.kindleLanguage}
-        disabled={isSaving()}
-        onChange={(event) => {
-          const selected = event.currentTarget.value;
-          const option = KINDLE_LANGUAGE_OPTIONS.find(
-            (candidate) => candidate.value === selected
-          );
-          if (option === undefined) return;
-          props.setDrafts((draft) => ({
-            ...draft,
-            kindleLanguage: option.value,
-          }));
-        }}
-      >
-        <For each={KINDLE_LANGUAGE_OPTIONS}>
-          {(option) => <option value={option.value}>{option.label}</option>}
-        </For>
-      </Select>
-    </SettingsRow>
+    <Select
+      layout="row"
+      label={t('kindle.languageLabel')}
+      hint={t('kindle.languageHint')}
+      class="max-w-48"
+      value={props.drafts.kindleLanguage}
+      disabled={isSaving()}
+      onChange={(event) => {
+        const selected = event.currentTarget.value;
+        const option = KINDLE_LANGUAGE_OPTIONS.find(
+          (candidate) => candidate.value === selected
+        );
+        if (option === undefined) return;
+        props.setDrafts((draft) => ({
+          ...draft,
+          kindleLanguage: option.value,
+        }));
+      }}
+    >
+      <For each={KINDLE_LANGUAGE_OPTIONS}>
+        {(option) => <option value={option.value}>{option.label}</option>}
+      </For>
+    </Select>
   );
 }
 
 function DeliveryFields(props: SettingsDraftProps): JSX.Element {
   return (
     <>
-      <SettingsRow stacked>
-        <Input
-          type="email"
-          required
-          label={t('kindle.kindleEmailLabel')}
-          value={props.drafts.kindleEmail}
-          disabled={isSaving()}
-          onInput={(event) => {
-            const kindleEmail = event.currentTarget.value;
-            props.setDrafts((draft) => ({ ...draft, kindleEmail }));
-          }}
-        />
-      </SettingsRow>
+      <Input
+        layout="row"
+        type="email"
+        required
+        label={t('kindle.kindleEmailLabel')}
+        value={props.drafts.kindleEmail}
+        disabled={isSaving()}
+        onInput={(event) => {
+          const kindleEmail = event.currentTarget.value;
+          props.setDrafts((draft) => ({ ...draft, kindleEmail }));
+        }}
+      />
       <LanguageRow drafts={props.drafts} setDrafts={props.setDrafts} />
       <ScheduleToggleRow drafts={props.drafts} setDrafts={props.setDrafts} />
       <ScheduleTimeRow drafts={props.drafts} setDrafts={props.setDrafts} />
@@ -262,35 +272,47 @@ function DeliveryForm(props: SettingsDraftProps): JSX.Element {
         void saveKindle(props.drafts, props.setDrafts);
       }}
     >
-      <fieldset disabled={!isSettingsReady() || !isSmtpConfigured()}>
-        <SettingsGroup
-          title={t('kindle.deliveryHeading')}
-          footer={
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              loading={savingAction() === 'kindle'}
-              disabled={isSaving()}
-            >
-              {t('kindle.saveKindle')}
-            </Button>
-          }
+      <SettingsGroup
+        title={t('kindle.deliveryHeading')}
+        footer={
+          <SaveActions
+            group="kindle"
+            label={t('kindle.saveKindle')}
+            invalid={!isSmtpConfigured()}
+            drafts={props.drafts}
+            setDrafts={props.setDrafts}
+          />
+        }
+      >
+        <fieldset
+          class="divide-y divide-base-300/60"
+          disabled={!isSettingsReady() || !isSmtpConfigured()}
         >
           <DeliveryFields drafts={props.drafts} setDrafts={props.setDrafts} />
-        </SettingsGroup>
-      </fieldset>
+        </fieldset>
+      </SettingsGroup>
     </form>
   );
 }
 
-/** `settings.md:20`: disabled while a send runs or before SMTP and Kindle delivery are saved. */
+function nextSendText(): string {
+  const kindle = settings()?.kindle;
+  if (kindle?.schedule === undefined) return t('kindle.noSchedule');
+  if (kindle.nextSendAt === undefined) return t('kindle.nextSendUnknown');
+
+  return t('kindle.nextSend', { time: formatDateTime(kindle.nextSendAt) });
+}
+
+/** Disabled while a send runs or before SMTP and Kindle delivery are saved. */
 function SendNowGroup(): JSX.Element {
   const busy = (): boolean => kindleSending() || kindleRunning();
 
   return (
     <SettingsGroup title={t('kindle.manualHeading')}>
-      <SettingsRow description={t('kindle.sendNowHint')}>
+      <SettingsRow
+        label={canSendToKindle() ? nextSendText() : undefined}
+        description={t('kindle.sendNowHint')}
+      >
         <Button
           variant="secondary"
           size="sm"
@@ -310,17 +332,17 @@ function SendNowGroup(): JSX.Element {
 
 function SendRecordRow(props: { record: KindleSendRecord }): JSX.Element {
   return (
-    <li class="flex flex-col gap-1 px-4 py-3">
+    <li class="flex flex-col gap-1 py-3">
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <span
           class={['badge badge-sm', SEND_STATUS_CLASSES[props.record.status]]}
         >
           {t(SEND_STATUS_KEYS[props.record.status])}
         </span>
-        <span class="text-xs text-base-content/60">
+        <span class="text-xs text-base-content/70">
           {t(TRIGGER_KEYS[props.record.trigger])}
         </span>
-        <span class="ml-auto text-xs tabular-nums text-base-content/60">
+        <span class="ml-auto text-xs tabular-nums text-base-content/70">
           {formatTimestamp(props.record.startedAt)}
         </span>
       </div>
@@ -339,7 +361,7 @@ function SendsGroup(): JSX.Element {
       <Show
         when={kindleSends().length > 0}
         fallback={
-          <p class="px-4 py-6 text-center text-sm text-base-content/60">
+          <p class="py-4 text-sm text-base-content/70">
             {t('kindle.emptySends')}
           </p>
         }
@@ -361,13 +383,13 @@ export function KindleSection(
   }
 ): JSX.Element {
   return (
-    <div class="flex flex-col gap-6">
-      <Show when={!isSmtpConfigured()}>
+    <>
+      <Show when={isSettingsReady() && !isSmtpConfigured()}>
         <SmtpRequiredBanner onGoToServices={props.onGoToServices} />
       </Show>
-      <DeliveryForm drafts={props.drafts} setDrafts={props.setDrafts} />
       <SendNowGroup />
+      <DeliveryForm drafts={props.drafts} setDrafts={props.setDrafts} />
       <SendsGroup />
-    </div>
+    </>
   );
 }

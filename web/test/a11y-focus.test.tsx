@@ -251,7 +251,7 @@ it('Menu closes on Tab without blocking focus traversal', async () => {
 });
 
 it('Sidebar moves focus between collapse and expand buttons', async () => {
-  const sidebar = mount(() => <SidebarBrand onNavigate={vi.fn()} />);
+  const sidebar = mount(() => <SidebarBrand />);
   const [unread] = createSignal(false);
   const header = mount(() => (
     <ArticleListHeader

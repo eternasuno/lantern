@@ -44,7 +44,7 @@ const sendsCalls = (): number =>
 it('marks exactly one settings section as current when navigating', async () => {
   const { container } = await mountSettings();
   vi.mocked(harness.api.settingsApi.listTokens).mockResolvedValue([]);
-  const names = ['文章与订阅', 'Kindle', '外部服务', 'API'];
+  const names = ['外观', '文章与订阅', 'Kindle', '外部服务', 'API'];
   expect(
     Array.from(container.querySelectorAll('nav button'), (b) => b.textContent)
   ).toEqual(names);
@@ -105,17 +105,17 @@ describe('kindle history refresh on section entry', () => {
     const { container } = await mountSettings();
     const initialCalls = sendsCalls();
 
-    navBtn(container, 1).click();
+    navBtn(container, 2).click();
     await settle(3);
     expect(sendsCalls()).toBe(initialCalls + 1);
     expect(findButton(container, '正在发送中…').disabled).toBe(true);
 
-    navBtn(container, 0).click();
+    navBtn(container, 1).click();
     harness.modules.solid.flush();
     expect(sendsCalls()).toBe(initialCalls + 1);
 
     listSends.mockResolvedValue({ running: false, items: [] });
-    navBtn(container, 1).click();
+    navBtn(container, 2).click();
     await settle(3);
 
     expect(sendsCalls()).toBe(initialCalls + 2);
@@ -151,7 +151,7 @@ it('Settings guards beforeunload only while dirty and cleans up on unmount', asy
 
 it('Settings disposes secret drafts on exit so secrets never persist across visits', async () => {
   const { container, history } = await mountSettings();
-  navBtn(container, 2).click();
+  navBtn(container, 3).click();
   harness.modules.solid.flush();
 
   const svc = container.querySelector('section[aria-label="外部服务"]');
@@ -171,7 +171,7 @@ it('Settings disposes secret drafts on exit so secrets never persist across visi
 
   history.set({ value: '/settings' });
   await settle(4);
-  navBtn(container, 2).click();
+  navBtn(container, 3).click();
   harness.modules.solid.flush();
 
   const nextSvc = container.querySelector('section[aria-label="外部服务"]');
