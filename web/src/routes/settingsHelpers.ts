@@ -12,9 +12,7 @@ export interface SettingsDraftProps {
 export const controlsDisabled = (): boolean => isSaving() || !isSettingsReady();
 
 export const statusText = (configured: boolean | undefined): string =>
-  String(
-    t(configured ? 'settings.statusConfigured' : 'settings.statusNotConfigured')
-  );
+  t(configured ? 'settings.statusConfigured' : 'settings.statusNotConfigured');
 
 export const TRIGGER_KEYS = {
   manual: 'kindle.triggerManual',

@@ -25,9 +25,7 @@ func (s *server) handleFeedItemExtract(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	converted := toFeedItemJSON(*item)
-
-	writeJSON(w, http.StatusOK, itemResponse[feedItemJSON]{Item: &converted})
+	writeJSON(w, http.StatusOK, itemResponse[feedItemJSON]{Item: new(toFeedItemJSON(*item))})
 }
 
 func (s *server) loadFeedItemWithURL(ctx context.Context, id string) (*domain.FeedItem, error) {

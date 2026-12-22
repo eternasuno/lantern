@@ -34,9 +34,7 @@ func (s *server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	converted := toFolderJSON(created)
-
-	writeJSON(w, http.StatusCreated, itemResponse[folderJSON]{Item: &converted})
+	writeJSON(w, http.StatusCreated, itemResponse[folderJSON]{Item: new(toFolderJSON(created))})
 }
 
 func (s *server) handleFolderRename(w http.ResponseWriter, r *http.Request) {

@@ -1,7 +1,7 @@
 import { RequestAbortedError } from './types';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
-/** Above the Go server's 60s writeTimeout and 30s foregroundFetchTimeout. */
+/** Above the Go server's 60s writeTimeout. */
 export const FETCH_TIMEOUT_MS = 90_000;
 export const UPLOAD_TIMEOUT_MS = 120_000;
 

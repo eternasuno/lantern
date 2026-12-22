@@ -82,9 +82,7 @@ func (s *server) handleFeedSubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	converted := toFeedJSON(created)
-
-	writeJSON(w, http.StatusCreated, itemResponse[feedJSON]{Item: &converted})
+	writeJSON(w, http.StatusCreated, itemResponse[feedJSON]{Item: new(toFeedJSON(created))})
 }
 
 func (s *server) createFeedSubscription(ctx context.Context, feedURL domain.NormalizedURL, rawTitle *string, folderID *string) (domain.Feed, error) {

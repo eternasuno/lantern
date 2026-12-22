@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -163,10 +164,6 @@ func redirectPolicy(req *http.Request, via []*http.Request) error {
 		return errTooManyRedirects
 	}
 
-	if req.URL == nil {
-		return errBadRedirectURL
-	}
-
 	scheme := strings.ToLower(req.URL.Scheme)
 	if scheme != "http" && scheme != "https" {
 		return errBadRedirectURL
@@ -176,43 +173,27 @@ func redirectPolicy(req *http.Request, via []*http.Request) error {
 		return errBadRedirectURL
 	}
 
-	if len(via) > 0 && shouldStripAuthorization(via, req) {
+	if shouldStripAuthorization(via, req) {
 		req.Header.Del("Authorization")
 	}
 
 	return nil
 }
 
+// shouldStripAuthorization relies on net/http always passing the initial request in via.
 func shouldStripAuthorization(via []*http.Request, next *http.Request) bool {
-	if via[0] == nil {
-		return true
-	}
-
 	initialOrigin, ok := domain.OriginFromURL(via[0].URL)
 	if !ok {
 		return true
 	}
 
-	for _, hop := range via[1:] {
-		if breaksAuthScope(hop, initialOrigin) {
-			return true
-		}
+	leavesOrigin := func(req *http.Request) bool {
+		origin, ok := domain.OriginFromURL(req.URL)
+
+		return !ok || origin != initialOrigin
 	}
 
-	return breaksAuthScope(next, initialOrigin)
-}
-
-func breaksAuthScope(req *http.Request, initialOrigin domain.Origin) bool {
-	if req == nil {
-		return true
-	}
-
-	origin, ok := domain.OriginFromURL(req.URL)
-	if !ok {
-		return true
-	}
-
-	return origin != initialOrigin
+	return slices.ContainsFunc(via[1:], leavesOrigin) || leavesOrigin(next)
 }
 
 func readLimitedBody(reader io.Reader, maxBytes int64) ([]byte, error) {

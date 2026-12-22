@@ -1,4 +1,4 @@
-// Command reader starts the single-user reader: it opens SQLite, recovers
+// Command lantern starts the single-user reader: it opens SQLite, recovers
 // interrupted Kindle sends, starts the background workers, and serves the API
 // and embedded SPA until SIGINT/SIGTERM.
 package main

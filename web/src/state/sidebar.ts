@@ -249,11 +249,7 @@ export const removeFolderLocal = (folderId: string): void => {
       feed.folderId === folderId ? { ...feed, folderId: null } : feed
     )
   );
-  if (collapsedFolders().has(folderId)) {
-    const next = new Set(collapsedFolders());
-    next.delete(folderId);
-    applyCollapsed(next);
-  }
+  expandFolder(folderId);
 };
 
 export const clearSidebarState = (): void => {

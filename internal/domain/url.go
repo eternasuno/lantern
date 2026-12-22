@@ -156,10 +156,6 @@ func OriginFromURL(parsed *url.URL) (Origin, bool) {
 }
 
 func SanitizeErrorText(msg string) string {
-	if msg == "" {
-		return ""
-	}
-
 	redacted := redactEmbeddedURLs(msg)
 	if whole, ok := redactWholeURL(redacted); ok {
 		return whole
