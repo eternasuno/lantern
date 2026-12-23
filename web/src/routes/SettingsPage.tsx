@@ -31,6 +31,14 @@ import { ServicesSection } from './ServicesSection';
 import { ArticlesSection } from './SettingsSections';
 import type { SettingsDraftProps } from './settingsHelpers';
 
+/** Shared with `SettingsSkeleton` so the placeholder and the page line up. */
+export const SETTINGS_SHELL_CLASSES =
+  'flex h-dvh flex-col overflow-hidden bg-base-200 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]';
+export const SETTINGS_SHEET_FRAME_CLASSES =
+  'flex min-h-0 flex-1 md:p-2 md:pl-0';
+export const SETTINGS_CONTENT_CLASSES =
+  'mx-auto max-w-3xl px-4 py-6 sm:px-8 md:py-10';
+
 const SECTIONS = [
   {
     id: 'appearance',
@@ -280,7 +288,7 @@ export function SettingsPage(): JSX.Element {
   };
 
   return (
-    <div class="flex h-dvh flex-col overflow-hidden bg-base-200 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+    <div class={SETTINGS_SHELL_CLASSES}>
       <div class="shrink-0 px-3 md:overflow-y-auto">
         <SettingsHeader onLeave={() => navigate(HOME_PATH)} />
         <SettingsNav
@@ -289,7 +297,7 @@ export function SettingsPage(): JSX.Element {
           onSelect={selectSection}
         />
       </div>
-      <div class="flex min-h-0 flex-1 md:p-2 md:pl-0">
+      <div class={SETTINGS_SHEET_FRAME_CLASSES}>
         <main
           ref={(element) => {
             sheet = element;
@@ -299,7 +307,7 @@ export function SettingsPage(): JSX.Element {
             'min-w-0 flex-1 overflow-y-auto overscroll-contain',
           ]}
         >
-          <div class="mx-auto max-w-3xl px-4 py-6 sm:px-8 md:py-10">
+          <div class={SETTINGS_CONTENT_CLASSES}>
             <SettingsPanels
               active={activeSection()}
               drafts={drafts}

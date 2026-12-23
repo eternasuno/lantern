@@ -57,6 +57,21 @@ export const markUnauthenticated = (): void => {
   setSessionStatus('unauthenticated');
 };
 
+/** Returns whether the session still counts as authenticated. */
+const applyCheckFailure = (error: unknown): boolean => {
+  if (error instanceof ApiError && error.status === 401) {
+    markUnauthenticated();
+    return false;
+  }
+
+  // A failed recheck proves nothing about the session, so the open page and its drafts stay.
+  if (sessionStatus() === 'authenticated') return true;
+
+  setSessionErrorCode(errorCodeOf(error));
+  setSessionStatus('error');
+  return false;
+};
+
 const runSessionCheck = async (startEpoch: number): Promise<boolean> => {
   try {
     const { authenticated } = await authApi.getSession();
@@ -75,14 +90,8 @@ const runSessionCheck = async (startEpoch: number): Promise<boolean> => {
     if (sessionEpoch !== startEpoch) {
       return sessionStatus() === 'authenticated';
     }
-    if (error instanceof ApiError && error.status === 401) {
-      markUnauthenticated();
-      return false;
-    }
 
-    setSessionErrorCode(errorCodeOf(error));
-    setSessionStatus('error');
-    return false;
+    return applyCheckFailure(error);
   } finally {
     // Any epoch change has already dropped this check.
     if (sessionEpoch === startEpoch) inFlightCheck = null;
@@ -90,7 +99,8 @@ const runSessionCheck = async (startEpoch: number): Promise<boolean> => {
 };
 
 /**
- * `AC-AUTH-4`: every guarded route checks the session cookie before rendering.
+ * `AC-AUTH-4`: every guarded route checks the session cookie on entry. Once authenticated, a
+ * recheck keeps the status unless the server reports the session is gone.
  * Concurrent checks coalesce into one in-flight request.
  */
 export const checkSession = (): Promise<boolean> => {

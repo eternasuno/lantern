@@ -1,13 +1,6 @@
 import { useLocation, useNavigate } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
-import {
-  createEffect,
-  createSignal,
-  onCleanup,
-  onSettled,
-  Show,
-  untrack,
-} from 'solid-js';
+import { createEffect, onSettled, Show, untrack } from 'solid-js';
 import { t, translateErrorCode } from '../i18n';
 import {
   checkSession,
@@ -22,10 +15,13 @@ import { Button, Icon } from '../ui';
 import { AppSkeleton } from './AppSkeleton';
 
 interface SessionGuardProps {
+  /** Placeholder shaped like the guarded page. */
+  checking: JSX.Element;
   children?: JSX.Element;
 }
 
-function GuardChecking(): JSX.Element {
+/** Library placeholder for the pane the route opens. */
+export function LibraryChecking(): JSX.Element {
   const location = useLocation();
   const articleOpen = (): boolean =>
     (parseLibraryLocation(location.pathname, location.search)?.articleId ??
@@ -58,30 +54,18 @@ function GuardError(props: { onRetry: () => void }): JSX.Element {
 }
 
 /**
- * `AC-AUTH-4` / `AC-AUTH-5`: every guarded route verifies the session cookie on entry before
- * revealing contents and forwards unauthenticated visitors to `/login` with a validated relative
+ * `AC-AUTH-4` / `AC-AUTH-5`: every guarded route verifies the session cookie on entry. The first
+ * check holds back the contents; once signed in, later entries render at once and recheck in the
+ * background. Forwards unauthenticated visitors to `/login` with a validated relative
  * `?next=` target, keeping the current path and encoded query across sign-in.
  */
 function SessionGuard(props: SessionGuardProps): JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
-  const [verified, setVerified] = createSignal(false);
 
-  let active = true;
-  onCleanup(() => {
-    active = false;
+  onSettled(() => {
+    if (untrack(sessionStatus) !== 'unauthenticated') void checkSession();
   });
-
-  const verify = async (): Promise<void> => {
-    if (untrack(sessionStatus) === 'unauthenticated') return;
-
-    const ok = await checkSession();
-    if (active && ok && untrack(sessionStatus) === 'authenticated') {
-      setVerified(true);
-    }
-  };
-
-  onSettled(() => void verify());
 
   createEffect(
     () => sessionStatus(),
@@ -97,10 +81,10 @@ function SessionGuard(props: SessionGuardProps): JSX.Element {
 
   return (
     <Show
-      when={verified() && sessionStatus() === 'authenticated'}
+      when={sessionStatus() === 'authenticated'}
       fallback={
-        <Show when={sessionStatus() === 'error'} fallback={<GuardChecking />}>
-          <GuardError onRetry={() => void verify()} />
+        <Show when={sessionStatus() === 'error'} fallback={props.checking}>
+          <GuardError onRetry={() => void checkSession()} />
         </Show>
       }
     >
@@ -121,9 +105,12 @@ export function RedirectToLibrary(): JSX.Element {
 }
 
 /** Wraps a page component in the session guard (`AC-AUTH-4`). */
-export function withSession(Child: () => JSX.Element): () => JSX.Element {
+export function withSession(
+  Child: () => JSX.Element,
+  Checking: () => JSX.Element
+): () => JSX.Element {
   return () => (
-    <SessionGuard>
+    <SessionGuard checking={<Checking />}>
       <Child />
     </SessionGuard>
   );

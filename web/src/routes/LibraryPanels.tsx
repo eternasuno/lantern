@@ -47,8 +47,9 @@ const gridClasses = (props: LibraryViewProps): string => {
 const DRAWER_CLASSES =
   'flex max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-66 max-md:max-w-[85vw] max-md:rounded-r-2xl max-md:bg-base-200 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] max-md:shadow-xl max-md:transition-[transform,translate,visibility] max-md:duration-200 max-md:ease-standard';
 
+/** Closed means `display: none`: iOS Safari tints its bars with a merely transparent backdrop. */
 const BACKDROP_CLASSES =
-  'fixed inset-0 z-30 bg-black/60 transition-opacity duration-200 ease-standard md:hidden';
+  'fixed inset-0 z-30 bg-black/60 transition-[opacity,display] transition-discrete duration-200 ease-standard md:hidden';
 
 const sidebarClasses = (fullscreen: boolean, drawerOpen: boolean): string => {
   if (fullscreen) return 'hidden';
@@ -126,8 +127,8 @@ function SidebarColumn(props: LibraryViewProps): JSX.Element {
         type="button"
         class={
           backdropOpen()
-            ? `${BACKDROP_CLASSES} opacity-100`
-            : `${BACKDROP_CLASSES} pointer-events-none opacity-0`
+            ? `${BACKDROP_CLASSES} opacity-100 starting:opacity-0`
+            : `${BACKDROP_CLASSES} pointer-events-none hidden opacity-0`
         }
         inert={!backdropOpen()}
         aria-hidden={backdropOpen() ? undefined : 'true'}

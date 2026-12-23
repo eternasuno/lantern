@@ -57,11 +57,24 @@ describe('session checks', () => {
   });
 });
 
+it('session checks: keeps an authenticated session when a recheck fails without a 401', async () => {
+  const { api, state, solid } = ctx;
+  state.markAuthenticated();
+  solid.flush();
+
+  vi.mocked(api.authApi.getSession).mockRejectedValueOnce(
+    new api.ApiError('NetworkError', 0)
+  );
+  await expect(state.checkSession()).resolves.toBe(true);
+  solid.flush();
+  expect(state.sessionStatus()).toBe('authenticated');
+  expect(state.sessionErrorCode()).toBeNull();
+});
+
 it('session checks: moves to error without clearing session on 500 or NetworkError and recovers on retry', async () => {
   const { api, state } = ctx;
   const cleared = vi.fn();
   state.onSessionCleared(cleared);
-  state.markAuthenticated();
 
   vi.mocked(api.authApi.getSession).mockRejectedValueOnce(
     new api.ApiError('RequestFailed', 500)
