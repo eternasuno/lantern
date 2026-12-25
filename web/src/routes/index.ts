@@ -6,11 +6,16 @@ import {
 import type { Component } from 'solid-js';
 import { LibraryPage } from './LibraryPage';
 import { LoginPage } from './LoginPage';
-import { RedirectToLibrary, withSession } from './SessionGuard';
+import {
+  LibraryChecking,
+  RedirectToLibrary,
+  withSession,
+} from './SessionGuard';
 import { SettingsPage } from './SettingsPage';
+import { SettingsSkeleton } from './SettingsSkeleton';
 
-const ProtectedLibrary = withSession(LibraryPage);
-const ProtectedSettings = withSession(SettingsPage);
+const ProtectedLibrary = withSession(LibraryPage, LibraryChecking);
+const ProtectedSettings = withSession(SettingsPage, SettingsSkeleton);
 const ScopeOutlet: Component = () => null;
 
 /**

@@ -72,6 +72,8 @@
  */
 :root {
   view-transition-name: none;
+  /* iOS Safari tints its bars with the root background, so it matches the page. */
+  --root-bg: var(--color-base-200);
 }
 
 [data-list-transition] [data-row-transition] {
